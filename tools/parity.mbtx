@@ -19,6 +19,230 @@ let upstream_file : String = ".repos/@babylonjs/lite/index.d.ts"
 let out_file : String = "docs/parity.md"
 
 ///|
+let divergences_file : String = "docs/divergences.md"
+
+///|
+let divergence_columns : Array[String] = [
+  "ID", "上游符号", "种类", "moonbaby 包", "moonbaby 符号", "差异类型", "差异内容", "原因", "计划追平",
+  "证据",
+]
+
+///|
+let divergence_types : Array[String] = [
+  "签名", "返回语义", "字段子集", "类型映射", "新增入口", "调用逻辑", "生命周期", "错误行为", "延后实现",
+]
+
+///|
+let deferred_marker : String = "deferred:S3+"
+
+///|
+suberror DivergenceError {
+  Invalid(String)
+}
+
+///|
+struct Divergence {
+  id : String
+  upstream : String
+  kind : String
+  pkg : String
+  symbol : String
+  diff_type : String
+  content : String
+  reason : String
+  plan : String
+  evidence : String
+}
+
+///|
+fn has_text(items : Array[String], needle : String) -> Bool {
+  for item in items {
+    if item == needle {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn is_divergence_id(id : String) -> Bool {
+  let chars = id.to_array()
+  if chars.length() != 7 || !id.has_prefix("DIV-") {
+    return false
+  }
+  for i in 4..<7 {
+    if !chars[i].is_ascii_digit() {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn split_cells(line : String) -> Array[String] {
+  let all : Array[String] = []
+  for raw in line.split("|") {
+    all.push(raw.trim().to_owned())
+  }
+  let cells : Array[String] = []
+  if all.length() >= 2 {
+    for i in 1..<(all.length() - 1) {
+      cells.push(all[i])
+    }
+  }
+  cells
+}
+
+///|
+fn is_separator_row(cells : Array[String]) -> Bool {
+  if cells.length() == 0 {
+    return false
+  }
+  for cell in cells {
+    if cell.length() < 3 {
+      return false
+    }
+    for c in cell.to_array() {
+      if c != '-' && c != ':' {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
+fn cells_equal(a : Array[String], b : Array[String]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i in 0..<a.length() {
+    if a[i] != b[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn parse_divergence_row(cells : Array[String]) -> Divergence raise DivergenceError {
+  if cells.length() != 10 {
+    raise DivergenceError::Invalid(
+      "expected 10 columns, got " + cells.length().to_string(),
+    )
+  }
+  let row = Divergence::{
+    id: cells[0],
+    upstream: cells[1],
+    kind: cells[2],
+    pkg: cells[3],
+    symbol: cells[4],
+    diff_type: cells[5],
+    content: cells[6],
+    reason: cells[7],
+    plan: cells[8],
+    evidence: cells[9],
+  }
+  if !is_divergence_id(row.id) {
+    raise DivergenceError::Invalid("bad id: " + row.id)
+  }
+  if row.upstream == "" || row.diff_type == "" {
+    raise DivergenceError::Invalid(row.id + ": empty upstream symbol or diff type")
+  }
+  if row.content == "" || row.reason == "" || row.plan == "" || row.evidence == "" {
+    raise DivergenceError::Invalid(row.id + ": empty required column")
+  }
+  if !has_text(divergence_types, row.diff_type) {
+    raise DivergenceError::Invalid(row.id + ": unknown diff type " + row.diff_type)
+  }
+  row
+}
+
+///|
+/// Parses the fixed-column pipe table in `docs/divergences.md`.
+fn parse_divergences(text : String) -> Array[Divergence] raise DivergenceError {
+  let rows : Array[Divergence] = []
+  let mut seen_header = false
+  for raw_line in text.split("\n") {
+    let line = raw_line.to_owned().trim().to_owned()
+    if !line.has_prefix("|") {
+      continue
+    }
+    let cells = split_cells(line)
+    if cells_equal(cells, divergence_columns) {
+      seen_header = true
+      continue
+    }
+    if !seen_header {
+      raise DivergenceError::Invalid("table row before the header: " + line)
+    }
+    if is_separator_row(cells) {
+      continue
+    }
+    rows.push(parse_divergence_row(cells))
+  }
+  if !seen_header {
+    raise DivergenceError::Invalid("missing divergence table header")
+  }
+  rows
+}
+
+///|
+/// Fail-closed validation of the registry against the pinned upstream
+/// declarations and the scanned moonbaby public interfaces.
+fn validate_divergences(
+  rows : Array[Divergence],
+  decl_kinds : Map[String, String],
+  our_keys : Map[String, Bool],
+) -> Unit raise DivergenceError {
+  let seen : Map[String, Bool] = Map([])
+  for row in rows {
+    if seen.get(row.id).unwrap_or(false) {
+      raise DivergenceError::Invalid("duplicate id " + row.id)
+    }
+    seen.set(row.id, true)
+    if row.upstream == "*" {
+      if row.kind != "—" || row.pkg != "—" || row.symbol != "—" {
+        raise DivergenceError::Invalid(
+          row.id + ": global row must use — for kind / package / symbol",
+        )
+      }
+      continue
+    }
+    match decl_kinds.get(row.upstream) {
+      None =>
+        raise DivergenceError::Invalid(
+          row.id + ": unknown upstream symbol " + row.upstream,
+        )
+      Some(kind) =>
+        if kind != row.kind {
+          raise DivergenceError::Invalid(
+            row.id + ": kind mismatch for " + row.upstream + " (upstream: " + kind + ")",
+          )
+        }
+    }
+    if row.symbol != "—" {
+      let key = if row.pkg == "—" {
+        "|" + row.symbol
+      } else {
+        row.pkg + "|" + row.symbol
+      }
+      if !our_keys.get(key).unwrap_or(false) {
+        raise DivergenceError::Invalid(
+          row.id + ": moonbaby symbol not found: " + key,
+        )
+      }
+    }
+  }
+}
+
+///|
+fn record_key(all_keys : Map[String, Bool], pkg : String, symbol : String) -> Unit {
+  all_keys.set(pkg + "|" + symbol, true)
+  all_keys.set("|" + symbol, true)
+}
+
+///|
 fn is_ident_char(c : Char) -> Bool {
   c.is_ascii_alphabetic() || c.is_ascii_digit() || c == '_'
 }
@@ -130,6 +354,7 @@ async fn scan_mbti(
   fns : Map[String, OurSymbol],
   types : Map[String, OurSymbol],
   consts : Map[String, OurSymbol],
+  all_keys : Map[String, Bool],
 ) -> String {
   let text = @fs.read_text(path)
   let mut pkg_name = ""
@@ -148,48 +373,56 @@ async fn scan_mbti(
         true,
       )
       fns.set(short_name(symbol), { pkg: pkg_name, symbol, })
+      record_key(all_keys, pkg_name, short_name(symbol))
     } else if line.has_prefix("pub type ") {
       let name = read_ident(
         line.strip_prefix("pub type ").unwrap().to_owned(),
         false,
       )
       types.set(name, { pkg: pkg_name, symbol: name, })
+      record_key(all_keys, pkg_name, name)
     } else if line.has_prefix("pub const ") {
       let name = read_ident(
         line.strip_prefix("pub const ").unwrap().to_owned(),
         false,
       )
       consts.set(name, { pkg: pkg_name, symbol: name, })
+      record_key(all_keys, pkg_name, name)
     } else if line.has_prefix("pub let ") {
       let name = read_ident(
         line.strip_prefix("pub let ").unwrap().to_owned(),
         false,
       )
       consts.set(name, { pkg: pkg_name, symbol: name, })
+      record_key(all_keys, pkg_name, name)
     } else if line.has_prefix("pub(all) struct ") {
       let name = read_ident(
         line.strip_prefix("pub(all) struct ").unwrap().to_owned(),
         false,
       )
       types.set(name, { pkg: pkg_name, symbol: name, })
+      record_key(all_keys, pkg_name, name)
     } else if line.has_prefix("pub struct ") {
       let name = read_ident(
         line.strip_prefix("pub struct ").unwrap().to_owned(),
         false,
       )
       types.set(name, { pkg: pkg_name, symbol: name, })
+      record_key(all_keys, pkg_name, name)
     } else if line.has_prefix("pub(all) enum ") {
       let name = read_ident(
         line.strip_prefix("pub(all) enum ").unwrap().to_owned(),
         false,
       )
       types.set(name, { pkg: pkg_name, symbol: name, })
+      record_key(all_keys, pkg_name, name)
     } else if line.has_prefix("pub enum ") {
       let name = read_ident(
         line.strip_prefix("pub enum ").unwrap().to_owned(),
         false,
       )
       types.set(name, { pkg: pkg_name, symbol: name, })
+      record_key(all_keys, pkg_name, name)
     }
   }
   pkg_name
@@ -235,9 +468,10 @@ async fn main {
   let fns : Map[String, OurSymbol] = Map([])
   let types : Map[String, OurSymbol] = Map([])
   let consts : Map[String, OurSymbol] = Map([])
+  let our_keys : Map[String, Bool] = Map([])
   let our_packages : Array[String] = []
   for path in mbti_paths {
-    let pkg = scan_mbti(path, fns, types, consts)
+    let pkg = scan_mbti(path, fns, types, consts, our_keys)
     if pkg != "" {
       our_packages.push(pkg)
     }
@@ -262,10 +496,39 @@ async fn main {
   }
 
   let decls_text = @fs.read_text(upstream_file)
+  let decl_kinds : Map[String, String] = Map([])
+  for line in decls_text.split("\n") {
+    if parse_decl(line.to_owned()) is Some((kind, name)) {
+      decl_kinds.set(name, kind)
+    }
+  }
+
+  // Divergence registry: parsed and validated fail-closed before any row is
+  // emitted, so a broken docs/divergences.md turns CI red.
+  let div_text = @fs.read_text(divergences_file)
+  let divergences = try {
+    parse_divergences(div_text)
+  } catch {
+    DivergenceError::Invalid(msg) => abort(divergences_file + ": " + msg)
+  }
+  try {
+    validate_divergences(divergences, decl_kinds, our_keys)
+  } catch {
+    DivergenceError::Invalid(msg) => abort(divergences_file + ": " + msg)
+  }
+  let div_ids : Map[String, Array[String]] = Map([])
+  for row in divergences {
+    match div_ids.get(row.upstream) {
+      Some(ids) => ids.push(row.id)
+      None => div_ids.set(row.upstream, [row.id])
+    }
+  }
+
   let rows : Array[String] = []
   let kind_counts : Map[String, Int32] = Map([])
   let mut total = 0
   let mut ported = 0
+  let mut partial = 0
   let mut deferred = 0
 
   for line in decls_text.split("\n") {
@@ -281,6 +544,16 @@ async fn main {
           }
         _ => types.get(name)
       }
+      let div_ref = match div_ids.get(name) {
+        Some(ids) => {
+          let mut text = "docs/divergences.md#" + ids[0]
+          for i in 1..<ids.length() {
+            text = text + ", " + ids[i]
+          }
+          Some(text)
+        }
+        None => None
+      }
       let (mb_symbol, status, pkg_name, evidence) = match lookup {
         Some(found) => {
           let verified = match evidence_map.get(name) {
@@ -289,26 +562,50 @@ async fn main {
             None => false
           }
           if verified {
-            ported += 1
-            (
-              "@" + found.pkg + "." + found.symbol,
-              "ported",
-              found.pkg,
-              evidence_map.get(name).unwrap().2,
-            )
+            match div_ref {
+              Some(r) => {
+                partial += 1
+                (
+                  "@" + found.pkg + "." + found.symbol,
+                  "partial",
+                  found.pkg,
+                  r,
+                )
+              }
+              None => {
+                ported += 1
+                (
+                  "@" + found.pkg + "." + found.symbol,
+                  "ported",
+                  found.pkg,
+                  evidence_map.get(name).unwrap().2,
+                )
+              }
+            }
           } else {
             deferred += 1
             (
               "@" + found.pkg + "." + found.symbol,
-              "deferred:S2+",
+              deferred_marker,
               found.pkg,
-              "unverified name match",
+              match div_ref {
+                Some(r) => r
+                None => "unverified name match"
+              },
             )
           }
         }
         None => {
           deferred += 1
-          ("—", "deferred:S2+", "—", "—")
+          (
+            "—",
+            deferred_marker,
+            "—",
+            match div_ref {
+              Some(r) => r
+              None => "—"
+            },
+          )
         }
       }
       rows.push(
@@ -335,7 +632,8 @@ async fn main {
     upstream_version +
     "` `index.d.ts` × moonbaby `pkg.generated.mbti`. Do not edit by hand; run `moon run --target native tools/parity.mbtx`.\n"
   out += "> Status legend: `ported` / `partial` / `skipped` / `deferred:S<n>[+]`.\n"
-  out += "> Name-only matches are discovery candidates, not `ported`; `ported` requires a row in `tools/parity-evidence.txt` (signature check + test evidence).\n\n"
+  out += "> Name-only matches are discovery candidates, not `ported`; `ported` requires a row in `tools/parity-evidence.txt` (signature check + test evidence).\n"
+  out += "> `partial` = implemented (evidence row) **and** registered in `docs/divergences.md`; the Evidence column then carries `docs/divergences.md#DIV-xxx`.\n\n"
   out += "Upstream: `@babylonjs/lite@" +
     upstream_version +
     "` — " +
@@ -349,9 +647,12 @@ async fn main {
   }
   out += "\n| Status | Count |\n| --- | ---: |\n"
   out += "| ported | " + ported.to_string() + " |\n"
-  out += "| partial | 0 |\n"
+  out += "| partial | " + partial.to_string() + " |\n"
   out += "| skipped | 0 |\n"
   out += "| deferred | " + deferred.to_string() + " |\n\n"
+  out += "Divergences registered: " +
+    divergences.length().to_string() +
+    " (`docs/divergences.md`)\n\n"
   out += "Library packages scanned: " +
     our_packages.length().to_string() +
     "\n\n"
@@ -372,7 +673,11 @@ async fn main {
     total.to_string() +
     " upstream symbols, " +
     ported.to_string() +
-    " ported)",
+    " ported, " +
+    partial.to_string() +
+    " partial, " +
+    deferred.to_string() +
+    " deferred)",
   )
 }
 
@@ -405,4 +710,185 @@ test "parse_decl reads upstream export declarations" {
     Some(("interface", "PbrMaterialProps")),
   )
   assert_eq(parse_decl("declare function hidden(): void;"), None)
+}
+
+///|
+fn divergence_table(rows : Array[String]) -> String {
+  let mut text = "| ID | 上游符号 | 种类 | moonbaby 包 | moonbaby 符号 | 差异类型 | 差异内容 | 原因 | 计划追平 | 证据 |\n"
+  text = text +
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+  for row in rows {
+    text = text + row + "\n"
+  }
+  text
+}
+
+///|
+fn parse_error(text : String) -> String? {
+  try {
+    let _ = parse_divergences(text)
+    None
+  } catch {
+    DivergenceError::Invalid(msg) => Some(msg)
+  }
+}
+
+///|
+fn validate_error(
+  rows : Array[Divergence],
+  decl_kinds : Map[String, String],
+  our_keys : Map[String, Bool],
+) -> String? {
+  try {
+    validate_divergences(rows, decl_kinds, our_keys)
+    None
+  } catch {
+    DivergenceError::Invalid(msg) => Some(msg)
+  }
+}
+
+///|
+fn fixture_decl_kinds() -> Map[String, String] {
+  let kinds : Map[String, String] = Map([])
+  kinds.set("Mat4", "interface")
+  kinds.set("createEngine", "function")
+  kinds
+}
+
+///|
+fn fixture_our_keys() -> Map[String, Bool] {
+  let keys : Map[String, Bool] = Map([])
+  record_key(keys, "andares/moonbaby/math", "Mat4")
+  record_key(keys, "andares/moonbaby/web", "create_engine")
+  keys
+}
+
+///|
+test "parse_divergences reads the fixed table shape" {
+  let rows = parse_divergences(
+    divergence_table([
+      "| DIV-001 | Mat4 | interface | andares/moonbaby/math | Mat4 | 类型映射 | 内容 | 原因 | 不追平 | math_test.mbt |",
+      "| DIV-002 | * | — | — | — | 类型映射 | 全局约定 | 原因 | 不追平 | PORTING.md |",
+    ]),
+  )
+  assert_eq(rows.length(), 2)
+  assert_eq(rows[0].id, "DIV-001")
+  assert_eq(rows[0].upstream, "Mat4")
+  assert_eq(rows[0].symbol, "Mat4")
+  assert_eq(rows[1].upstream, "*")
+  assert_eq(rows[1].diff_type, "类型映射")
+}
+
+///|
+test "parse_divergences rejects malformed rows" {
+  assert_true(
+    parse_error(
+      divergence_table([
+        "| DIV-001 | Mat4 | interface | pkg | Mat4 | 类型映射 | 内容 | 原因 | 不追平 |",
+      ]),
+    )
+    is Some(_),
+  )
+  assert_true(
+    parse_error(
+      divergence_table([
+        "| DIV-1 | Mat4 | interface | pkg | Mat4 | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+      ]),
+    )
+    is Some(_),
+  )
+  assert_true(
+    parse_error(
+      divergence_table([
+        "| DIV-001 | Mat4 | interface | pkg | Mat4 | 乱写 | 内容 | 原因 | 不追平 | ev |",
+      ]),
+    )
+    is Some(_),
+  )
+  assert_true(
+    parse_error(
+      divergence_table([
+        "| DIV-001 | Mat4 | interface | pkg | Mat4 | 类型映射 |  | 原因 | 不追平 | ev |",
+      ]),
+    )
+    is Some(_),
+  )
+  assert_true(
+    parse_error(
+      "| DIV-001 | Mat4 | interface | pkg | Mat4 | 类型映射 | 内容 | 原因 | 不追平 | ev |\n",
+    )
+    is Some(_),
+  )
+  assert_true(parse_error("no table here\n") is Some(_))
+}
+
+///|
+test "validate_divergences accepts registered rows" {
+  let rows = parse_divergences(
+    divergence_table([
+      "| DIV-001 | Mat4 | interface | andares/moonbaby/math | Mat4 | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+      "| DIV-002 | createEngine | function | andares/moonbaby/web | create_engine | 返回语义 | 内容 | 原因 | 不追平 | ev |",
+      "| DIV-003 | createEngine | function | — | — | 延后实现 | 内容 | 原因 | S3 | ev |",
+      "| DIV-004 | * | — | — | — | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+    ]),
+  )
+  assert_eq(validate_error(rows, fixture_decl_kinds(), fixture_our_keys()), None)
+}
+
+///|
+test "validate_divergences rejects duplicates, unknown symbols and kind mismatches" {
+  let duplicate = parse_divergences(
+    divergence_table([
+      "| DIV-001 | Mat4 | interface | andares/moonbaby/math | Mat4 | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+      "| DIV-001 | * | — | — | — | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+    ]),
+  )
+  assert_true(
+    validate_error(duplicate, fixture_decl_kinds(), fixture_our_keys()) is Some(_),
+  )
+  let unknown_upstream = parse_divergences(
+    divergence_table([
+      "| DIV-001 | NotAnUpstreamSymbol | interface | andares/moonbaby/math | Mat4 | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+    ]),
+  )
+  assert_true(
+    validate_error(unknown_upstream, fixture_decl_kinds(), fixture_our_keys())
+    is Some(_),
+  )
+  let kind_mismatch = parse_divergences(
+    divergence_table([
+      "| DIV-001 | Mat4 | function | andares/moonbaby/math | Mat4 | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+    ]),
+  )
+  assert_true(
+    validate_error(kind_mismatch, fixture_decl_kinds(), fixture_our_keys())
+    is Some(_),
+  )
+  let unknown_moonbaby = parse_divergences(
+    divergence_table([
+      "| DIV-001 | Mat4 | interface | andares/moonbaby/math | not_a_symbol | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+    ]),
+  )
+  assert_true(
+    validate_error(unknown_moonbaby, fixture_decl_kinds(), fixture_our_keys())
+    is Some(_),
+  )
+  let wrong_package = parse_divergences(
+    divergence_table([
+      "| DIV-001 | Mat4 | interface | andares/moonbaby/core | Mat4 | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+    ]),
+  )
+  assert_true(
+    validate_error(wrong_package, fixture_decl_kinds(), fixture_our_keys())
+    is Some(_),
+  )
+  let global_with_symbol = parse_divergences(
+    divergence_table([
+      "| DIV-001 | * | — | andares/moonbaby/math | Mat4 | 类型映射 | 内容 | 原因 | 不追平 | ev |",
+    ]),
+  )
+  assert_true(
+    validate_error(global_with_symbol, fixture_decl_kinds(), fixture_our_keys())
+    is Some(_),
+  )
 }

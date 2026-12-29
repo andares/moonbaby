@@ -14,6 +14,9 @@ pure_packages=(
   moonbaby/math
   moonbaby/gpu
   moonbaby/gpu/mock
+  moonbaby/mesh
+  moonbaby/material
+  moonbaby/core
 )
 
 token_patterns=(

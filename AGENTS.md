@@ -25,6 +25,7 @@
 8. 实测约束（2026-12-29，`docs/plan.md` 附录 A #2）：`wasm-gc` 不支持 `extern "js"`（E4156），浏览器 WebGPU 只能走 JS 后端（含 `extern "js"` 的包声明 `supported_targets = "js"`）。
 9. **命名**：mooncakes `andares/moonbaby` + `andares/moonkit`；npm `moonbaby` + `@andares/moonkit`（unscoped `moonkit` 已被占）；npm 自动发版延后（崔总已有 GitHub CI/CD 经验）。
 10. **多后端预留 / backend-agnostic by default**（崔总 2026-12-29）：为多渲染后端预留（`gpu` 契约 + 可替换后端；浏览器走 `gpu/js`，未来 Vulkan/Metal/D3D12 走 `gpu/native`）。除后端实现包及边界层（`gpu/js`、`gpu/native`、`web`/`facade` 的 JS 边界）外，代码不得依赖限定后端/平台的 API 或类型——`window`、`document`、`navigator.gpu`、`Promise`/`JsPromise`、`@js.JsValue`、`extern "js"`、`#external`、DOM 对象。纯层（`math`、`gpu` 契约、`gpu/mock` 及后续 `shader`/`texture`/`material`/`core` 等）只用纯 MoonBit 与契约类型，平台能力由调用方显式注入；门：`tools/check_pure_layers.sh`。
+11. **上游差异必须登记**（崔总 2026-12-30）：任何与上游在**公开 API 形状**或**调用逻辑**（顺序、前置条件、副作用、资源生命周期、错误行为）上明显不一致的地方，实现前必须先在 `docs/divergences.md` 登记一行（固定列 + 稳定 `DIV-xxx` 编号，一行一个上游符号）；同一改动里同步 `tools/parity-evidence.txt` 并重新生成 `docs/parity.md`（已实现且有 DIV 行的符号是 `partial`）。内部文件/包组织与内部实现不登记（硬规则 5）。门：`tools/parity.mbtx` 对该表做 fail-closed 校验。
 
 ## Commands
 
@@ -58,7 +59,7 @@ moonbaby/gpu/js/           JS 后端（js-only）：生成签名 schema/描述�
 moonbaby/gpu/mock/         纯 MoonBit 录制型 mock（调用日志 + 注入返回/失败）
 moonkit/                   andares/moonkit（平级模块）：moon.mod、LICENSE、README.md、js/
 demo/00-smoke/             纯 MoonBit 冒烟页（契约 + gpu/js；下一个真实 demo 在 S2）
-docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / research-render-backends.md
+docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / divergences.md / research-render-backends.md
 skills/moonbaby/SKILL.md   moonbaby skill（babylite skill 的配套）
 tools/                     ci / check_coverage / check_pure_layers / smoke_chrome / build_demo_site / fetch_upstream /
                            fetch_webgpu_types / fetch_typescript(dev-only) / parity.mbtx / parity-evidence.txt / gen_gpu_binding /
@@ -102,6 +103,7 @@ specs/                     PLAN.md + S0 spec + S1 spec（+ S1-gpu-contract 细�
 | --- | --- | --- |
 | 调研/路线/里程碑/风险 | `docs/plan.md` · `docs/plan-v2.md` | `specs/PLAN.md`；拍板后写 `.agents/memory/ARCHITECTURE.md` |
 | 上游 API 实现 | 对应包（`math/` 或后续 `core/`…；`gpu/` 非上游公开 API） | `tools/parity-evidence.txt` + `docs/parity.md` 重新生成 + 测试（100% 分支）+ 阶段切换改 `specs/PLAN.md` |
+| 上游 API 偏离（形状 / 调用逻辑） | `docs/divergences.md`（唯一登记处） | 同一改动里更新 `tools/parity-evidence.txt` + 重新生成 `docs/parity.md`；硬规则 11 |
 | gpu 契约/后端操作 | `gpu/`、`gpu/js`、`gpu/mock`（三角色同改）；映射规则改 `tools/webgpu_contract_map.mjs` | 纯层门 + 三包 100% 覆盖；生成器重跑（4 个生成文件）+ 生成器测试 + `tools/check_webgpu_surface.mjs` 签名门 |
 | 新增 `moonkit` 工具包 | `moonkit/<pkg>/` | `docs/toolkit.md` + 100% 覆盖 + 先查 core/x/async/moonbitstack |
 | 新增 demo | `demo/<nn-name>/`（嵌套模块 + `moon.work` 成员） | `docs/demos.md` 行（`tools/build_demo_site.sh` 自动收录） |
