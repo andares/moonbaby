@@ -1,5 +1,6 @@
 import {
   "andares/moonbaby/gpu",
+  "andares/moonbaby/gpu/js" @gpu_js,
   "andares/moonkit/js",
 }
 

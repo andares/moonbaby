@@ -14,6 +14,15 @@ moon check --deny-warn --target js
 echo "== moon test --target js --deny-warn"
 moon test --target js --deny-warn
 
+echo "== pure layers (no JS/DOM leakage)"
+tools/check_pure_layers.sh
+
+echo "== moon check --deny-warn --target wasm-gc (pure packages)"
+moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock
+
+echo "== moon test --target wasm-gc --deny-warn (pure packages)"
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock
+
 echo "== coverage (100% branch, library packages)"
 tools/check_coverage.sh
 
@@ -40,6 +49,11 @@ moon test --target native --deny-warn tools/parity.mbtx
 tools/fetch_upstream.sh
 moon run --target native tools/parity.mbtx
 git diff --exit-code -- docs/parity.md
+
+echo "== generated WebGPU binding/enums up to date"
+tools/fetch_webgpu_types.sh
+node tools/gen_gpu_binding.mjs
+git diff --exit-code -- moonbaby/gpu/generated_webgpu_enums.mbt moonbaby/gpu/js/generated_webgpu_schema.mbt
 
 echo "== headless Chrome WebGPU smoke"
 tools/smoke_chrome.sh

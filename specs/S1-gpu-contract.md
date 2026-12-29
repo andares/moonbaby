@@ -1,6 +1,7 @@
 # SPEC: moonbaby S1 增补 — gpu 契约与可替换后端（WebGPU 形状）
 
-> 状态：S1 增补工作项 spec（崔总 2026-12-29 确认，按 `docs/research-render-backends.md` 的建议执行）。
+> 状态：已并入 S1 执行 spec（`specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`）并按之实现（2026-12-29）；本文件保留作 gpu 契约细则参考。
+> 原状态：S1 增补工作项 spec（崔总 2026-12-29 确认，按 `docs/research-render-backends.md` 的建议执行）。
 > 与 S1 原计划的关系：S1 原有工作（`math`、`gpu` 全量 WebGPU 绑定、录制型 mock）不变；本 spec 规定其中 `gpu` 部分的契约、后端边界、目标隔离与验收，避免 S1 生成的 WebGPU 绑定直接把 JS 对象形态固化到上层。`math` 的具体工作由 S1 主 spec 负责，本 spec 不重复。
 
 ## Context

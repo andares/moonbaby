@@ -14,7 +14,7 @@ description = "Bring Babylon Lite's elegant WebGPU experience to MoonBit."
 
 preferred_target = "js"
 
-supported_targets = "js"
+supported_targets = "+js+wasm-gc"
 
 import {
   "andares/moonkit@0.1.0",

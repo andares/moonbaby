@@ -1,0 +1,283 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby/math"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn add_polar_to_ref(PolarCoordinates, PolarCoordinates, PolarCoordinates) -> PolarCoordinates
+
+pub fn add_spherical_to_ref(SphericalCoordinates, SphericalCoordinates, SphericalCoordinates) -> SphericalCoordinates
+
+pub fn add_vec3(Vec3, Vec3) -> Vec3
+
+pub fn add_vec3_in_place(Vec3, Vec3) -> Vec3
+
+pub fn add_vec3_to_ref(Vec3, Vec3, Vec3) -> Vec3
+
+pub fn compose_mat4(Double, Double, Double, Double, Double, Double, Double, Double, Double, Double) -> FixedArray[Double]
+
+pub fn compose_mat4_into_buffer(FixedArray[Double], Int32, Double, Double, Double, Double, Double, Double, Double, Double, Double, Double) -> Unit
+
+pub fn compute_aabb(FixedArray[Double], world? : FixedArray[Double]) -> ((Double, Double, Double), (Double, Double, Double))
+
+pub fn create_identity_mat4() -> FixedArray[Double]
+
+pub fn create_look_at_mat4_lh(Vec3, Vec3, Vec3) -> FixedArray[Double]
+
+pub fn create_mat4_from_quat(Double, Double, Double, Double) -> FixedArray[Double]
+
+pub fn create_perspective_mat4_lh(Double, Double, Double, Double) -> FixedArray[Double]
+
+pub fn create_picking_ray(Double, Double, FixedArray[Double], Double, Double) -> Ray?
+
+pub fn create_quat_from_look_direction_rh(Vec3, Vec3) -> Quat
+
+pub fn create_quat_from_rotation_mat4(FixedArray[Double]) -> Quat
+
+pub fn create_scaling_mat4(Double, Double, Double) -> FixedArray[Double]
+
+pub fn create_translation_mat4(Double, Double, Double) -> FixedArray[Double]
+
+pub fn cross_vec3(Vec3, Vec3) -> Vec3
+
+pub fn cross_vec3_in_place(Vec3, Vec3) -> Vec3
+
+pub fn cross_vec3_to_ref(Vec3, Vec3, Vec3) -> Vec3
+
+pub fn decompose_mat4(FixedArray[Double]) -> DecomposedTransform
+
+pub fn divide_polar_to_ref(PolarCoordinates, PolarCoordinates, PolarCoordinates) -> PolarCoordinates
+
+pub fn divide_spherical_to_ref(SphericalCoordinates, SphericalCoordinates, SphericalCoordinates) -> SphericalCoordinates
+
+pub fn dot_vec3(Vec3, Vec3) -> Double
+
+pub fn euler_xyz_to_quat_tuple(Double, Double, Double) -> (Double, Double, Double, Double)
+
+pub fn invert_mat4(FixedArray[Double]) -> FixedArray[Double]?
+
+pub fn length_vec3(Vec3) -> Double
+
+pub fn lerp_vec3(Vec3, Vec3, Double) -> Vec3
+
+pub fn lerp_vec3_in_place(Vec3, Vec3, Double) -> Vec3
+
+pub fn lerp_vec3_to_ref(Vec3, Vec3, Double, Vec3) -> Vec3
+
+pub fn linear_to_srgb_byte(Double) -> Int32
+
+pub fn maximize_mat4_in_place(FixedArray[Double], FixedArray[Double]) -> FixedArray[Double]
+
+pub fn multiply_mat4(FixedArray[Double], FixedArray[Double]) -> FixedArray[Double]
+
+pub fn multiply_mat4_into_buffer(FixedArray[Double], Int32, FixedArray[Double], Int32, FixedArray[Double], Int32) -> Unit
+
+pub fn multiply_polar_to_ref(PolarCoordinates, PolarCoordinates, PolarCoordinates) -> PolarCoordinates
+
+pub fn multiply_spherical_to_ref(SphericalCoordinates, SphericalCoordinates, SphericalCoordinates) -> SphericalCoordinates
+
+pub fn negate_vec3(Vec3) -> Vec3
+
+pub fn negate_vec3_in_place(Vec3) -> Vec3
+
+pub fn negate_vec3_to_ref(Vec3, Vec3) -> Vec3
+
+pub fn normalize_vec2_to_ref(Vec2, Vec2) -> Vec2
+
+pub fn normalize_vec3(Vec3) -> Vec3
+
+pub fn normalize_vec3_in_place(Vec3, epsilon? : Double) -> Vec3
+
+pub fn normalize_vec3_to_ref(Vec3, Vec3, epsilon? : Double) -> Vec3
+
+pub fn normalize_vec3_tuple_or_up(Double, Double, Double, epsilon? : Double) -> (Double, Double, Double)
+
+pub fn packed_srgb_to_linear_rgba(Int32, alpha? : Double) -> (Double, Double, Double, Double)
+
+pub fn polar_from_vec2_to_ref(Vec2, PolarCoordinates) -> PolarCoordinates
+
+pub fn polar_to_vec2_to_ref(PolarCoordinates, Vec2) -> Vec2
+
+pub fn quat_to_babylon_alpha_beta_gamma_to_ref(Double, Double, Double, Double, Vec3) -> Vec3
+
+pub fn quat_to_babylon_euler_to_ref(Double, Double, Double, Double, Vec3) -> Vec3
+
+pub fn quat_to_euler_xyz_tuple(Double, Double, Double, Double) -> (Double, Double, Double)
+
+pub fn scale_polar_to_ref(PolarCoordinates, Double, PolarCoordinates) -> PolarCoordinates
+
+pub fn scale_spherical_to_ref(SphericalCoordinates, Double, SphericalCoordinates) -> SphericalCoordinates
+
+pub fn scale_vec3(Vec3, Double) -> Vec3
+
+pub fn scale_vec3_in_place(Vec3, Double) -> Vec3
+
+pub fn scale_vec3_to_ref(Vec3, Double, Vec3) -> Vec3
+
+pub fn set_mat4_translation(FixedArray[Double], Double, Double, Double) -> FixedArray[Double]
+
+pub fn slerp_vec3_to_ref(Vec3, Vec3, Double, Vec3) -> Vec3
+
+pub fn spherical_from_vec3_to_ref(Vec3, SphericalCoordinates) -> SphericalCoordinates
+
+pub fn spherical_to_vec3_to_ref(SphericalCoordinates, Vec3) -> Vec3
+
+pub fn srgb_byte_to_linear(Int32) -> Double
+
+pub fn subtract_polar_to_ref(PolarCoordinates, PolarCoordinates, PolarCoordinates) -> PolarCoordinates
+
+pub fn subtract_spherical_to_ref(SphericalCoordinates, SphericalCoordinates, SphericalCoordinates) -> SphericalCoordinates
+
+pub fn subtract_vec3(Vec3, Vec3) -> Vec3
+
+pub fn subtract_vec3_in_place(Vec3, Vec3) -> Vec3
+
+pub fn subtract_vec3_to_ref(Vec3, Vec3, Vec3) -> Vec3
+
+pub fn try_invert_mat4_to_ref(FixedArray[Double], FixedArray[Double]) -> Bool
+
+pub fn vec3(Double, Double, Double) -> Vec3
+
+pub let vec3_up : Vec3
+
+pub fn write_look_at_mat4_lh_into_buffer(FixedArray[Double], Vec3, Vec3, Vec3) -> Unit
+
+pub fn write_mat4_from_look_direction_lh_into_buffer(FixedArray[Double], Vec3, Vec3) -> FixedArray[Double]
+
+pub fn write_mat4_from_look_direction_rh_into_buffer(FixedArray[Double], Vec3, Vec3) -> FixedArray[Double]
+
+pub fn write_mat4_from_quat_into_buffer(FixedArray[Double], Double, Double, Double, Double) -> FixedArray[Double]
+
+pub fn write_quat_from_rotation_mat4_into_ref(FixedArray[Double], Quat) -> Quat
+
+pub fn write_vec3(FixedArray[Double], Int32, Vec3) -> Unit
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Color3 {
+  mut r : Double
+  mut g : Double
+  mut b : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Color4 {
+  mut r : Double
+  mut g : Double
+  mut b : Double
+  mut a : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DecomposedTransform {
+  translation : Vec3
+  rotation : Quat
+  scale : Vec3
+}
+
+pub struct ObservableQuat {
+  mut x_ : Double
+  mut y_ : Double
+  mut z_ : Double
+  mut w_ : Double
+  mut version_ : Int32
+  on_dirty : () -> Unit
+}
+pub fn ObservableQuat::copy_from(Self, Quat) -> Unit
+pub fn ObservableQuat::new(Double, Double, Double, Double, () -> Unit) -> Self
+pub fn ObservableQuat::set(Self, Double, Double, Double, Double) -> Unit
+pub fn ObservableQuat::set_w(Self, Double) -> Unit
+pub fn ObservableQuat::set_x(Self, Double) -> Unit
+pub fn ObservableQuat::set_y(Self, Double) -> Unit
+pub fn ObservableQuat::set_z(Self, Double) -> Unit
+pub fn ObservableQuat::to_array(Self, FixedArray[Double], offset? : Int32) -> Unit
+pub fn ObservableQuat::to_quat(Self) -> Quat
+pub fn ObservableQuat::version(Self) -> Int32
+pub fn ObservableQuat::w(Self) -> Double
+pub fn ObservableQuat::x(Self) -> Double
+pub fn ObservableQuat::y(Self) -> Double
+pub fn ObservableQuat::z(Self) -> Double
+
+pub struct ObservableVec3 {
+  mut x_ : Double
+  mut y_ : Double
+  mut z_ : Double
+  on_dirty : () -> Unit
+}
+pub fn ObservableVec3::copy_from(Self, Vec3) -> Unit
+pub fn ObservableVec3::new(Double, Double, Double, () -> Unit) -> Self
+pub fn ObservableVec3::set(Self, Double, Double, Double) -> Unit
+pub fn ObservableVec3::set_x(Self, Double) -> Unit
+pub fn ObservableVec3::set_y(Self, Double) -> Unit
+pub fn ObservableVec3::set_z(Self, Double) -> Unit
+pub fn ObservableVec3::to_array(Self, FixedArray[Double], offset? : Int32) -> Unit
+pub fn ObservableVec3::to_vec3(Self) -> Vec3
+pub fn ObservableVec3::x(Self) -> Double
+pub fn ObservableVec3::y(Self) -> Double
+pub fn ObservableVec3::z(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolarCoordinates {
+  mut radius : Double
+  mut theta : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Quat {
+  mut x : Double
+  mut y : Double
+  mut z : Double
+  mut w : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Ray {
+  origin : (Double, Double, Double)
+  direction : (Double, Double, Double)
+  length : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SphericalCoordinates {
+  mut radius : Double
+  mut theta : Double
+  mut phi : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec2 {
+  mut x : Double
+  mut y : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec3 {
+  mut x : Double
+  mut y : Double
+  mut z : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec4 {
+  mut x : Double
+  mut y : Double
+  mut z : Double
+  mut w : Double
+}
+
+// Type aliases
+pub type Aabb = ((Double, Double, Double), (Double, Double, Double))
+
+pub type CompatColor4 = (Double, Double, Double, Double)
+
+pub type GridVec3 = (Double, Double, Double)
+
+pub type Mat4 = FixedArray[Double]
+
+pub type Vec3Tuple = (Double, Double, Double)
+
+// Traits

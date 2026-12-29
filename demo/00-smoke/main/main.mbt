@@ -1,9 +1,10 @@
-// demo/00-smoke — the S0 smoke page.
+// demo/00-smoke — the smoke page (S1: contract + gpu/js backend).
 //
-// Pure MoonBit: requests a WebGPU adapter and device, clears the canvas and an
-// offscreen 1x1 rgba8unorm texture to rgba(51, 102, 153, 255), copies the
-// texture to a buffer, maps it and writes the read-back pixel into the DOM
-// (#smoke-status). tools/smoke_chrome.sh runs this in headless Chrome.
+// Pure MoonBit: requests a WebGPU adapter and device through the gpu contract,
+// clears the canvas and an offscreen 1x1 rgba8unorm texture to
+// rgba(51, 102, 153, 255), copies the texture to a buffer, maps it and writes
+// the read-back pixel into the DOM (#smoke-status). tools/smoke_chrome.sh runs
+// this in headless Chrome.
 
 ///|
 extern "js" fn set_status(text : String) -> Unit = "(t) => { const el = document.getElementById('smoke-status'); if (el) el.textContent = t; }"
@@ -32,51 +33,77 @@ fn fail(reason : String) -> Unit {
 }
 
 ///|
+fn clear_pass(
+  encoder : @gpu.CommandEncoder,
+  view : @gpu.TextureView,
+  label : String,
+) -> Unit {
+  let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
+    label,
+    color_attachments: [
+      @gpu.RenderPassColorAttachment::{
+        view,
+        resolve_target: None,
+        clear_value: @gpu.Color::new(CLEAR_R, CLEAR_G, CLEAR_B, a=CLEAR_A),
+        load_op: @gpu.LoadOp::Clear,
+        store_op: @gpu.StoreOp::Store,
+      },
+    ],
+    depth_stencil_attachment: None,
+  })
+  pass.end()
+}
+
+///|
 fn clear_and_read(
-  device : @gpu.GpuDevice,
+  device : @gpu.Device,
   gpu : @gpu.Gpu,
   canvas : @js.JsValue,
 ) -> Unit {
-  match @gpu.canvas_context(canvas) {
+  match @gpu_js.canvas_context(canvas) {
     None => fail("canvas.getContext('webgpu') returned null")
-    Some(ctx) => {
+    Some(surface) => {
       let format = gpu.preferred_canvas_format()
-      ctx.configure(device, format)
-      let canvas_view = ctx.current_texture_view()
+      surface.configure(@gpu.SurfaceConfiguration::new(device, format))
+      let canvas_view = surface.get_current_texture().create_view()
       let encoder = device.create_command_encoder()
-      let pass = encoder.begin_clear_pass(
-        canvas_view,
-        CLEAR_R,
-        CLEAR_G,
-        CLEAR_B,
-        CLEAR_A,
-      )
-      pass.end()
-      device.queue().submit(encoder.finish())
+      clear_pass(encoder, canvas_view, "smoke-canvas")
+      let queue = device.queue()
+      queue.submit([encoder.finish()])
       let texture = device.create_texture(
-        1,
-        1,
-        "rgba8unorm",
-        @gpu.TEXTURE_USAGE_RENDER_ATTACHMENT | @gpu.TEXTURE_USAGE_COPY_SRC,
+        @gpu.TextureDescriptor::new(
+          @gpu.Extent3D::new(1, 1),
+          @gpu.TextureFormat::Rgba8Unorm,
+          @gpu.TEXTURE_USAGE_RENDER_ATTACHMENT | @gpu.TEXTURE_USAGE_COPY_SRC,
+        ),
       )
       let buffer = device.create_buffer(
-        256,
-        @gpu.BUFFER_USAGE_MAP_READ | @gpu.BUFFER_USAGE_COPY_DST,
+        @gpu.BufferDescriptor::new(
+          256L,
+          @gpu.BUFFER_USAGE_MAP_READ | @gpu.BUFFER_USAGE_COPY_DST,
+        ),
       )
       let encoder2 = device.create_command_encoder()
-      let pass2 = encoder2.begin_clear_pass(
-        texture.create_view(),
-        CLEAR_R,
-        CLEAR_G,
-        CLEAR_B,
-        CLEAR_A,
+      clear_pass(encoder2, texture.create_view(), "smoke-offscreen")
+      encoder2.copy_texture_to_buffer(
+        @gpu.TexelCopyTextureInfo::{
+          texture,
+          mip_level: 0,
+          origin: @gpu.Origin3D::new(),
+          aspect: @gpu.TextureAspect::All,
+        },
+        @gpu.TexelCopyBufferInfo::{
+          buffer,
+          offset: 0L,
+          bytes_per_row: Some(256),
+          rows_per_image: Some(1),
+        },
+        @gpu.Extent3D::new(1, 1),
       )
-      pass2.end()
-      encoder2.copy_texture_to_buffer(texture, buffer, 256, 1, 1)
-      device.queue().submit(encoder2.finish())
+      queue.submit([encoder2.finish()])
       buffer.map_async_read(
-        fn() {
-          let bytes = buffer.mapped_bytes()
+        on_done=fn() {
+          let bytes = buffer.get_mapped_range()
           let r = bytes[0].to_int()
           let g = bytes[1].to_int()
           let b = bytes[2].to_int()
@@ -97,9 +124,7 @@ fn clear_and_read(
             )
           }
         },
-        on_error=fn(e) {
-          fail("mapAsync rejected: " + @js.JsValue::as_string(e))
-        },
+        on_error=fn(e) { fail("mapAsync rejected: " + e.to_string()) },
       )
     }
   }
@@ -107,7 +132,7 @@ fn clear_and_read(
 
 ///|
 fn run_with_device(
-  device : @gpu.GpuDevice,
+  device : @gpu.Device,
   gpu : @gpu.Gpu,
   canvas : @js.JsValue,
 ) -> Unit {
@@ -117,7 +142,7 @@ fn run_with_device(
 ///|
 #export_name("run_smoke")
 pub fn run_smoke() -> Unit {
-  match @gpu.navigator_gpu() {
+  match @gpu_js.navigator_gpu() {
     None => fail("navigator.gpu unavailable")
     Some(gpu) => {
       let canvas = canvas_element()
@@ -134,14 +159,12 @@ pub fn run_smoke() -> Unit {
                   }
                 },
                 on_error=fn(e) {
-                  fail("requestDevice rejected: " + @js.JsValue::as_string(e))
+                  fail("requestDevice rejected: " + e.to_string())
                 },
               )
           }
         },
-        on_error=fn(e) {
-          fail("requestAdapter rejected: " + @js.JsValue::as_string(e))
-        },
+        on_error=fn(e) { fail("requestAdapter rejected: " + e.to_string()) },
       )
     }
   }

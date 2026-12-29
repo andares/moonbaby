@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 100% branch coverage gate for the library packages (gpu/, moonkit/).
+# 100% branch coverage gate for the library packages (moonbaby/*, moonkit/*).
 # `moon coverage report` has no threshold flag (moon 0.1.20261218), so this
 # script parses `-f summary` output: every package must report Total: N/N
 # with N > 0. Demo packages are not part of the library gate.

@@ -5,21 +5,24 @@
 
 ## Layering
 
-现状（2026-12-29，S0 完成后）：
+现状（2026-12-29，S1 完成后）：
 
 | 单元 | 目录 | 说明 |
 | --- | --- | --- |
-| `andares/moonkit/js` | `moonkit/js/` | 工具库模块 `andares/moonkit` 首个包：`JsValue` / `JsPromise` / typed-array 桥；**不依赖** `andares/moonbaby` |
-| `andares/moonbaby/gpu` | `moonbaby/gpu/` | 主库首个包：清屏 + 像素回读的最小 WebGPU 绑定（`extern "js"`）；依赖 `andares/moonkit/js` |
-| `andares/moonbaby`（根包） | `moonbaby/moon.pkg` | 无源码，仅让 `README.mbt.md` 作为可执行文档被 `moon test` 检查 |
-| `andares/moonbaby-demo-smoke` | `demo/00-smoke/main/` | 嵌套 demo 模块：纯 MoonBit 冒烟页；依赖 `gpu` + `moonkit/js` |
-| 工作区 | `moon.work` | members = `["moonbaby", "moonkit", "demo/00-smoke"]`（平级模块目录；仓库根不是模块） |
+| `andares/moonkit/js` | `moonkit/js/` | 工具库首个包：`JsValue`/`JsPromise`/typed-array 桥（js-only package）；**不依赖** `andares/moonbaby` |
+| `andares/moonbaby/math` | `moonbaby/math/` | 纯 MoonBit math（Vec2/3/4、Mat4、Quat、Color3/4、Aabb、Ray、Spherical/Polar、Decomposed、Observable*）；js + wasm-gc |
+| `andares/moonbaby/gpu` | `moonbaby/gpu/` | 纯 MoonBit WebGPU 形状契约：句柄/描述符/枚举+flags/`GpuError`/`GpuFeatures`/`GpuLimits`/`GpuBackend`/`Surface`；js + wasm-gc；生成枚举表 `generated_webgpu_enums.mbt` |
+| `andares/moonbaby/gpu/js` | `moonbaby/gpu/js/` | 浏览器 WebGPU 后端（js-only）：资源表、描述符转换、Promise/错误桥、canvas 入口、生成 schema `generated_webgpu_schema.mbt` |
+| `andares/moonbaby/gpu/mock` | `moonbaby/gpu/mock/` | 纯 MoonBit 录制型 mock 后端（调用日志 + 注入返回/失败）；js + wasm-gc |
+| `andares/moonbaby`（根包） | `moonbaby/moon.pkg` | 无源码，仅让 `README.mbt.md` 作为可执行文档被 `moon test` 检查；js-only |
+| `andares/moonbaby-demo-smoke` | `demo/00-smoke/main/` | 嵌套 demo 模块：契约 + `gpu/js` 冒烟页（js-only） |
+| 工作区 | `moon.work` | members = `["moonbaby", "moonkit", "demo/00-smoke"]` |
 
-后续阶段的包分层（计划，未落地）：`docs/plan.md` §6.1，修订见 `docs/plan-v2.md` §6。跨包单向依赖；互引用的实体类型在 S2 起合并进宽包 `core`。
+依赖方向：`math`（无依赖）→ `gpu`（条约）→ `gpu/js`（实现，另依赖 `moonkit/js`）/ `gpu/mock`（实现）；上层只依赖 `gpu` 契约。模块 `moonbaby/moon.mod` `supported_targets = "+js+wasm-gc"`（`preferred_target = "js"`）；js 专属包在包级声明 `supported_targets = "js"`；纯层禁 JS/DOM 泄漏由 `tools/check_pure_layers.sh` 检查（AGENTS 硬规则 10）。
 
 模块目录平级的原因（2026-12-29 实测）：`.moonignore` 按目录树继承；moonkit 若嵌套在 moonbaby 模块根内，排除它的规则会让 moonkit 自己的归档为空、不排除则主库归档混入 moonkit 文件。
 
-S1 增补（计划，未落地）：`moonbaby/gpu` 拆成纯 MoonBit 契约（WebGPU 形状）+ `moonbaby/gpu/js` 浏览器后端 + `moonbaby/gpu/mock` 录制后端；native 后端不在 S1。见 `specs/S1-gpu-contract.md`。
+后续阶段的包分层（计划，未落地）：`docs/plan.md` §6.1，修订见 `docs/plan-v2.md` §6。跨包单向依赖；互引用的实体类型在 S2 起合并进宽包 `core`。第一个真实渲染 demo（`demo/01-clear`）在 S2。
 
 ## Version baseline
 
@@ -44,9 +47,11 @@ S1 增补（计划，未落地）：`moonbaby/gpu` 拆成纯 MoonBit 契约（We
 - **D7 早先决策**（2026-12-29 采纳）：S0–S9 顺序由 agent 定；许可证跟随上游 Apache-2.0（LICENSE 原文 + NOTICE + 非官方声明 + 逐文件 provenance 头）；`docs/plan.md` §13 五项按建议通过。
 - **D8 spec 粒度**（2026-12-29，崔总）：S0 spec 单单元批准；S1 起各自再写 spec。
 - **D9 三张清单与工具库集群**（2026-12-29，崔总）：`docs/parity.md` / `docs/toolkit.md` / `docs/demos.md` 必须持续维护；基础工具库集群 `andares/moonkit`（`moonkit/`），先查 core/x/async/moonbitstack 再自建；es-toolkit 是 TS 库，MoonBit 不能引入（只借鉴 API 设计）。
-- **D10 GPU 契约与跨后端路线**（2026-12-29，崔总确认按调研建议执行）：`gpu` 采用「WebGPU 形状的纯 MoonBit 契约 + 可替换后端」；S1 落契约 + `gpu/js` + `gpu/mock`，不实现 native、不自研 Vulkan 级抽象，WGSL 保持唯一 shader 源；未来 native 首期从 offscreen/readback 开始（优先 wgpu-native / `wgpu_mbt`），窗口 surface 后补；一致性按能力查询与降级处理，不要求跨后端像素一致。依据 `docs/research-render-backends.md`，工作项 `specs/S1-gpu-contract.md`。
+- **D10 GPU 契约与跨后端路线**（2026-12-29，崔总确认按调研建议执行）：`gpu` 采用「WebGPU 形状的纯 MoonBit 契约 + 可替换后端」；S1 落契约 + `gpu/js` + `gpu/mock`，不实现 native、不自研 Vulkan 级抽象，WGSL 保持唯一 shader 源；未来 native 首期从 offscreen/readback 开始（优先 wgpu-native / `wgpu_mbt`），窗口 surface 后补；一致性按能力查询与降级处理，不要求跨后端像素一致。依据 `docs/research-render-backends.md`，工作项 `specs/S1-gpu-contract.md`；**S1 已按此落地**（2026-12-29，S1 执行 spec `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`）。
+- **D11 多后端预留为硬约束**（崔总 2026-12-29，S1）：除后端实现包及边界层（`gpu/js`、未来 `gpu/native`、`web`/`facade` 的 JS 边界）外，代码不得使用限定后端/平台的 API（`window`/`document`/`navigator.gpu`/`Promise`/`@js.JsValue`/`extern "js"`/`#external`/DOM 对象）；纯层只用纯 MoonBit 与契约类型、平台能力由调用方注入后端。已写入 `AGENTS.md` 硬规则 10，门：`tools/check_pure_layers.sh`。
 
 ## Investigation archive
 
 - 2026-12-29 S0 实测（写进 S0 spec 与 `.agents/implementations/` 记录）：headless Chrome 的 WebGPU canvas swap chain 需要 `--enable-features=Vulkan --use-angle=swiftshader`（否则 configure 后 device 立刻 destroyed，`mapAsync` 报 "A valid external Instance reference no longer exists"）；`--virtual-time-budget` 下 `GPUBuffer.mapAsync` 不会在期限内 resolve，故冒烟用 CDP 实时轮询。
 - 2026-12-29 跨渲染后端调研归档：`docs/research-render-backends.md`（MoonBit 多目标、moonwgpu/wgpu_mbt/moonnaga、Godot RenderingDevice、提前抽象成本）。
+- 2026-12-29 S1 实测（写进 S1 spec 与 change record）：`moonbaby/moon.mod` `supported_targets = "+js+wasm-gc"` 与包级 `supported_targets = "js"` 组合可用；`moon check/test --target wasm-gc <path>` 对纯包生效，且 `moon check --target wasm-gc` 不改写 `pkg.generated.mbti`；`Int64` 负值经 `extern "js"` 变成无符号大数（`-1L` → `18446744073709551615`），不要用负 `Int64` 哨兵。

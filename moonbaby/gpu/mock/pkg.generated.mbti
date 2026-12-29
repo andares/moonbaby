@@ -1,0 +1,52 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby/gpu/mock"
+
+import {
+  "andares/moonbaby/gpu",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct MockBackend {
+  log_lines : Array[String]
+  next_id : @ref.Ref[Int32]
+  adapter_outcome : @ref.Ref[MockOutcome]
+  device_outcome : @ref.Ref[MockOutcome]
+  map_outcome : @ref.Ref[MockOutcome]
+  work_done_outcome : @ref.Ref[MockOutcome]
+  compile_outcome : @ref.Ref[MockOutcome]
+  mapped_bytes : @ref.Ref[Bytes]
+  features : @ref.Ref[@gpu.GpuFeatures]
+  limits : @ref.Ref[@gpu.GpuLimits]
+  messages : @ref.Ref[Array[@gpu.CompilationMessage]]
+}
+pub fn MockBackend::call_count(Self) -> Int32
+pub fn MockBackend::gpu(Self) -> @gpu.Gpu
+pub fn MockBackend::log(Self) -> String
+pub fn MockBackend::new() -> Self
+pub fn MockBackend::set_compilation_info(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_compilation_messages(Self, Array[@gpu.CompilationMessage]) -> Unit
+pub fn MockBackend::set_features(Self, @gpu.GpuFeatures) -> Unit
+pub fn MockBackend::set_limits(Self, @gpu.GpuLimits) -> Unit
+pub fn MockBackend::set_map_async(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_mapped_bytes(Self, Bytes) -> Unit
+pub fn MockBackend::set_on_submitted_work_done(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_request_adapter(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_request_device(Self, MockOutcome) -> Unit
+pub fn MockBackend::surface(Self) -> @gpu.Surface
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MockOutcome {
+  Ok
+  Missing
+  Error(String)
+}
+
+// Type aliases
+
+// Traits

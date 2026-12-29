@@ -1,0 +1,11 @@
+import {
+  "andares/moonbaby/gpu",
+  "andares/moonkit/js" @mjs,
+}
+
+supported_targets = "js"
+
+import {
+  "andares/moonbaby/gpu",
+  "andares/moonkit/js" @mjs,
+} for "test"

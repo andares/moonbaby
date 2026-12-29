@@ -5,6 +5,13 @@
 
 ## Summary
 
+### 2026-12-29 — S1 math 库、gpu 契约与可替换后端
+
+- spec：`specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`（并入 `specs/S1-gpu-contract.md`）；证据：`.agents/implementations/` 的 S1 change record。
+- 布局：新增 `moonbaby/math`（纯 MoonBit，js+wasm-gc）、`moonbaby/gpu`（纯契约）、`moonbaby/gpu/js`（js-only 浏览器后端）、`moonbaby/gpu/mock`（纯录制 mock）；`moonbaby/moon.mod` 放开 `+js+wasm-gc`。
+- 交付：math 全覆盖上游纯数学符号（parity 81 ported）；gpu 契约（句柄/描述符/枚举+flags/错误/limits+features/`GpuBackend`/`Surface`）；gpu/js（生成的 WebGPU 枚举+schema、资源表、描述符转换、Promise/错误桥、`navigator_gpu`/`canvas_context`）；gpu/mock（调用日志 + 注入返回/失败）；`demo/00-smoke` 迁到契约 + gpu/js；`tools/check_pure_layers.sh`、`tools/fetch_webgpu_types.sh`、`tools/gen_gpu_binding.mjs`、`tools/parity-evidence.txt`、ci/coverage 门更新。
+- 验证：`tools/ci.sh` 全绿（js check/test 39、纯包 wasm-gc 25、覆盖率 gpu 919/919·gpu/js 892/892·gpu/mock 378/378·math 340/340·moonkit/js 100%、parity 无 diff、生成物无 diff、无头 Chrome 冒烟 `MOONBABY_SMOKE_OK 51,102,153,255`）。
+
 ### 2026-12-29 — S0 仓库骨架、治理文件与 WebGPU 冒烟
 
 - spec：`specs/moonbit-生态引入-babylon-lite-moonbaby-库方案调研.md`（v1 批准）；证据：`.agents/implementations/2026-12-29_2018_s0-skeleton-webgpu-smoke.md`、`.agents/implementations/2026-12-29_2024_s0-flat-module-layout-packaging-fix.md`。

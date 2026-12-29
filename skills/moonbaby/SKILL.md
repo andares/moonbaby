@@ -25,35 +25,41 @@ Division of labour:
 - **moonbaby (this skill)** → MoonBit API names, build/test/debug commands, pitfalls.
 - `docs/parity.md` → which upstream symbols are already ported / deferred.
 
-## Current status: stage S0 (skeleton + WebGPU smoke)
+## Current status: stage S1 (math + gpu contract and backends)
 
-There is no public 3D API yet. Packages that exist:
+There is no 3D scene API yet (the first real render demo lands in S2). Packages that exist:
 
-- `andares/moonbaby/gpu` — minimal WebGPU binding used by the smoke page: `navigator_gpu`, `Gpu::request_adapter`, `GpuAdapter::request_device`, `canvas_context`, `GpuCanvasContext::{configure, current_texture_view}`, `GpuDevice::{queue, create_command_encoder, create_texture, create_buffer}`, `GpuCommandEncoder::{begin_clear_pass, copy_texture_to_buffer, finish}`, `GpuRenderPassEncoder::end`, `GpuQueue::submit`, `GpuTexture::create_view`, `GpuBuffer::{map_async_read, mapped_bytes, unmap}`, plus usage constants.
+- `andares/moonbaby/math` — pure MoonBit math mirroring upstream: `Vec2`/`Vec3`/`Vec4`/`Mat4`/`Quat`/`Color3`/`Color4`/`Aabb`/`Ray`/`SphericalCoordinates`/`PolarCoordinates`/`DecomposedTransform`/`ObservableVec3`/`ObservableQuat` and the upstream `*InPlace`/`*ToRef`/`*IntoBuffer` functions. js + wasm-gc.
+- `andares/moonbaby/gpu` — pure MoonBit WebGPU-shaped contract: handles (`Gpu`, `Adapter`, `Device`, `Queue`, `Buffer`, `Texture`, `TextureView`, `Sampler`, `ShaderModule`, `BindGroupLayout`, `BindGroup`, `PipelineLayout`, `RenderPipeline`, `ComputePipeline`, `CommandEncoder`, `RenderPassEncoder`, `ComputePassEncoder`, `CommandBuffer`, `QuerySet`, `Surface`), descriptors, enums/flags, `GpuError`, `GpuFeatures`/`GpuLimits`, async `on_done~`/`on_error?` callbacks, `Gpu::from_backend` / `Surface::from_backend`, and `pub(open) trait GpuBackend`.
+- `andares/moonbaby/gpu/js` — browser backend (js-only): `navigator_gpu() -> Gpu?`, `canvas_context(canvas) -> Surface?`, resource table, descriptor conversion, Promise/error bridge; generated WebGPU enum tables + interface schema (`tools/gen_gpu_binding.mjs`).
+- `andares/moonbaby/gpu/mock` — pure MoonBit recording mock (`MockBackend::new`, `gpu()`, `surface()`, `log()`, `call_count()`, outcome/feature/limit/message injection) for backend tests.
 - `andares/moonkit/js` — JS bridge: `JsValue` (object/array/null/undefined/get/set/from_*/as_*/from_bytes), `bytes_of_array_buffer`, `JsPromise::{then, on_error}`.
 
-Stages S1–S9 (math, gpu full bindings, core scene, materials, loaders, animation, publish) are planned in `docs/plan-v2.md` §3.
+Stages S2–S9 (core scene, materials, loaders, animation, publish) are planned in `docs/plan-v2.md` §3.
 
 ## Develop (pure `moon` toolchain, JS backend only)
 
 ```bash
 moon check --target js
 moon test --target js
-tools/check_coverage.sh      # 100% branch coverage gate
+moon test --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock   # pure layers
+tools/check_pure_layers.sh   # no JS/DOM leakage in pure layers
+tools/check_coverage.sh      # 100% branch coverage gate (all library packages)
 tools/smoke_chrome.sh        # headless Chrome (WebGPU/SwiftShader) DOM check
-tools/ci.sh                  # fmt, check, test, coverage, parity, smoke
+tools/ci.sh                  # fmt, check, test, pure layers, wasm-gc, coverage, parity, generated files, smoke
 tools/build_demo_site.sh && python3 -m http.server -d _site 8080
 ```
 
-Consumer setup (when the library lands): `moon add andares/moonbaby`, `preferred_target = "js"`, and in `moon.pkg` `import { "andares/moonbaby/gpu" }` etc.
+Consumer setup (when the library lands): `moon add andares/moonbaby`, `preferred_target = "js"`, and in `moon.pkg` `import { "andares/moonbaby/gpu" }` / `"andares/moonbaby/math"` etc. The JS backend lives in the separate js-only package `andares/moonbaby/gpu/js`.
 
 ## Pitfalls (MoonBit JS backend)
 
 - `extern "js"` is unsupported on `wasm-gc` (E4156): browser WebGPU targets the JS backend only; packages using it declare `supported_targets = "js"`.
 - MoonBit cannot `import` npm ESM; `extern "js"` binds globals or inline lambdas only.
 - `#export_name` on an `async fn` exports a CPS signature, not a Promise; use `Promise::from_async` or callback-style `on_done~` / `on_error?` parameters (as `gpu` does).
-- `#external type` is `any` at runtime and in `.d.ts`; all WebGPU handles are opaque external types.
-- Introduced `core/async` adds ~57 KB to the bundle (debug); the S0 gpu layer avoids it with callback-style promise bridges.
+- `#external type` is `any` at runtime and in `.d.ts`; such types are confined to `gpu/js` — the `gpu` contract exposes pure MoonBit handles only (backend-agnostic by default, AGENTS hard rule 10).
+- Introduced `core/async` adds ~57 KB to the bundle (debug); the gpu contract avoids it with callback-style promise bridges.
+- `Int64` crossing `extern "js"` is numeric; negative values arrive as huge unsigned numbers (e.g. `-1L` → `18446744073709551615`), so never use negative `Int64` sentinels — pass explicit booleans or `Double` values.
 - Coverage: `moon coverage report` has no threshold flag; run `tools/check_coverage.sh`. Run `moon coverage clean` before switching backends.
 
 ## References

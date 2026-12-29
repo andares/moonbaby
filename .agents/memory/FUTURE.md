@@ -6,6 +6,7 @@
 - **npm 自动发版（CI/CD）** — 等库成型后再配（`andares/moonbaby` → npm `moonbaby`；`andares/moonkit` → `@andares/moonkit`；unscoped `moonkit` 已被占）。崔总已有 GitHub CI/CD 发布经验。触发：S9 发布阶段。
 - **skill 发布到 mooncakes.io + `scripts/install-skills.sh`** — mooncakes skills 无依赖机制，需两条 download 组合（moonbaby skill + babylite skill）。触发：S9。
 - **babylite skill 独立发布（`andares/babylite`）** — 仅在外部使用者需要一键装配套 skill 时做；本机已有本地安装。触发：有外部用户 / S9。
-- **S1–S9 阶段** — S1（math + gpu 全量绑定）先写 `specs/S1-*.md` 再开工。触发：S0 验收通过后。
+- **S2–S9 阶段** — 每阶段先写 `specs/S2..S9-*.md` 再开工；S1（math + gpu 契约/js/mock）已完成（2026-12-29）。触发：上一阶段验收通过后。
 - **S0 未做但计划内的验证：`moon package --list`** — S0 不发布模块，留到 S9 发布前检查归档内容。触发：S9。
 - **提高各渲染后端的一致性能力（WebGPU / Vulkan / Metal / D3D12）** — 当前跨后端策略是「只保证核心子集可用、接受非像素级一致」，先保留后端点与能力矩阵；后续若要提高一致性，需要逐后端补齐 shader/管线特性、统一能力降级、建立像素与行为差分测试（并跟踪 moonnaga 对导数/纹理存储/原子等缺口的补齐）。详见 `docs/research-render-backends.md` §4.3、§5。触发：native 后端落地并有跨后端交付需求，或出现多后端一致性相关的使用问题。
+- **接入 native 后端（wgpu-native；Vulkan 为其后端之一）+ 添加 Vulkan 可运行的 demo** — 现阶段 S1 只做抽象层（`gpu` 契约 + `gpu/js` + `gpu/mock`），**不马上接 Vulkan**（见 `specs/S1-gpu-contract.md` 的 Out）；未来别忘记接上 native 后端并补一个在 Vulkan 上跑通的 demo。**不直绑 Vulkan**（不自己写 instance/device/swapchain 生命周期、memory allocator/barrier/layout transition、WGSL→SPIR-V 编译、多平台窗口 surface）；接入走 WebGPU 模型，优先评估 `wgpu-native`（`wgpu_mbt`，含完整 WGSL/Naga），备选 Dawn（Tint 编译 WGSL；目前无现成 MoonBit 绑定，需自写 C FFI / `extern "C"` native-stub，成本高于 `wgpu_mbt`），或等 `moonwgpu`+`moonnaga` 补齐 shader 特性；native 首期先做 offscreen/readback，再考虑窗口 surface；demo 应能在 Vulkan 上跑通并记录后端/运行命令/能力表（及与浏览器后端的差异）。触发：S1 契约与 JS/mock 后端验收通过、开始考虑 native 渲染时。

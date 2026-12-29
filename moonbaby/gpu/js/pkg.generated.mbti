@@ -1,0 +1,33 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby/gpu/js"
+
+import {
+  "andares/moonbaby/gpu",
+  "moonbitlang/core/ref",
+}
+
+// Values
+pub fn canvas_context(@andares/moonkit/js.JsValue) -> @gpu.Surface?
+
+pub fn navigator_gpu() -> @gpu.Gpu?
+
+pub fn webgpu_interfaces() -> Array[WebgpuInterfaceInfo]
+
+// Errors
+
+// Types and methods
+pub struct JsBackend {
+  resources : Map[Int32, @andares/moonkit/js.JsValue]
+  next_id : @ref.Ref[Int32]
+}
+pub fn JsBackend::new() -> Self
+
+pub struct WebgpuInterfaceInfo {
+  name : String
+  methods : Array[String]
+  fields : Array[String]
+}
+
+// Type aliases
+
+// Traits
