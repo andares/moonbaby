@@ -5,7 +5,7 @@
 
 ## Layering
 
-现状（2026-12-29，S1 完成后）：
+现状（2026-12-29，S1 实现与复审中）：
 
 | 单元 | 目录 | 说明 |
 | --- | --- | --- |
@@ -47,7 +47,7 @@
 - **D7 早先决策**（2026-12-29 采纳）：S0–S9 顺序由 agent 定；许可证跟随上游 Apache-2.0（LICENSE 原文 + NOTICE + 非官方声明 + 逐文件 provenance 头）；`docs/plan.md` §13 五项按建议通过。
 - **D8 spec 粒度**（2026-12-29，崔总）：S0 spec 单单元批准；S1 起各自再写 spec。
 - **D9 三张清单与工具库集群**（2026-12-29，崔总）：`docs/parity.md` / `docs/toolkit.md` / `docs/demos.md` 必须持续维护；基础工具库集群 `andares/moonkit`（`moonkit/`），先查 core/x/async/moonbitstack 再自建；es-toolkit 是 TS 库，MoonBit 不能引入（只借鉴 API 设计）。
-- **D10 GPU 契约与跨后端路线**（2026-12-29，崔总确认按调研建议执行）：`gpu` 采用「WebGPU 形状的纯 MoonBit 契约 + 可替换后端」；S1 落契约 + `gpu/js` + `gpu/mock`，不实现 native、不自研 Vulkan 级抽象，WGSL 保持唯一 shader 源；未来 native 首期从 offscreen/readback 开始（优先 wgpu-native / `wgpu_mbt`），窗口 surface 后补；一致性按能力查询与降级处理，不要求跨后端像素一致。依据 `docs/research-render-backends.md`，工作项 `specs/S1-gpu-contract.md`；**S1 已按此落地**（2026-12-29，S1 执行 spec `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`）。**S1 复审收口**：契约补齐 WebGPU 公开方法/描述符/枚举/limits（render bundle、external texture、error scope、device lost/uncaptured、async pipeline、surface getConfiguration、对象状态读取），JS 后端捕获同步异常并路由到 error scope/uncaptured handler、按 owner 清理设备资源与 surface 当前纹理，mock 镜像新增面并追踪已释放句柄；`tools/check_webgpu_surface.mjs` 强制 schema→契约完整性；`tools/parity.mbtx` 只扫描上游 API 包（排除 `gpu/`，gpu 不属于上游公开 API）。
+- **D10 GPU 契约与跨后端路线**（2026-12-29，崔总确认按调研建议执行）：`gpu` 采用「WebGPU 形状的纯 MoonBit 契约 + 可替换后端」；S1 落契约 + `gpu/js` + `gpu/mock`，不实现 native、不自研 Vulkan 级抽象，WGSL 保持唯一 shader 源；未来 native 首期从 offscreen/readback 开始（优先 wgpu-native / `wgpu_mbt`），窗口 surface 后补；一致性按能力查询与降级处理，不要求跨后端像素一致。依据 `docs/research-render-backends.md`，工作项 `specs/S1-gpu-contract.md`；**S1 已按此落地**（2026-12-29，S1 执行 spec `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`）。**S1 复审进展**：契约补齐 WebGPU 公开方法/描述符/枚举/limits，JS 后端捕获同步异常并路由到 error scope/uncaptured handler、按 owner 清理设备资源与 surface 当前纹理，mock 镜像新增面并追踪已释放句柄；`tools/check_webgpu_surface.mjs` 检查 schema→契约成员存在，`tools/parity.mbtx` 只扫描上游 API 包。**验收未闭合**：`tools/gen_gpu_binding.mjs` 仍只生成枚举/schema，实际描述符与调用壳为手写，尚未满足 spec 的 IDL 生成要求；该完整性门也不校验参数类型与全部重载签名。
 - **D11 多后端预留为硬约束**（崔总 2026-12-29，S1）：除后端实现包及边界层（`gpu/js`、未来 `gpu/native`、`web`/`facade` 的 JS 边界）外，代码不得使用限定后端/平台的 API（`window`/`document`/`navigator.gpu`/`Promise`/`@js.JsValue`/`extern "js"`/`#external`/DOM 对象）；纯层只用纯 MoonBit 与契约类型、平台能力由调用方注入后端。已写入 `AGENTS.md` 硬规则 10，门：`tools/check_pure_layers.sh`。
 
 ## Investigation archive

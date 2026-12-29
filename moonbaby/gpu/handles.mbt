@@ -702,12 +702,16 @@ pub fn RenderPassEncoder::set_bind_group(
   index : Int32,
   bind_group : BindGroup?,
   dynamic_offsets? : Array[Int32],
+  dynamic_offsets_data_start? : Int64,
+  dynamic_offsets_data_length? : Int32,
 ) -> Unit {
   self.backend.render_pass_set_bind_group(
     self.id,
     index,
     bind_group_id(bind_group),
     dynamic_offsets,
+    dynamic_offsets_data_start,
+    dynamic_offsets_data_length,
   )
 }
 
@@ -834,12 +838,16 @@ pub fn ComputePassEncoder::set_bind_group(
   index : Int32,
   bind_group : BindGroup?,
   dynamic_offsets? : Array[Int32],
+  dynamic_offsets_data_start? : Int64,
+  dynamic_offsets_data_length? : Int32,
 ) -> Unit {
   self.backend.compute_pass_set_bind_group(
     self.id,
     index,
     bind_group_id(bind_group),
     dynamic_offsets,
+    dynamic_offsets_data_start,
+    dynamic_offsets_data_length,
   )
 }
 

@@ -33,8 +33,12 @@ pub struct MockBackend {
   error_scope_outcome : Ref[MockOutcome]
   lost_info : Ref[@gpu.DeviceLostInfo]
   uncaptured_handlers : Map[Int32, (@gpu.GpuError) -> Unit]
-  surface_config : Ref[@gpu.SurfaceConfigurationInfo?]
+  surface_configs : Map[Int32, @gpu.SurfaceConfigurationInfo]
   wgsl_features : Ref[Array[String]]
+  buffer_descriptors : Map[Int32, @gpu.BufferDescriptor]
+  buffer_states : Map[Int32, @gpu.BufferMapState]
+  texture_descriptors : Map[Int32, @gpu.TextureDescriptor]
+  query_set_descriptors : Map[Int32, @gpu.QuerySetDescriptor]
 }
 
 ///|
@@ -63,8 +67,12 @@ pub fn MockBackend::new() -> MockBackend {
       },
     },
     uncaptured_handlers: Map([]),
-    surface_config: { val: None, },
+    surface_configs: Map([]),
     wgsl_features: { val: [], },
+    buffer_descriptors: Map([]),
+    buffer_states: Map([]),
+    texture_descriptors: Map([]),
+    query_set_descriptors: Map([]),
   }
 }
 
@@ -411,7 +419,7 @@ impl @gpu.GpuBackend for MockBackend with fn resource_release(self, kind, id) {
   )
   self.mark_released(id)
   if kind == @gpu.ResourceKind::Surface {
-    self.surface_config.val = None
+    self.surface_configs.remove(id)
   }
 }
 
@@ -440,6 +448,15 @@ impl @gpu.GpuBackend for MockBackend with fn device_create_buffer(
   descriptor,
 ) {
   let id = self.alloc()
+  self.buffer_descriptors.set(id, descriptor)
+  self.buffer_states.set(
+    id,
+    if descriptor.mapped_at_creation {
+      @gpu.BufferMapState::Mapped
+    } else {
+      @gpu.BufferMapState::Unmapped
+    },
+  )
   self.record(
     "create_buffer(size=" +
     descriptor.size.to_string() +
@@ -459,6 +476,7 @@ impl @gpu.GpuBackend for MockBackend with fn device_create_texture(
   descriptor,
 ) {
   let id = self.alloc()
+  self.texture_descriptors.set(id, descriptor)
   self.record(
     "create_texture(" +
     descriptor.size.width.to_string() +
@@ -626,6 +644,7 @@ impl @gpu.GpuBackend for MockBackend with fn device_create_query_set(
   descriptor,
 ) {
   let id = self.alloc()
+  self.query_set_descriptors.set(id, descriptor)
   self.record(
     "create_query_set(type=" +
     descriptor.type_.to_string() +
@@ -640,7 +659,12 @@ impl @gpu.GpuBackend for MockBackend with fn device_create_query_set(
 impl @gpu.GpuBackend for MockBackend with fn device_destroy(self, device) {
   self.record("device_destroy")
   self.mark_released(device)
-  self.surface_config.val = None
+  self.uncaptured_handlers.remove(device)
+  for entry in self.surface_configs.to_array() {
+    if entry.1.device_id == device {
+      self.surface_configs.remove(entry.0)
+    }
+  }
 }
 
 ///|
@@ -864,7 +888,7 @@ impl @gpu.GpuBackend for MockBackend with fn queue_copy_external_image_to_textur
 ///|
 impl @gpu.GpuBackend for MockBackend with fn buffer_map_async(
   self,
-  _buffer,
+  buffer,
   mode,
   offset,
   size,
@@ -887,6 +911,7 @@ impl @gpu.GpuBackend for MockBackend with fn buffer_map_async(
     ")",
   )
   if !self.outcome_error(self.map_outcome.val, on_error) {
+    self.buffer_states.set(buffer, @gpu.BufferMapState::Mapped)
     on_done()
   }
 }
@@ -915,32 +940,54 @@ impl @gpu.GpuBackend for MockBackend with fn buffer_get_mapped_range(
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn buffer_unmap(self, _buffer) {
+impl @gpu.GpuBackend for MockBackend with fn buffer_unmap(self, buffer) {
   self.record("buffer_unmap")
+  self.buffer_states.set(buffer, @gpu.BufferMapState::Unmapped)
 }
 
 ///|
 impl @gpu.GpuBackend for MockBackend with fn buffer_destroy(self, buffer) {
   self.record("buffer_destroy")
   self.mark_released(buffer)
+  self.buffer_states.set(buffer, @gpu.BufferMapState::Unmapped)
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn buffer_map_state(self, _buffer) {
+impl @gpu.GpuBackend for MockBackend with fn buffer_map_state(self, buffer) {
   self.record("buffer_map_state")
-  @gpu.BufferMapState::Unmapped
+  self.buffer_states.get(buffer).unwrap_or(@gpu.BufferMapState::Unmapped)
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn buffer_size(self, _buffer) {
+impl @gpu.GpuBackend for MockBackend with fn buffer_size(self, buffer) {
   self.record("buffer_size")
-  0L
+  self.buffer_descriptors
+  .get(buffer)
+  .unwrap_or(@gpu.BufferDescriptor::new(0L, 0)).size
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn buffer_usage(self, _buffer) {
+impl @gpu.GpuBackend for MockBackend with fn buffer_usage(self, buffer) {
   self.record("buffer_usage")
-  0
+  self.buffer_descriptors
+  .get(buffer)
+  .unwrap_or(@gpu.BufferDescriptor::new(0L, 0)).usage
+}
+
+///|
+fn MockBackend::texture_descriptor(
+  self : MockBackend,
+  texture : Int32,
+) -> @gpu.TextureDescriptor {
+  self.texture_descriptors
+  .get(texture)
+  .unwrap_or(
+    @gpu.TextureDescriptor::new(
+      @gpu.Extent3D::new(0, 0),
+      @gpu.TextureFormat::Rgba8Unorm,
+      0,
+    ),
+  )
 }
 
 ///|
@@ -971,69 +1018,66 @@ impl @gpu.GpuBackend for MockBackend with fn texture_destroy(self, texture) {
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn texture_width(self, _texture) {
+impl @gpu.GpuBackend for MockBackend with fn texture_width(self, texture) {
   self.record("texture_width")
-  0
+  self.texture_descriptor(texture).size.width
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn texture_height(self, _texture) {
+impl @gpu.GpuBackend for MockBackend with fn texture_height(self, texture) {
   self.record("texture_height")
-  0
+  self.texture_descriptor(texture).size.height
 }
 
 ///|
 impl @gpu.GpuBackend for MockBackend with fn texture_depth_or_array_layers(
   self,
-  _texture,
+  texture,
 ) {
   self.record("texture_depth_or_array_layers")
-  0
+  self.texture_descriptor(texture).size.depth_or_array_layers
 }
 
 ///|
 impl @gpu.GpuBackend for MockBackend with fn texture_mip_level_count(
   self,
-  _texture,
+  texture,
 ) {
   self.record("texture_mip_level_count")
-  0
+  self.texture_descriptor(texture).mip_level_count
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn texture_sample_count(
-  self,
-  _texture,
-) {
+impl @gpu.GpuBackend for MockBackend with fn texture_sample_count(self, texture) {
   self.record("texture_sample_count")
-  0
+  self.texture_descriptor(texture).sample_count
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn texture_dimension(self, _texture) {
+impl @gpu.GpuBackend for MockBackend with fn texture_dimension(self, texture) {
   self.record("texture_dimension")
-  @gpu.TextureDimension::D2D
+  self.texture_descriptor(texture).dimension
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn texture_format(self, _texture) {
+impl @gpu.GpuBackend for MockBackend with fn texture_format(self, texture) {
   self.record("texture_format")
-  @gpu.TextureFormat::Rgba8Unorm
+  self.texture_descriptor(texture).format
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn texture_usage(self, _texture) {
+impl @gpu.GpuBackend for MockBackend with fn texture_usage(self, texture) {
   self.record("texture_usage")
-  0
+  self.texture_descriptor(texture).usage
 }
 
 ///|
 impl @gpu.GpuBackend for MockBackend with fn texture_binding_view_dimension(
   self,
-  _texture,
+  texture,
 ) {
   self.record("texture_binding_view_dimension")
-  None
+  self.texture_descriptor(texture).texture_binding_view_dimension
 }
 
 ///|
@@ -1056,15 +1100,27 @@ impl @gpu.GpuBackend for MockBackend with fn query_set_destroy(self, query_set) 
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn query_set_type(self, _query_set) {
+impl @gpu.GpuBackend for MockBackend with fn query_set_type(self, query_set) {
   self.record("query_set_type")
-  @gpu.QueryType::Timestamp
+  self.query_set_descriptors
+  .get(query_set)
+  .unwrap_or(@gpu.QuerySetDescriptor::{
+    label: "",
+    type_: @gpu.QueryType::Timestamp,
+    count: 0,
+  }).type_
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn query_set_count(self, _query_set) {
+impl @gpu.GpuBackend for MockBackend with fn query_set_count(self, query_set) {
   self.record("query_set_count")
-  0
+  self.query_set_descriptors
+  .get(query_set)
+  .unwrap_or(@gpu.QuerySetDescriptor::{
+    label: "",
+    type_: @gpu.QueryType::Timestamp,
+    count: 0,
+  }).count
 }
 
 ///|
@@ -1305,6 +1361,8 @@ impl @gpu.GpuBackend for MockBackend with fn render_pass_set_bind_group(
   index,
   bind_group,
   dynamic_offsets,
+  dynamic_offsets_data_start,
+  dynamic_offsets_data_length,
 ) {
   self.record(
     "render_pass_set_bind_group(index=" +
@@ -1319,6 +1377,10 @@ impl @gpu.GpuBackend for MockBackend with fn render_pass_set_bind_group(
       Some(list) => list.length().to_string()
       None => "none"
     }) +
+    ",start=" +
+    mock_opt_i64(dynamic_offsets_data_start) +
+    ",length=" +
+    mock_opt_i32(dynamic_offsets_data_length) +
     ")",
   )
 }
@@ -1577,12 +1639,18 @@ impl @gpu.GpuBackend for MockBackend with fn render_pass_set_immediates(
   _pass,
   range_start,
   data,
+  data_offset,
+  data_size,
 ) {
   self.record(
     "render_pass_set_immediates(start=" +
     range_start.to_string() +
     ",len=" +
     data.length().to_string() +
+    ",offset=" +
+    mock_opt_i64(data_offset) +
+    ",size=" +
+    mock_opt_i64(data_size) +
     ")",
   )
 }
@@ -1635,6 +1703,8 @@ impl @gpu.GpuBackend for MockBackend with fn compute_pass_set_bind_group(
   index,
   bind_group,
   dynamic_offsets,
+  dynamic_offsets_data_start,
+  dynamic_offsets_data_length,
 ) {
   self.record(
     "compute_pass_set_bind_group(index=" +
@@ -1649,6 +1719,10 @@ impl @gpu.GpuBackend for MockBackend with fn compute_pass_set_bind_group(
       Some(list) => list.length().to_string()
       None => "none"
     }) +
+    ",start=" +
+    mock_opt_i64(dynamic_offsets_data_start) +
+    ",length=" +
+    mock_opt_i32(dynamic_offsets_data_length) +
     ")",
   )
 }
@@ -1700,12 +1774,18 @@ impl @gpu.GpuBackend for MockBackend with fn compute_pass_set_immediates(
   _pass,
   range_start,
   data,
+  data_offset,
+  data_size,
 ) {
   self.record(
     "compute_pass_set_immediates(start=" +
     range_start.to_string() +
     ",len=" +
     data.length().to_string() +
+    ",offset=" +
+    mock_opt_i64(data_offset) +
+    ",size=" +
+    mock_opt_i64(data_size) +
     ")",
   )
 }
@@ -1745,7 +1825,7 @@ impl @gpu.GpuBackend for MockBackend with fn compute_pass_end(self, pass) {
 ///|
 impl @gpu.GpuBackend for MockBackend with fn surface_configure(
   self,
-  _surface,
+  surface,
   config,
 ) {
   self.record(
@@ -1757,7 +1837,7 @@ impl @gpu.GpuBackend for MockBackend with fn surface_configure(
     config.alpha_mode.to_string() +
     ")",
   )
-  self.surface_config.val = Some(@gpu.SurfaceConfigurationInfo::{
+  self.surface_configs.set(surface, @gpu.SurfaceConfigurationInfo::{
     device_id: config.device.id,
     format: config.format,
     usage: config.usage,
@@ -1769,9 +1849,9 @@ impl @gpu.GpuBackend for MockBackend with fn surface_configure(
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn surface_unconfigure(self, _surface) {
+impl @gpu.GpuBackend for MockBackend with fn surface_unconfigure(self, surface) {
   self.record("surface_unconfigure")
-  self.surface_config.val = None
+  self.surface_configs.remove(surface)
 }
 
 ///|
@@ -1806,10 +1886,10 @@ impl @gpu.GpuBackend for MockBackend with fn surface_capabilities(
 ///|
 impl @gpu.GpuBackend for MockBackend with fn surface_get_configuration(
   self,
-  _surface,
+  surface,
 ) {
   self.record("surface_get_configuration")
-  self.surface_config.val
+  self.surface_configs.get(surface)
 }
 
 // --- render bundle encoder ---
@@ -1830,6 +1910,8 @@ impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_set_bind_grou
   index,
   bind_group,
   dynamic_offsets,
+  dynamic_offsets_data_start,
+  dynamic_offsets_data_length,
 ) {
   self.record(
     "bundle_encoder_set_bind_group(index=" +
@@ -1838,6 +1920,10 @@ impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_set_bind_grou
     mock_bound(bind_group) +
     ",offsets=" +
     mock_offsets(dynamic_offsets) +
+    ",start=" +
+    mock_opt_i64(dynamic_offsets_data_start) +
+    ",length=" +
+    mock_opt_i32(dynamic_offsets_data_length) +
     ")",
   )
 }
@@ -1848,12 +1934,18 @@ impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_set_immediate
   _encoder,
   range_start,
   data,
+  data_offset,
+  data_size,
 ) {
   self.record(
     "bundle_encoder_set_immediates(start=" +
     range_start.to_string() +
     ",len=" +
     data.length().to_string() +
+    ",offset=" +
+    mock_opt_i64(data_offset) +
+    ",size=" +
+    mock_opt_i64(data_size) +
     ")",
   )
 }

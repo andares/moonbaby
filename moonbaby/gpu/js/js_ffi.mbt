@@ -36,11 +36,19 @@ extern "js" fn js_invoke(
 extern "js" fn js_take_pending_error() -> @mjs.JsValue = "() => { const e = globalThis.__moonbabyGpuError; globalThis.__moonbabyGpuError = null; return e === undefined ? null : e; }"
 
 ///|
-/// Attaches an `uncapturederror` listener to a WebGPU device.
+/// Attaches an `uncapturederror` listener to a WebGPU device and returns the
+/// listener so it can be removed when the handler is replaced or destroyed.
 extern "js" fn js_on_uncaptured_error(
   device : @mjs.JsValue,
   cb : (@mjs.JsValue) -> Unit,
-) -> Unit = "(d, cb) => { if (d && typeof d.addEventListener === 'function') { d.addEventListener('uncapturederror', (ev) => cb(ev && ev.error ? ev.error : ev)); } }"
+) -> @mjs.JsValue = "(d, cb) => { if (d && typeof d.addEventListener === 'function') { const listener = (ev) => cb(ev && ev.error ? ev.error : ev); d.addEventListener('uncapturederror', listener); return listener; } return null; }"
+
+///|
+/// Removes a listener returned by `js_on_uncaptured_error`.
+extern "js" fn js_remove_uncaptured_error(
+  device : @mjs.JsValue,
+  listener : @mjs.JsValue,
+) -> Unit = "(d, listener) => { if (d && listener && typeof d.removeEventListener === 'function') { d.removeEventListener('uncapturederror', listener); } }"
 
 ///|
 /// Attaches success/error handlers to a WebGPU promise. A missing promise
@@ -65,6 +73,11 @@ extern "js" fn js_error_message(v : @mjs.JsValue) -> String = "(v) => (v && type
 
 ///|
 extern "js" fn js_seq_len(v : @mjs.JsValue) -> Int32 = "(v) => (v && typeof v.length === 'number') ? v.length : 0"
+
+///|
+/// Converts a numeric array to the `Uint32Array` required by the five-argument
+/// `setBindGroup` overload.
+extern "js" fn js_uint32_array(values : FixedArray[Int32]) -> @mjs.JsValue = "(a) => new Uint32Array(a)"
 
 ///|
 extern "js" fn js_seq_get(v : @mjs.JsValue, index : Int32) -> @mjs.JsValue = "(v, i) => (v ? v[i] : undefined)"

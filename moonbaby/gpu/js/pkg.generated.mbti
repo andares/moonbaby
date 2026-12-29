@@ -18,12 +18,15 @@ pub fn webgpu_interfaces() -> Array[WebgpuInterfaceInfo]
 // Errors
 
 // Types and methods
+type ErrorScope
+
 pub struct JsBackend {
   resources : Map[Int32, @andares/moonkit/js.JsValue]
   owners : Map[Int32, Int32]
   device_queues : Map[Int32, Int32]
-  error_scopes : Map[Int32, Array[Array[@gpu.GpuError]]]
+  error_scopes : Map[Int32, Array[ErrorScope]]
   uncaptured_handlers : Map[Int32, (@gpu.GpuError) -> Unit]
+  uncaptured_listeners : Map[Int32, @andares/moonkit/js.JsValue]
   surface_devices : Map[Int32, Int32]
   surface_textures : Map[Int32, Int32]
   next_id : @ref.Ref[Int32]

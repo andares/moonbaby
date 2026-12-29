@@ -19,6 +19,7 @@ extern "js" fn fake_install() -> Unit =
   #|  globalThis.__mbPipeAsyncMode = 'ok';
   #|  globalThis.__mbLostMode = 'ok';
   #|  globalThis.__mbCreateMode = 'ok';
+  #|  globalThis.__mbCreateErrorName = 'Error';
   #|  globalThis.__mbConfigMode = 'ok';
   #|  globalThis.__mbMappedRangeMode = 'ok';
   #|  globalThis.__mbWgslMode = 'ok';
@@ -46,8 +47,8 @@ extern "js" fn fake_install() -> Unit =
   #|  };
   #|  const makePass = () => ({
   #|    setPipeline() { calls.push('pass.setPipeline'); },
-  #|    setBindGroup(index, group, offsets) {
-  #|      calls.push('pass.setBindGroup:' + index + ':' + (group === null ? 'null' : (group === undefined ? 'u' : 'g')) + ':' + (offsets === undefined ? 'u' : offsets.length));
+  #|    setBindGroup(index, group, offsets, start, length) {
+  #|      calls.push('pass.setBindGroup:' + index + ':' + (group === null ? 'null' : (group === undefined ? 'u' : 'g')) + ':' + (offsets === undefined ? 'u' : (offsets.constructor === Uint32Array ? 'u32:' : 'array:') + offsets.length) + ':start-' + (start === undefined ? 'u' : start) + ':length-' + (length === undefined ? 'u' : length));
   #|    },
   #|    setVertexBuffer(slot) { calls.push('pass.setVertexBuffer:' + slot); },
   #|    setIndexBuffer(_b, format) { calls.push('pass.setIndexBuffer:' + format); },
@@ -62,7 +63,7 @@ extern "js" fn fake_install() -> Unit =
   #|    beginOcclusionQuery(i) { calls.push('pass.beginOcclusionQuery:' + i); },
   #|    endOcclusionQuery() { calls.push('pass.endOcclusionQuery'); },
   #|    executeBundles(bundles) { calls.push('pass.executeBundles:' + bundles.length); },
-  #|    setImmediates(start, data) { calls.push('pass.setImmediates:' + start + ':' + data.length); },
+  #|    setImmediates(start, data, offset, size) { calls.push('pass.setImmediates:' + start + ':' + data.length + ':offset-' + (offset === undefined ? 'u' : offset) + ':size-' + (size === undefined ? 'u' : size)); },
   #|    pushDebugGroup(label) { calls.push('pass.pushDebugGroup:' + label); },
   #|    popDebugGroup() { calls.push('pass.popDebugGroup'); },
   #|    insertDebugMarker(marker) { calls.push('pass.insertDebugMarker:' + marker); },
@@ -70,12 +71,12 @@ extern "js" fn fake_install() -> Unit =
   #|  });
   #|  const makeComputePass = () => ({
   #|    setPipeline() { calls.push('compute.setPipeline'); },
-  #|    setBindGroup(index, group, offsets) {
-  #|      calls.push('compute.setBindGroup:' + index + ':' + (group === null ? 'null' : 'g') + ':' + (offsets === undefined ? 'u' : offsets.length));
+  #|    setBindGroup(index, group, offsets, start, length) {
+  #|      calls.push('compute.setBindGroup:' + index + ':' + (group === null ? 'null' : 'g') + ':' + (offsets === undefined ? 'u' : (offsets.constructor === Uint32Array ? 'u32:' : 'array:') + offsets.length) + ':start-' + (start === undefined ? 'u' : start) + ':length-' + (length === undefined ? 'u' : length));
   #|    },
   #|    dispatchWorkgroups(x, y) { calls.push('dispatch:' + x + ':' + (y === undefined ? 'u' : y)); },
   #|    dispatchWorkgroupsIndirect(_b, offset) { calls.push('compute.dispatchWorkgroupsIndirect:' + offset); },
-  #|    setImmediates(start, data) { calls.push('compute.setImmediates:' + start + ':' + data.length); },
+  #|    setImmediates(start, data, offset, size) { calls.push('compute.setImmediates:' + start + ':' + data.length + ':offset-' + (offset === undefined ? 'u' : offset) + ':size-' + (size === undefined ? 'u' : size)); },
   #|    pushDebugGroup(label) { calls.push('compute.pushDebugGroup:' + label); },
   #|    popDebugGroup() { calls.push('compute.popDebugGroup'); },
   #|    insertDebugMarker(marker) { calls.push('compute.insertDebugMarker:' + marker); },
@@ -83,10 +84,10 @@ extern "js" fn fake_install() -> Unit =
   #|  });
   #|  const makeBundleEncoder = () => ({
   #|    setPipeline() { calls.push('bundle.setPipeline'); },
-  #|    setBindGroup(index, group, offsets) {
-  #|      calls.push('bundle.setBindGroup:' + index + ':' + (group === null ? 'null' : 'g') + ':' + (offsets === undefined ? 'u' : offsets.length));
+  #|    setBindGroup(index, group, offsets, start, length) {
+  #|      calls.push('bundle.setBindGroup:' + index + ':' + (group === null ? 'null' : 'g') + ':' + (offsets === undefined ? 'u' : (offsets.constructor === Uint32Array ? 'u32:' : 'array:') + offsets.length) + ':start-' + (start === undefined ? 'u' : start) + ':length-' + (length === undefined ? 'u' : length));
   #|    },
-  #|    setImmediates(start, data) { calls.push('bundle.setImmediates:' + start + ':' + data.length); },
+  #|    setImmediates(start, data, offset, size) { calls.push('bundle.setImmediates:' + start + ':' + data.length + ':offset-' + (offset === undefined ? 'u' : offset) + ':size-' + (size === undefined ? 'u' : size)); },
   #|    setIndexBuffer(_b, format) { calls.push('bundle.setIndexBuffer:' + format); },
   #|    setVertexBuffer(slot) { calls.push('bundle.setVertexBuffer:' + slot); },
   #|    draw(count) { calls.push('bundle.draw:' + count); },
@@ -148,7 +149,7 @@ extern "js" fn fake_install() -> Unit =
   #|    createBuffer(desc) {
   #|      calls.push('createBuffer:' + desc.size + ':' + desc.usage + ':' + desc.mappedAtCreation);
   #|      if (globalThis.__mbCreateMode === 'null') return null;
-  #|      if (globalThis.__mbCreateMode === 'throw') throw new Error('buffer creation failed');
+  #|      if (globalThis.__mbCreateMode === 'throw') { const e = new Error('buffer creation failed'); e.name = globalThis.__mbCreateErrorName; throw e; }
   #|      return makeBuffer(desc);
   #|    },
   #|    createTexture(desc) {
@@ -201,6 +202,7 @@ extern "js" fn fake_install() -> Unit =
   #|      return resolveWith(null);
   #|    },
   #|    addEventListener(type, cb) { if (type === 'uncapturederror') globalThis.__mbUncapturedListener = cb; },
+  #|    removeEventListener(type, cb) { if (type === 'uncapturederror' && globalThis.__mbUncapturedListener === cb) globalThis.__mbUncapturedListener = null; },
   #|    destroy() { calls.push('device.destroy'); },
   #|  };
   #|  const fakeAdapter = {
@@ -770,15 +772,15 @@ test "full contract flow through the js backend" {
   assert_true(log.contains("createRenderPipeline:depth:2"))
   assert_true(log.contains("createComputePipeline:cs:top-u"))
   assert_true(log.contains("beginRenderPass:1:depth:clear"))
-  assert_true(log.contains("pass.setBindGroup:0:g:u"))
-  assert_true(log.contains("pass.setBindGroup:1:null:u"))
-  assert_true(log.contains("pass.setBindGroup:2:g:2"))
+  assert_true(log.contains("pass.setBindGroup:0:g:u:start-u:length-u"))
+  assert_true(log.contains("pass.setBindGroup:1:null:u:start-u:length-u"))
+  assert_true(log.contains("pass.setBindGroup:2:g:array:2:start-u:length-u"))
   assert_true(log.contains("draw:3:u"))
   assert_true(log.contains("drawIndexed:6"))
   assert_true(log.contains("setViewport"))
   assert_true(log.contains("setScissorRect"))
   assert_true(log.contains("beginComputePass:"))
-  assert_true(log.contains("compute.setBindGroup:1:null:u"))
+  assert_true(log.contains("compute.setBindGroup:1:null:u:start-u:length-u"))
   assert_true(log.contains("dispatch:4:u"))
   assert_true(log.contains("copyBufferToBuffer"))
   assert_true(log.contains("copyBufferToTexture"))
@@ -964,18 +966,45 @@ test "js backend error scopes, sync exceptions and device state" {
   fake_emit_uncaptured("GPUValidationError", "from event")
   assert_eq(handler_errors.length(), 1)
   assert_eq(handler_errors[0].kind, @gpu.GpuErrorKind::Validation)
-  // error scopes: nested push, sync exception routed to innermost scope
+  // Error scopes match by filter, not merely by stack position. A validation
+  // error skips the inner out-of-memory scope and is captured by the outer
+  // validation scope.
   device.push_error_scope(@gpu.ErrorFilter::Validation)
   device.push_error_scope(@gpu.ErrorFilter::OutOfMemory)
   fake_set_mode("__mbCreateMode", "throw")
+  fake_set_mode("__mbCreateErrorName", "GPUValidationError")
   let failed_buffer = device.create_buffer(
     @gpu.BufferDescriptor::new(16L, @gpu.BUFFER_USAGE_MAP_READ),
   )
   assert_eq(handler_errors.length(), 1)
-  let scope_result : Ref[@gpu.GpuError?] = { val: None, }
-  device.pop_error_scope(on_done=fn(e) { scope_result.val = e })
-  assert_eq(scope_result.val.unwrap().message, "buffer creation failed")
-  // next scope has no local error, native error object is mapped
+  let inner_scope_empty : Ref[Bool] = { val: false, }
+  device.pop_error_scope(on_done=fn(e) { inner_scope_empty.val = e is None })
+  assert_true(inner_scope_empty.val)
+  let outer_scope_error : Ref[@gpu.GpuError?] = { val: None, }
+  device.pop_error_scope(on_done=fn(e) { outer_scope_error.val = e })
+  assert_eq(outer_scope_error.val.unwrap().kind, @gpu.GpuErrorKind::Validation)
+  assert_eq(outer_scope_error.val.unwrap().message, "buffer creation failed")
+  // The other two filter kinds capture their corresponding errors.
+  device.push_error_scope(@gpu.ErrorFilter::OutOfMemory)
+  fake_set_mode("__mbCreateErrorName", "GPUOutOfMemoryError")
+  let _oom_buffer = device.create_buffer(
+    @gpu.BufferDescriptor::new(16L, @gpu.BUFFER_USAGE_MAP_READ),
+  )
+  let _oom_buffer_second = device.create_buffer(
+    @gpu.BufferDescriptor::new(16L, @gpu.BUFFER_USAGE_MAP_READ),
+  )
+  let oom_scope : Ref[@gpu.GpuError?] = { val: None, }
+  device.pop_error_scope(on_done=fn(e) { oom_scope.val = e })
+  assert_eq(oom_scope.val.unwrap().kind, @gpu.GpuErrorKind::OutOfMemory)
+  device.push_error_scope(@gpu.ErrorFilter::Internal)
+  fake_set_mode("__mbCreateErrorName", "GPUInternalError")
+  let _internal_buffer = device.create_buffer(
+    @gpu.BufferDescriptor::new(16L, @gpu.BUFFER_USAGE_MAP_READ),
+  )
+  let internal_scope : Ref[@gpu.GpuError?] = { val: None, }
+  device.pop_error_scope(on_done=fn(e) { internal_scope.val = e })
+  assert_eq(internal_scope.val.unwrap().kind, @gpu.GpuErrorKind::Internal)
+  // With no local scope error, a native error object is mapped.
   fake_set_mode("__mbPopMode", "native")
   let native_result : Ref[@gpu.GpuError?] = { val: None, }
   device.pop_error_scope(on_done=fn(e) { native_result.val = e })
@@ -1007,6 +1036,7 @@ test "js backend error scopes, sync exceptions and device state" {
   // no active scope + handler registered: sync create error goes to handler;
   // the failed creation yields an invalid (0) handle.
   let before = handler_errors.length()
+  fake_set_mode("__mbCreateErrorName", "Error")
   let failed_buffer2 = device.create_buffer(
     @gpu.BufferDescriptor::new(16L, @gpu.BUFFER_USAGE_MAP_READ),
   )
@@ -1066,6 +1096,17 @@ test "js backend error scopes, sync exceptions and device state" {
   })
   assert_eq(adapter_sync_err.val.unwrap().message, "adapter sync failed")
   fake_set_mode("__mbAdapterMode", "adapter")
+  // Replacing a handler removes the previous JS listener instead of stacking
+  // another callback on the device.
+  let replacement_errors : Array[@gpu.GpuError] = []
+  device.on_uncaptured_error(fn(e) { replacement_errors.push(e) })
+  let before_replace = handler_errors.length()
+  fake_emit_uncaptured("GPUValidationError", "replacement")
+  assert_eq(handler_errors.length(), before_replace)
+  assert_eq(replacement_errors.length(), 1)
+  device.destroy()
+  fake_emit_uncaptured("GPUValidationError", "after destroy")
+  assert_eq(replacement_errors.length(), 1)
   fake_clear_navigator()
 }
 
@@ -1341,7 +1382,15 @@ test "js backend full operation surface" {
   be.set_pipeline(rp)
   be.set_bind_group(0, Some(bg), dynamic_offsets=[0, 8])
   be.set_bind_group(1, None)
+  be.set_bind_group(
+    2,
+    Some(bg),
+    dynamic_offsets=[0, 16, 32],
+    dynamic_offsets_data_start=1L,
+    dynamic_offsets_data_length=1,
+  )
   be.set_immediates(0, b"\x01\x02")
+  be.set_immediates(0, b"\x01\x02", data_offset=1L, data_size=1L)
   be.set_index_buffer(buffer, @gpu.IndexFormat::Uint16)
   be.set_index_buffer(buffer, @gpu.IndexFormat::Uint32, offset=4L, size=8L)
   be.set_vertex_buffer(0, buffer)
@@ -1392,6 +1441,13 @@ test "js backend full operation surface" {
     }),
     max_draw_count: Some(100L),
   })
+  pass.set_bind_group(
+    0,
+    Some(bg),
+    dynamic_offsets=[0, 16, 32, 64],
+    dynamic_offsets_data_start=1L,
+    dynamic_offsets_data_length=2,
+  )
   pass.set_blend_constant(@gpu.Color::new(0.1, 0.2, 0.3, a=0.4))
   pass.set_stencil_reference(7)
   pass.begin_occlusion_query(0)
@@ -1400,6 +1456,7 @@ test "js backend full operation surface" {
   pass.draw_indirect(buffer, 16L)
   pass.draw_indexed_indirect(buffer, 24L)
   pass.set_immediates(0, b"\x05")
+  pass.set_immediates(0, b"\x05\x06", data_offset=1L, data_size=1L)
   pass.push_debug_group("pg")
   pass.insert_debug_marker("pm")
   pass.pop_debug_group()
@@ -1413,8 +1470,16 @@ test "js backend full operation surface" {
       end_of_pass_write_index: Some(1),
     }),
   })
+  cpass.set_bind_group(
+    0,
+    Some(bg),
+    dynamic_offsets=[0, 16],
+    dynamic_offsets_data_start=0L,
+    dynamic_offsets_data_length=2,
+  )
   cpass.dispatch_workgroups_indirect(buffer, 16L)
   cpass.set_immediates(0, b"\x06")
+  cpass.set_immediates(0, b"\x06\x07", data_offset=1L, data_size=1L)
   cpass.push_debug_group("cg")
   cpass.insert_debug_marker("cm")
   cpass.pop_debug_group()
@@ -1531,11 +1596,15 @@ test "js backend full operation surface" {
   assert_true(
     log.contains("createRenderBundleEncoder:bundle:1:depth24plus:1:true:false"),
   )
-  assert_true(log.contains("bundle.setImmediates:0:2"))
+  assert_true(log.contains("bundle.setImmediates:0:2:offset-u:size-u"))
+  assert_true(log.contains("bundle.setImmediates:0:2:offset-1:size-1"))
   assert_true(log.contains("bundle.draw:6"))
   assert_true(log.contains("bundle.finish:bundle"))
   assert_true(log.contains("bundle.finish:u"))
   assert_true(log.contains("beginRenderPass:1:nodepth:clear:oq:ts:100"))
+  assert_true(log.contains("pass.setBindGroup:0:g:u32:4:start-1:length-2"))
+  assert_true(log.contains("compute.setBindGroup:0:g:u32:2:start-0:length-2"))
+  assert_true(log.contains("bundle.setBindGroup:2:g:u32:3:start-1:length-1"))
   assert_true(log.contains("pass.setBlendConstant:0.1,0.2,0.3,0.4"))
   assert_true(log.contains("pass.setStencilReference:7"))
   assert_true(log.contains("pass.beginOcclusionQuery:0"))
@@ -1543,13 +1612,15 @@ test "js backend full operation surface" {
   assert_true(log.contains("pass.executeBundles:1"))
   assert_true(log.contains("pass.drawIndirect:16"))
   assert_true(log.contains("pass.drawIndexedIndirect:24"))
-  assert_true(log.contains("pass.setImmediates:0:1"))
+  assert_true(log.contains("pass.setImmediates:0:1:offset-u:size-u"))
+  assert_true(log.contains("pass.setImmediates:0:2:offset-1:size-1"))
   assert_true(log.contains("pass.pushDebugGroup:pg"))
   assert_true(log.contains("pass.insertDebugMarker:pm"))
   assert_true(log.contains("pass.popDebugGroup"))
   assert_true(log.contains("beginComputePass:compute-extras:ts"))
   assert_true(log.contains("compute.dispatchWorkgroupsIndirect:16"))
-  assert_true(log.contains("compute.setImmediates:0:1"))
+  assert_true(log.contains("compute.setImmediates:0:1:offset-u:size-u"))
+  assert_true(log.contains("compute.setImmediates:0:2:offset-1:size-1"))
   assert_true(log.contains("compute.pushDebugGroup:cg"))
   assert_true(log.contains("compute.insertDebugMarker:cm"))
   assert_true(log.contains("compute.popDebugGroup"))

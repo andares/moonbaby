@@ -591,13 +591,19 @@ test "contract operations through mock cover the full API" {
   assert_true(log.contains("begin_render_pass(label=p,colors=1,load=load)|"))
   assert_true(log.contains("render_pass_set_pipeline|"))
   assert_true(
-    log.contains("render_pass_set_bind_group(index=0,bound=yes,offsets=none)|"),
+    log.contains(
+      "render_pass_set_bind_group(index=0,bound=yes,offsets=none,start=none,length=none)|",
+    ),
   )
   assert_true(
-    log.contains("render_pass_set_bind_group(index=1,bound=no,offsets=none)|"),
+    log.contains(
+      "render_pass_set_bind_group(index=1,bound=no,offsets=none,start=none,length=none)|",
+    ),
   )
   assert_true(
-    log.contains("render_pass_set_bind_group(index=2,bound=yes,offsets=2)|"),
+    log.contains(
+      "render_pass_set_bind_group(index=2,bound=yes,offsets=2,start=none,length=none)|",
+    ),
   )
   assert_true(
     log.contains("render_pass_set_vertex_buffer(slot=1,offset=8,size=64)|"),
@@ -618,7 +624,9 @@ test "contract operations through mock cover the full API" {
   assert_true(log.contains("begin_compute_pass(default)|"))
   assert_true(log.contains("compute_pass_set_pipeline|"))
   assert_true(
-    log.contains("compute_pass_set_bind_group(index=1,bound=no,offsets=1)|"),
+    log.contains(
+      "compute_pass_set_bind_group(index=1,bound=no,offsets=1,start=none,length=none)|",
+    ),
   )
   assert_true(log.contains("compute_pass_dispatch_workgroups(4,2,2)|"))
   assert_true(log.contains("compute_pass_end|"))
@@ -697,24 +705,47 @@ test "contract extensions through mock" {
     @gpu.BufferDescriptor::new(64L, @gpu.BUFFER_USAGE_MAP_READ),
   )
   assert_eq(buffer.map_state(), @gpu.BufferMapState::Unmapped)
-  assert_eq(buffer.size(), 0L)
-  assert_eq(buffer.usage(), 0)
-  let texture = device.create_texture(
-    @gpu.TextureDescriptor::new(
-      @gpu.Extent3D::new(2, 2),
-      @gpu.TextureFormat::Rgba8Unorm,
-      @gpu.TEXTURE_USAGE_COPY_SRC,
+  assert_eq(buffer.size(), 64L)
+  assert_eq(buffer.usage(), @gpu.BUFFER_USAGE_MAP_READ)
+  buffer.map_async_read(on_done=fn() {  })
+  assert_eq(buffer.map_state(), @gpu.BufferMapState::Mapped)
+  buffer.unmap()
+  assert_eq(buffer.map_state(), @gpu.BufferMapState::Unmapped)
+  let pre_mapped = device.create_buffer(
+    @gpu.BufferDescriptor::new(
+      32L,
+      @gpu.BUFFER_USAGE_MAP_WRITE,
+      mapped_at_creation=true,
     ),
   )
-  assert_eq(texture.width(), 0)
-  assert_eq(texture.height(), 0)
-  assert_eq(texture.depth_or_array_layers(), 0)
-  assert_eq(texture.mip_level_count(), 0)
-  assert_eq(texture.sample_count(), 0)
-  assert_eq(texture.dimension(), @gpu.TextureDimension::D2D)
+  assert_eq(pre_mapped.map_state(), @gpu.BufferMapState::Mapped)
+  pre_mapped.destroy()
+  assert_eq(pre_mapped.map_state(), @gpu.BufferMapState::Unmapped)
+  let texture = device.create_texture(
+    @gpu.TextureDescriptor::new(
+      @gpu.Extent3D::new(2, 3, depth_or_array_layers=4),
+      @gpu.TextureFormat::Rgba8Unorm,
+      @gpu.TEXTURE_USAGE_COPY_SRC | @gpu.TEXTURE_USAGE_TEXTURE_BINDING,
+      mip_level_count=5,
+      dimension=@gpu.TextureDimension::D3D,
+      texture_binding_view_dimension=@gpu.TextureViewDimension::D3D,
+    ),
+  )
+  assert_eq(texture.width(), 2)
+  assert_eq(texture.height(), 3)
+  assert_eq(texture.depth_or_array_layers(), 4)
+  assert_eq(texture.mip_level_count(), 5)
+  assert_eq(texture.sample_count(), 1)
+  assert_eq(texture.dimension(), @gpu.TextureDimension::D3D)
   assert_eq(texture.format(), @gpu.TextureFormat::Rgba8Unorm)
-  assert_eq(texture.usage(), 0)
-  assert_true(texture.texture_binding_view_dimension() is None)
+  assert_eq(
+    texture.usage(),
+    @gpu.TEXTURE_USAGE_COPY_SRC | @gpu.TEXTURE_USAGE_TEXTURE_BINDING,
+  )
+  assert_eq(
+    texture.texture_binding_view_dimension(),
+    Some(@gpu.TextureViewDimension::D3D),
+  )
   let shader = device.create_shader_module(
     @gpu.ShaderModuleDescriptor::new("x"),
   )
@@ -890,7 +921,14 @@ test "contract extensions through mock" {
     count: 4,
   })
   assert_eq(qs.type_(), @gpu.QueryType::Timestamp)
-  assert_eq(qs.count(), 0)
+  assert_eq(qs.count(), 4)
+  let occlusion_qs = device.create_query_set(@gpu.QuerySetDescriptor::{
+    label: "oq",
+    type_: @gpu.QueryType::Occlusion,
+    count: 2,
+  })
+  assert_eq(occlusion_qs.type_(), @gpu.QueryType::Occlusion)
+  assert_eq(occlusion_qs.count(), 2)
   let encoder = device.create_command_encoder()
   encoder.resolve_query_set(qs, 0, 2, buffer, 8L)
   encoder.push_debug_group("g")
@@ -910,7 +948,15 @@ test "contract extensions through mock" {
   bundle_encoder.set_pipeline(rp)
   bundle_encoder.set_bind_group(0, Some(bg), dynamic_offsets=[0, 8])
   bundle_encoder.set_bind_group(1, None)
+  bundle_encoder.set_bind_group(
+    2,
+    Some(bg),
+    dynamic_offsets=[0, 16, 32],
+    dynamic_offsets_data_start=1L,
+    dynamic_offsets_data_length=1,
+  )
   bundle_encoder.set_immediates(0, b"\x01\x02")
+  bundle_encoder.set_immediates(0, b"\x01\x02", data_offset=1L, data_size=1L)
   bundle_encoder.set_index_buffer(buffer, @gpu.IndexFormat::Uint16)
   bundle_encoder.set_index_buffer(
     buffer,
@@ -955,6 +1001,13 @@ test "contract extensions through mock" {
     }),
     max_draw_count: Some(100L),
   })
+  pass.set_bind_group(
+    0,
+    Some(bg),
+    dynamic_offsets=[0, 16, 32, 64],
+    dynamic_offsets_data_start=1L,
+    dynamic_offsets_data_length=2,
+  )
   pass.set_blend_constant(@gpu.Color::new(0.1, 0.2, 0.3, a=0.4))
   pass.set_stencil_reference(7)
   pass.begin_occlusion_query(0)
@@ -963,6 +1016,7 @@ test "contract extensions through mock" {
   pass.draw_indirect(buffer, 16L)
   pass.draw_indexed_indirect(buffer, 24L)
   pass.set_immediates(0, b"\x03")
+  pass.set_immediates(0, b"\x03\x04", data_offset=1L, data_size=1L)
   pass.push_debug_group("pg")
   pass.insert_debug_marker("pm")
   pass.pop_debug_group()
@@ -976,8 +1030,16 @@ test "contract extensions through mock" {
       end_of_pass_write_index: Some(1),
     }),
   })
+  cpass.set_bind_group(
+    0,
+    Some(bg),
+    dynamic_offsets=[0, 16],
+    dynamic_offsets_data_start=0L,
+    dynamic_offsets_data_length=2,
+  )
   cpass.dispatch_workgroups_indirect(buffer, 16L)
   cpass.set_immediates(0, b"\x04")
+  cpass.set_immediates(0, b"\x04\x05", data_offset=1L, data_size=1L)
   cpass.push_debug_group("cg")
   cpass.insert_debug_marker("cm")
   cpass.pop_debug_group()
@@ -1017,6 +1079,39 @@ test "contract extensions through mock" {
   assert_true(surface.get_configuration() is None)
   let surface2 = mock.surface()
   surface2.release()
+  // Configurations are isolated per surface, and releasing one surface does
+  // not clear another surface's configuration.
+  let independent_a = mock.surface()
+  let independent_b = mock.surface()
+  independent_a.configure(
+    @gpu.SurfaceConfiguration::new(device, @gpu.TextureFormat::Bgra8Unorm),
+  )
+  independent_b.configure(
+    @gpu.SurfaceConfiguration::new(device, @gpu.TextureFormat::Rgba8Unorm),
+  )
+  assert_eq(
+    independent_a.get_configuration().unwrap().format,
+    @gpu.TextureFormat::Bgra8Unorm,
+  )
+  assert_eq(
+    independent_b.get_configuration().unwrap().format,
+    @gpu.TextureFormat::Rgba8Unorm,
+  )
+  independent_a.release()
+  assert_eq(
+    independent_b.get_configuration().unwrap().format,
+    @gpu.TextureFormat::Rgba8Unorm,
+  )
+  // Device teardown clears only that device's surfaces and handlers.
+  let before = mock.released_count()
+  device.destroy()
+  assert_true(mock.released_count() == before + 1)
+  assert_true(independent_b.get_configuration() is None)
+  uncaptured.val = None
+  mock.trigger_uncaptured_error(
+    @gpu.GpuError::new(@gpu.GpuErrorKind::Validation, "after destroy"),
+  )
+  assert_true(uncaptured.val is None)
   // teardown and released tracking
   ext_src.release()
   ext_tex.release()
@@ -1024,9 +1119,6 @@ test "contract extensions through mock" {
   bundle.release()
   rp_layout.release()
   cp_layout.release()
-  let before = mock.released_count()
-  device.destroy()
-  assert_true(mock.released_count() == before + 1)
   let log = mock.log()
   assert_true(log.contains("wgsl_language_features|"))
   assert_true(log.contains("device_lost|"))
@@ -1038,6 +1130,32 @@ test "contract extensions through mock" {
     log.contains("create_render_bundle_encoder(label=bundle,colors=1)|"),
   )
   assert_true(log.contains("bundle_encoder_set_pipeline|"))
+  assert_true(
+    log.contains(
+      "render_pass_set_bind_group(index=0,bound=yes,offsets=4,start=1,length=2)|",
+    ),
+  )
+  assert_true(
+    log.contains(
+      "compute_pass_set_bind_group(index=0,bound=yes,offsets=2,start=0,length=2)|",
+    ),
+  )
+  assert_true(
+    log.contains(
+      "bundle_encoder_set_bind_group(index=2,bound=yes,offsets=3,start=1,length=1)|",
+    ),
+  )
+  assert_true(
+    log.contains("render_pass_set_immediates(start=0,len=2,offset=1,size=1)|"),
+  )
+  assert_true(
+    log.contains("compute_pass_set_immediates(start=0,len=2,offset=1,size=1)|"),
+  )
+  assert_true(
+    log.contains(
+      "bundle_encoder_set_immediates(start=0,len=2,offset=1,size=1)|",
+    ),
+  )
   assert_true(
     log.contains(
       "bundle_encoder_draw(vertices=6,instances=2,first=1,first_instance=2)|",

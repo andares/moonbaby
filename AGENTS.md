@@ -11,7 +11,7 @@
 
 `moonbaby` 是把 Babylon Lite（`@babylonjs/lite@1.48.0`，Apache-2.0）优雅的 WebGPU 使用体验带到 MoonBit 的库：原生重写（非绑定），对外 API 严格机械映射上游（snake_case），零 npm 运行时依赖。模块：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 规划 `moonbaby` + `@andares/moonkit`。
 
-当前进度 **S1 已完成**：`math/`（上游全部纯数学符号，js+wasm-gc，91 个 parity 符号 `ported`）、`gpu/` 纯 MoonBit WebGPU 形状契约（覆盖 WebGPU 公开方法/描述符/枚举/limits，含 render bundle、external texture、error scope、device lost、async pipeline、surface getConfiguration）、`gpu/js` 浏览器后端（生成的 WebGPU 枚举/schema + 资源表/owner 清理/Promise 与同步异常桥）、`gpu/mock` 录制型 mock（生命周期追踪）、`demo/00-smoke` 已迁到契约 + `gpu/js`；`tools/check_webgpu_surface.mjs` 作为 schema→契约完整性门，三张清单与 CI 门全绿。方案：`docs/plan.md` + `docs/plan-v2.md`；spec：S0 `specs/moonbit-生态引入-babylon-lite-moonbaby-库方案调研.md`，S1 `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`（并入 `specs/S1-gpu-contract.md`）；S2–S9 每阶段先写 spec。
+当前进度 **S1 实现与复审修复已落盘、验收未闭合**：`math/`（上游全部纯数学符号，js+wasm-gc，91 个 parity 符号 `ported`）、`gpu/` 纯 MoonBit WebGPU 形状契约、`gpu/js` 浏览器后端、`gpu/mock` 录制型 mock、`demo/00-smoke` 与 CI 门均已落地并通过；但 spec 要求的「由固定 WebGPU IDL 生成类型/描述符/调用壳」仍只完成枚举与 schema 元数据，实际调用壳为手写，故 S1 暂不通过验收，闭合生成器要求后方可进入 S2。方案：`docs/plan.md` + `docs/plan-v2.md`；spec：S0 `specs/moonbit-生态引入-babylon-lite-moonbaby-库方案调研.md`，S1 `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`（并入 `specs/S1-gpu-contract.md`）；S2–S9 每阶段先写 spec。
 
 ## Hard rules (do not violate)
 
@@ -78,7 +78,7 @@ specs/                     PLAN.md + S0 spec + S1 spec（+ S1-gpu-contract 细�
 | `specs/PLAN.md` | Route-level plan and open questions | before work |
 | `specs/<unit>.md` | One unit of work: requirement / approach / acceptance | that unit |
 | `specs/moonbit-生态引入-babylon-lite-moonbaby-库方案调研.md` | S0 spec（已实现） | S0 回顾 |
-| `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md` | S1 spec（已实现）：math、gpu 契约/js/mock、demo 迁移、CI 门 | S1 回顾、S2 spec 参照 |
+| `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md` | S1 spec（实现与复审中，验收未闭合）：math、gpu 契约/js/mock、demo 迁移、CI 门 | S1 回顾、S2 spec 参照 |
 | `specs/S1-gpu-contract.md` | S1 gpu 契约增补细则（已并入 S1 spec） | gpu 契约细节 |
 | `docs/plan.md` · `docs/plan-v2.md` · `docs/parity.md` · `docs/toolkit.md` · `docs/demos.md` | 调研报告；三张清单 | 接手、决策、查覆盖 |
 

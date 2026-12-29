@@ -477,8 +477,8 @@ pub fn ComputePassEncoder::insert_debug_marker(Self, String) -> Unit
 pub fn ComputePassEncoder::pop_debug_group(Self) -> Unit
 pub fn ComputePassEncoder::push_debug_group(Self, String) -> Unit
 pub fn ComputePassEncoder::release(Self) -> Unit
-pub fn ComputePassEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offsets? : Array[Int32]) -> Unit
-pub fn ComputePassEncoder::set_immediates(Self, Int32, Bytes) -> Unit
+pub fn ComputePassEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offsets? : Array[Int32], dynamic_offsets_data_start? : Int64, dynamic_offsets_data_length? : Int32) -> Unit
+pub fn ComputePassEncoder::set_immediates(Self, Int32, Bytes, data_offset? : Int64, data_size? : Int64) -> Unit
 pub fn ComputePassEncoder::set_pipeline(Self, ComputePipeline) -> Unit
 
 pub struct ComputePipeline {
@@ -887,8 +887,8 @@ pub fn RenderBundleEncoder::insert_debug_marker(Self, String) -> Unit
 pub fn RenderBundleEncoder::pop_debug_group(Self) -> Unit
 pub fn RenderBundleEncoder::push_debug_group(Self, String) -> Unit
 pub fn RenderBundleEncoder::release(Self) -> Unit
-pub fn RenderBundleEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offsets? : Array[Int32]) -> Unit
-pub fn RenderBundleEncoder::set_immediates(Self, Int32, Bytes) -> Unit
+pub fn RenderBundleEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offsets? : Array[Int32], dynamic_offsets_data_start? : Int64, dynamic_offsets_data_length? : Int32) -> Unit
+pub fn RenderBundleEncoder::set_immediates(Self, Int32, Bytes, data_offset? : Int64, data_size? : Int64) -> Unit
 pub fn RenderBundleEncoder::set_index_buffer(Self, Buffer, IndexFormat, offset? : Int64, size? : Int64) -> Unit
 pub fn RenderBundleEncoder::set_pipeline(Self, RenderPipeline) -> Unit
 pub fn RenderBundleEncoder::set_vertex_buffer(Self, Int32, Buffer, offset? : Int64, size? : Int64) -> Unit
@@ -949,9 +949,9 @@ pub fn RenderPassEncoder::insert_debug_marker(Self, String) -> Unit
 pub fn RenderPassEncoder::pop_debug_group(Self) -> Unit
 pub fn RenderPassEncoder::push_debug_group(Self, String) -> Unit
 pub fn RenderPassEncoder::release(Self) -> Unit
-pub fn RenderPassEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offsets? : Array[Int32]) -> Unit
+pub fn RenderPassEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offsets? : Array[Int32], dynamic_offsets_data_start? : Int64, dynamic_offsets_data_length? : Int32) -> Unit
 pub fn RenderPassEncoder::set_blend_constant(Self, Color) -> Unit
-pub fn RenderPassEncoder::set_immediates(Self, Int32, Bytes) -> Unit
+pub fn RenderPassEncoder::set_immediates(Self, Int32, Bytes, data_offset? : Int64, data_size? : Int64) -> Unit
 pub fn RenderPassEncoder::set_index_buffer(Self, Buffer, IndexFormat, offset? : Int64, size? : Int64) -> Unit
 pub fn RenderPassEncoder::set_pipeline(Self, RenderPipeline) -> Unit
 pub fn RenderPassEncoder::set_scissor_rect(Self, Int32, Int32, Int32, Int32) -> Unit
@@ -1531,7 +1531,7 @@ pub(open) trait GpuBackend {
   fn command_encoder_insert_debug_marker(Self, Int32, String) -> Unit
   fn command_encoder_finish(Self, Int32) -> Int32
   fn render_pass_set_pipeline(Self, Int32, Int32) -> Unit
-  fn render_pass_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?) -> Unit
+  fn render_pass_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?, Int64?, Int32?) -> Unit
   fn render_pass_set_vertex_buffer(Self, Int32, Int32, Int32, Int64?, Int64?) -> Unit
   fn render_pass_set_index_buffer(Self, Int32, Int32, IndexFormat, Int64?, Int64?) -> Unit
   fn render_pass_draw(Self, Int32, Int32, Int32?, Int32?, Int32?) -> Unit
@@ -1545,23 +1545,23 @@ pub(open) trait GpuBackend {
   fn render_pass_execute_bundles(Self, Int32, Array[Int32]) -> Unit
   fn render_pass_draw_indirect(Self, Int32, Int32, Int64) -> Unit
   fn render_pass_draw_indexed_indirect(Self, Int32, Int32, Int64) -> Unit
-  fn render_pass_set_immediates(Self, Int32, Int32, Bytes) -> Unit
+  fn render_pass_set_immediates(Self, Int32, Int32, Bytes, Int64?, Int64?) -> Unit
   fn render_pass_push_debug_group(Self, Int32, String) -> Unit
   fn render_pass_pop_debug_group(Self, Int32) -> Unit
   fn render_pass_insert_debug_marker(Self, Int32, String) -> Unit
   fn render_pass_end(Self, Int32) -> Unit
   fn compute_pass_set_pipeline(Self, Int32, Int32) -> Unit
-  fn compute_pass_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?) -> Unit
+  fn compute_pass_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?, Int64?, Int32?) -> Unit
   fn compute_pass_dispatch_workgroups(Self, Int32, Int32, Int32?, Int32?) -> Unit
   fn compute_pass_dispatch_workgroups_indirect(Self, Int32, Int32, Int64) -> Unit
-  fn compute_pass_set_immediates(Self, Int32, Int32, Bytes) -> Unit
+  fn compute_pass_set_immediates(Self, Int32, Int32, Bytes, Int64?, Int64?) -> Unit
   fn compute_pass_push_debug_group(Self, Int32, String) -> Unit
   fn compute_pass_pop_debug_group(Self, Int32) -> Unit
   fn compute_pass_insert_debug_marker(Self, Int32, String) -> Unit
   fn compute_pass_end(Self, Int32) -> Unit
   fn render_bundle_encoder_set_pipeline(Self, Int32, Int32) -> Unit
-  fn render_bundle_encoder_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?) -> Unit
-  fn render_bundle_encoder_set_immediates(Self, Int32, Int32, Bytes) -> Unit
+  fn render_bundle_encoder_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?, Int64?, Int32?) -> Unit
+  fn render_bundle_encoder_set_immediates(Self, Int32, Int32, Bytes, Int64?, Int64?) -> Unit
   fn render_bundle_encoder_set_index_buffer(Self, Int32, Int32, IndexFormat, Int64?, Int64?) -> Unit
   fn render_bundle_encoder_set_vertex_buffer(Self, Int32, Int32, Int32, Int64?, Int64?) -> Unit
   fn render_bundle_encoder_draw(Self, Int32, Int32, Int32?, Int32?, Int32?) -> Unit

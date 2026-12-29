@@ -5,12 +5,19 @@
 /// The JS backend: owns the handle table (id -> JS object), resource
 /// ownership, error scopes and dispatches every contract operation through
 /// `js_invoke` / promise bridging.
+struct ErrorScope {
+  filter : @gpu.ErrorFilter
+  errors : Array[@gpu.GpuError]
+}
+
+///|
 pub struct JsBackend {
   resources : Map[Int32, @mjs.JsValue]
   owners : Map[Int32, Int32]
   device_queues : Map[Int32, Int32]
-  error_scopes : Map[Int32, Array[Array[@gpu.GpuError]]]
+  error_scopes : Map[Int32, Array[ErrorScope]]
   uncaptured_handlers : Map[Int32, (@gpu.GpuError) -> Unit]
+  uncaptured_listeners : Map[Int32, @mjs.JsValue]
   surface_devices : Map[Int32, Int32]
   surface_textures : Map[Int32, Int32]
   next_id : Ref[Int32]
@@ -24,6 +31,7 @@ pub fn JsBackend::new() -> JsBackend {
     device_queues: Map([]),
     error_scopes: Map([]),
     uncaptured_handlers: Map([]),
+    uncaptured_listeners: Map([]),
     surface_devices: Map([]),
     surface_textures: Map([]),
     next_id: { val: 1, },
@@ -104,8 +112,20 @@ fn JsBackend::deliver_uncaptured(
 }
 
 ///|
-/// Routes a synchronous error to the device's innermost error scope, or to
-/// its uncaptured-error handler when no scope is active.
+fn error_filter_matches(
+  filter : @gpu.ErrorFilter,
+  kind : @gpu.GpuErrorKind,
+) -> Bool {
+  match filter {
+    Validation => kind == @gpu.GpuErrorKind::Validation
+    OutOfMemory => kind == @gpu.GpuErrorKind::OutOfMemory
+    Internal => kind == @gpu.GpuErrorKind::Internal
+  }
+}
+
+///|
+/// Routes a synchronous error to the innermost error scope whose filter
+/// matches, or to its uncaptured-error handler when no scope accepts it.
 fn JsBackend::dispatch_error(
   self : JsBackend,
   context_id : Int32,
@@ -113,12 +133,24 @@ fn JsBackend::dispatch_error(
 ) -> Unit {
   let device = self.owner_of(context_id)
   match self.error_scopes.get(device) {
-    Some(stack) =>
-      if stack.length() > 0 {
-        stack[stack.length() - 1].push(err)
-      } else {
+    Some(stack) => {
+      let mut captured = false
+      for i in 0..<stack.length() {
+        let scope = stack[stack.length() - 1 - i]
+        if !captured && error_filter_matches(scope.filter, err.kind) {
+          // WebGPU reports the first captured error from popErrorScope;
+          // subsequent matching errors are still captured but need not grow
+          // an unbounded per-scope array.
+          if scope.errors.length() == 0 {
+            scope.errors.push(err)
+          }
+          captured = true
+        }
+      }
+      if !captured {
         self.deliver_uncaptured(device, err)
       }
+    }
     None => self.deliver_uncaptured(device, err)
   }
 }
@@ -172,11 +204,15 @@ fn JsBackend::promise_then(
 }
 
 ///|
-fn JsBackend::push_scope(self : JsBackend, device : Int32) -> Unit {
+fn JsBackend::push_scope(
+  self : JsBackend,
+  device : Int32,
+  filter : @gpu.ErrorFilter,
+) -> Unit {
   match self.error_scopes.get(device) {
-    Some(stack) => stack.push([])
+    Some(stack) => stack.push({ filter, errors: [], })
     None => {
-      let stack : Array[Array[@gpu.GpuError]] = [[]]
+      let stack : Array[ErrorScope] = [{ filter, errors: [], }]
       self.error_scopes.set(device, stack)
     }
   }
@@ -188,7 +224,11 @@ fn JsBackend::pop_scope_errors(
   device : Int32,
 ) -> Array[@gpu.GpuError] {
   match self.error_scopes.get(device) {
-    Some(stack) => stack.pop().unwrap_or([])
+    Some(stack) =>
+      match stack.pop() {
+        Some(scope) => scope.errors
+        None => []
+      }
     None => []
   }
 }
@@ -207,10 +247,40 @@ fn bind_group_arg(self : JsBackend, id : Int32?) -> @mjs.JsValue {
 }
 
 ///|
-fn offsets_arg(offsets : Array[Int32]?) -> @mjs.JsValue {
+fn offsets_arg(offsets : Array[Int32]?, data_overload : Bool) -> @mjs.JsValue {
   match offsets {
-    Some(list) => js_array_of(list, @mjs.JsValue::from_int)
+    Some(list) =>
+      if data_overload {
+        js_uint32_array(FixedArray::makei(list.length(), fn(i) { list[i] }))
+      } else {
+        js_array_of(list, @mjs.JsValue::from_int)
+      }
     None => @mjs.JsValue::undefined()
+  }
+}
+
+///|
+fn bind_group_args(
+  self : JsBackend,
+  index : Int32,
+  bind_group : Int32?,
+  dynamic_offsets : Array[Int32]?,
+  dynamic_offsets_data_start : Int64?,
+  dynamic_offsets_data_length : Int32?,
+) -> FixedArray[@mjs.JsValue] {
+  let data_overload = opt_is_some(dynamic_offsets_data_start) ||
+    opt_is_some(dynamic_offsets_data_length)
+  let offsets = offsets_arg(dynamic_offsets, data_overload)
+  if data_overload {
+    [
+      @mjs.JsValue::from_int(index),
+      bind_group_arg(self, bind_group),
+      offsets,
+      opt_i64_js(dynamic_offsets_data_start),
+      opt_i32_js(dynamic_offsets_data_length),
+    ]
+  } else {
+    [@mjs.JsValue::from_int(index), bind_group_arg(self, bind_group), offsets]
   }
 }
 
@@ -626,6 +696,10 @@ impl @gpu.GpuBackend for JsBackend with fn device_destroy(self, device) {
     None => ()
   }
   self.error_scopes.remove(device)
+  match self.uncaptured_listeners.remove_and_get(device) {
+    Some(listener) => js_remove_uncaptured_error(self.lookup(device), listener)
+    None => ()
+  }
   self.uncaptured_handlers.remove(device)
   let to_release : Array[Int32] = []
   for entry in self.owners {
@@ -667,10 +741,15 @@ impl @gpu.GpuBackend for JsBackend with fn device_set_uncaptured_error_handler(
   device,
   handler,
 ) {
+  match self.uncaptured_listeners.remove_and_get(device) {
+    Some(listener) => js_remove_uncaptured_error(self.lookup(device), listener)
+    None => ()
+  }
   self.uncaptured_handlers.set(device, handler)
-  js_on_uncaptured_error(self.lookup(device), fn(e) {
+  let listener = js_on_uncaptured_error(self.lookup(device), fn(e) {
     handler(error_from_js(e))
   })
+  self.uncaptured_listeners.set(device, listener)
 }
 
 ///|
@@ -682,7 +761,7 @@ impl @gpu.GpuBackend for JsBackend with fn device_push_error_scope(
   let _ = self.invoke(device, self.lookup(device), "pushErrorScope", [
     @mjs.JsValue::from_string(filter.to_string()),
   ])
-  self.push_scope(device)
+  self.push_scope(device, filter)
 }
 
 ///|
@@ -1227,12 +1306,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_bind_group(
   index,
   bind_group,
   dynamic_offsets,
+  dynamic_offsets_data_start,
+  dynamic_offsets_data_length,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(index),
-    bind_group_arg(self, bind_group),
-    offsets_arg(dynamic_offsets),
-  ]
+  let args = bind_group_args(
+    self, index, bind_group, dynamic_offsets, dynamic_offsets_data_start, dynamic_offsets_data_length,
+  )
   let _ = self.invoke(pass, self.lookup(pass), "setBindGroup", args)
 }
 
@@ -1435,10 +1514,14 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_immediates(
   pass,
   range_start,
   data,
+  data_offset,
+  data_size,
 ) {
   let args : FixedArray[@mjs.JsValue] = [
     @mjs.JsValue::from_int(range_start),
     @mjs.JsValue::from_bytes(data),
+    opt_i64_js(data_offset),
+    opt_i64_js(data_size),
   ]
   let _ = self.invoke(pass, self.lookup(pass), "setImmediates", args)
 }
@@ -1497,12 +1580,12 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_set_bind_group(
   index,
   bind_group,
   dynamic_offsets,
+  dynamic_offsets_data_start,
+  dynamic_offsets_data_length,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(index),
-    bind_group_arg(self, bind_group),
-    offsets_arg(dynamic_offsets),
-  ]
+  let args = bind_group_args(
+    self, index, bind_group, dynamic_offsets, dynamic_offsets_data_start, dynamic_offsets_data_length,
+  )
   let _ = self.invoke(pass, self.lookup(pass), "setBindGroup", args)
 }
 
@@ -1547,10 +1630,14 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_set_immediates(
   pass,
   range_start,
   data,
+  data_offset,
+  data_size,
 ) {
   let args : FixedArray[@mjs.JsValue] = [
     @mjs.JsValue::from_int(range_start),
     @mjs.JsValue::from_bytes(data),
+    opt_i64_js(data_offset),
+    opt_i64_js(data_size),
   ]
   let _ = self.invoke(pass, self.lookup(pass), "setImmediates", args)
 }
@@ -1609,12 +1696,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_set_bind_group(
   index,
   bind_group,
   dynamic_offsets,
+  dynamic_offsets_data_start,
+  dynamic_offsets_data_length,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(index),
-    bind_group_arg(self, bind_group),
-    offsets_arg(dynamic_offsets),
-  ]
+  let args = bind_group_args(
+    self, index, bind_group, dynamic_offsets, dynamic_offsets_data_start, dynamic_offsets_data_length,
+  )
   let _ = self.invoke(encoder, self.lookup(encoder), "setBindGroup", args)
 }
 
@@ -1624,10 +1711,14 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_set_immediates(
   encoder,
   range_start,
   data,
+  data_offset,
+  data_size,
 ) {
   let args : FixedArray[@mjs.JsValue] = [
     @mjs.JsValue::from_int(range_start),
     @mjs.JsValue::from_bytes(data),
+    opt_i64_js(data_offset),
+    opt_i64_js(data_size),
   ]
   let _ = self.invoke(encoder, self.lookup(encoder), "setImmediates", args)
 }

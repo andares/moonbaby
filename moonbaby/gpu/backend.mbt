@@ -444,6 +444,8 @@ pub(open) trait GpuBackend {
     index : Int32,
     bind_group : Int32?,
     dynamic_offsets : Array[Int32]?,
+    dynamic_offsets_data_start : Int64?,
+    dynamic_offsets_data_length : Int32?,
   ) -> Unit
 
   ///|
@@ -546,6 +548,8 @@ pub(open) trait GpuBackend {
     pass : Int32,
     range_start : Int32,
     data : Bytes,
+    data_offset : Int64?,
+    data_size : Int64?,
   ) -> Unit
 
   ///|
@@ -572,6 +576,8 @@ pub(open) trait GpuBackend {
     index : Int32,
     bind_group : Int32?,
     dynamic_offsets : Array[Int32]?,
+    dynamic_offsets_data_start : Int64?,
+    dynamic_offsets_data_length : Int32?,
   ) -> Unit
 
   ///|
@@ -597,6 +603,8 @@ pub(open) trait GpuBackend {
     pass : Int32,
     range_start : Int32,
     data : Bytes,
+    data_offset : Int64?,
+    data_size : Int64?,
   ) -> Unit
 
   ///|
@@ -623,6 +631,8 @@ pub(open) trait GpuBackend {
     index : Int32,
     bind_group : Int32?,
     dynamic_offsets : Array[Int32]?,
+    dynamic_offsets_data_start : Int64?,
+    dynamic_offsets_data_length : Int32?,
   ) -> Unit
 
   ///|
@@ -631,6 +641,8 @@ pub(open) trait GpuBackend {
     encoder : Int32,
     range_start : Int32,
     data : Bytes,
+    data_offset : Int64?,
+    data_size : Int64?,
   ) -> Unit
 
   ///|

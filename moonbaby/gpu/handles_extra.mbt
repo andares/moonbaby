@@ -438,8 +438,16 @@ pub fn RenderPassEncoder::set_immediates(
   self : RenderPassEncoder,
   range_start : Int32,
   data : Bytes,
+  data_offset? : Int64,
+  data_size? : Int64,
 ) -> Unit {
-  self.backend.render_pass_set_immediates(self.id, range_start, data)
+  self.backend.render_pass_set_immediates(
+    self.id,
+    range_start,
+    data,
+    data_offset,
+    data_size,
+  )
 }
 
 ///|
@@ -488,8 +496,16 @@ pub fn ComputePassEncoder::set_immediates(
   self : ComputePassEncoder,
   range_start : Int32,
   data : Bytes,
+  data_offset? : Int64,
+  data_size? : Int64,
 ) -> Unit {
-  self.backend.compute_pass_set_immediates(self.id, range_start, data)
+  self.backend.compute_pass_set_immediates(
+    self.id,
+    range_start,
+    data,
+    data_offset,
+    data_size,
+  )
 }
 
 ///|
@@ -534,12 +550,16 @@ pub fn RenderBundleEncoder::set_bind_group(
   index : Int32,
   bind_group : BindGroup?,
   dynamic_offsets? : Array[Int32],
+  dynamic_offsets_data_start? : Int64,
+  dynamic_offsets_data_length? : Int32,
 ) -> Unit {
   self.backend.render_bundle_encoder_set_bind_group(
     self.id,
     index,
     bind_group_id(bind_group),
     dynamic_offsets,
+    dynamic_offsets_data_start,
+    dynamic_offsets_data_length,
   )
 }
 
@@ -548,8 +568,16 @@ pub fn RenderBundleEncoder::set_immediates(
   self : RenderBundleEncoder,
   range_start : Int32,
   data : Bytes,
+  data_offset? : Int64,
+  data_size? : Int64,
 ) -> Unit {
-  self.backend.render_bundle_encoder_set_immediates(self.id, range_start, data)
+  self.backend.render_bundle_encoder_set_immediates(
+    self.id,
+    range_start,
+    data,
+    data_offset,
+    data_size,
+  )
 }
 
 ///|
@@ -707,8 +735,9 @@ pub fn Surface::get_configuration(self : Surface) -> SurfaceConfiguration? {
 }
 
 ///|
-/// Releases the wrapper handle for a surface (idempotent). Does not alter the
-/// browser canvas itself beyond detaching the backend lookup entry.
+/// Releases the wrapper handle for a surface (idempotent). The JS backend
+/// unconfigures the canvas context and releases its tracked current texture;
+/// other backends release their corresponding surface state.
 pub fn Surface::release(self : Surface) -> Unit {
   self.backend.resource_release(ResourceKind::Surface, self.id)
 }

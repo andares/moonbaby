@@ -1,6 +1,6 @@
 # SPEC: moonbaby S1 — math 库、gpu 契约与可替换后端
 
-> 状态：已实现（2026-12-29；证据：`.agents/implementations/` S1 记录与本文件 Verification 命令实跑）。本 spec 并入 `specs/S1-gpu-contract.md` 的全部 gpu 契约工作项（该文件保留作细则参考，两处冲突时以本 spec 为准）；上游基线 `@babylonjs/lite@1.48.0`，工具链基线 `moon 0.1.20261218`。
+> 状态：实现与复审中、验收未闭合（2026-12-29；math/契约/后端/测试已落地且 CI 全绿，但 `tools/gen_gpu_binding.mjs` 尚未按本 spec 生成实际类型/描述符/调用壳，仍只有枚举与 schema 元数据；证据见 `.agents/implementations/`）。本 spec 并入 `specs/S1-gpu-contract.md` 的全部 gpu 契约工作项（该文件保留作细则参考，两处冲突时以本 spec 为准）；上游基线 `@babylonjs/lite@1.48.0`，工具链基线 `moon 0.1.20261218`。
 
 ## Context
 
