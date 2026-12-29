@@ -89,7 +89,7 @@ pub fn create_quat_from_look_direction_rh(forward : Vec3, up : Vec3) -> Quat {
   let mut fx = forward.x
   let mut fy = forward.y
   let mut fz = forward.z
-  let fl_raw = (fx * fx + fy * fy + fz * fz).sqrt()
+  let fl_raw = hypot3(fx, fy, fz)
   let fl = if fl_raw == 0.0 { 1.0 } else { fl_raw }
   fx /= fl
   fy /= fl
@@ -97,7 +97,7 @@ pub fn create_quat_from_look_direction_rh(forward : Vec3, up : Vec3) -> Quat {
   let mut rx = up.y * fz - up.z * fy
   let mut ry = up.z * fx - up.x * fz
   let mut rz = up.x * fy - up.y * fx
-  let rl_raw = (rx * rx + ry * ry + rz * rz).sqrt()
+  let rl_raw = hypot3(rx, ry, rz)
   let rl = if rl_raw == 0.0 { 1.0 } else { rl_raw }
   rx /= rl
   ry /= rl

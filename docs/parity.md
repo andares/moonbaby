@@ -18,10 +18,10 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 81 |
+| ported | 91 |
 | partial | 0 |
 | skipped | 0 |
-| deferred | 2181 |
+| deferred | 2171 |
 
 Library packages scanned: 5
 
@@ -269,8 +269,8 @@ Library packages scanned: 5
 | ClusteredSpotLight | interface | — | deferred:S2+ | — | — |
 | ClusteredSpotLightOptions | interface | — | deferred:S2+ | — | — |
 | coerceValue | function | — | deferred:S2+ | — | — |
-| Color3 | interface | @andares/moonbaby/math.Color3 | deferred:S2+ | andares/moonbaby/math | unverified name match |
-| Color4 | interface | @andares/moonbaby/math.Color4 | deferred:S2+ | andares/moonbaby/math | unverified name match |
+| Color3 | interface | @andares/moonbaby/math.Color3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
+| Color4 | interface | @andares/moonbaby/math.Color4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | compactPending | function | — | deferred:S2+ | — | — |
 | CompatColor4 | type | @andares/moonbaby/math.CompatColor4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | composeMat4 | function | @andares/moonbaby/math.compose_mat4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
@@ -646,7 +646,7 @@ Library packages scanned: 5
 | DashedLinesUpdateOptions | interface | — | deferred:S2+ | — | — |
 | decodeError | function | — | deferred:S2+ | — | — |
 | decodeGaussianSplattingGpuSortSogMean | function | — | deferred:S2+ | — | — |
-| DecomposedTransform | interface | @andares/moonbaby/math.DecomposedTransform | deferred:S2+ | andares/moonbaby/math | unverified name match |
+| DecomposedTransform | interface | @andares/moonbaby/math.DecomposedTransform | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | decomposeMat4 | function | @andares/moonbaby/math.decompose_mat4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | DEFAULT_PROFILES_BASE_URL | const | — | deferred:S2+ | — | — |
 | defaultForType | function | — | deferred:S2+ | — | — |
@@ -1567,7 +1567,7 @@ Library packages scanned: 5
 | pointerSelection | function | — | deferred:S2+ | — | — |
 | PointerVisual | interface | — | deferred:S2+ | — | — |
 | PointLight | interface | — | deferred:S2+ | — | — |
-| PolarCoordinates | interface | @andares/moonbaby/math.PolarCoordinates | deferred:S2+ | andares/moonbaby/math | unverified name match |
+| PolarCoordinates | interface | @andares/moonbaby/math.PolarCoordinates | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | polarFromVec2ToRef | function | @andares/moonbaby/math.polar_from_vec2_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | polarToVec2ToRef | function | @andares/moonbaby/math.polar_to_vec2_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | PolyhedronOptions | interface | — | deferred:S2+ | — | — |
@@ -1611,14 +1611,14 @@ Library packages scanned: 5
 | QuadCurve | type | — | deferred:S2+ | — | — |
 | quadraticEase | function | — | deferred:S2+ | — | — |
 | quarticEase | function | — | deferred:S2+ | — | — |
-| Quat | interface | @andares/moonbaby/math.Quat | deferred:S2+ | andares/moonbaby/math | unverified name match |
+| Quat | interface | @andares/moonbaby/math.Quat | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | quatToBabylonAlphaBetaGammaToRef | function | @andares/moonbaby/math.quat_to_babylon_alpha_beta_gamma_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | quatToBabylonEulerToRef | function | @andares/moonbaby/math.quat_to_babylon_euler_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | quatToEulerXYZTuple | function | @andares/moonbaby/math.quat_to_euler_xyz_tuple | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | queueFgEvent | function | — | deferred:S2+ | — | — |
 | quinticEase | function | — | deferred:S2+ | — | — |
 | RampOptions | interface | — | deferred:S2+ | — | — |
-| Ray | interface | @andares/moonbaby/math.Ray | deferred:S2+ | andares/moonbaby/math | unverified name match |
+| Ray | interface | @andares/moonbaby/math.Ray | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | raycast | function | — | deferred:S2+ | — | — |
 | raycastNavcat | function | — | deferred:S2+ | — | — |
 | RaycastQuery | interface | — | deferred:S2+ | — | — |
@@ -2004,7 +2004,7 @@ Library packages scanned: 5
 | SpatialTarget | interface | — | deferred:S2+ | — | — |
 | SphereMeshData | interface | — | deferred:S2+ | — | — |
 | SphereOptions | interface | — | deferred:S2+ | — | — |
-| SphericalCoordinates | interface | @andares/moonbaby/math.SphericalCoordinates | deferred:S2+ | andares/moonbaby/math | unverified name match |
+| SphericalCoordinates | interface | @andares/moonbaby/math.SphericalCoordinates | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | sphericalFromVec3ToRef | function | @andares/moonbaby/math.spherical_from_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | sphericalToVec3ToRef | function | @andares/moonbaby/math.spherical_to_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | SplatVoxelCollision | interface | — | deferred:S2+ | — | — |
@@ -2228,12 +2228,12 @@ Library packages scanned: 5
 | VatBakeTarget | interface | — | deferred:S2+ | — | — |
 | VatClip | interface | — | deferred:S2+ | — | — |
 | VatHandle | interface | — | deferred:S2+ | — | — |
-| Vec2 | interface | @andares/moonbaby/math.Vec2 | deferred:S2+ | andares/moonbaby/math | unverified name match |
-| Vec3 | interface | @andares/moonbaby/math.Vec3 | deferred:S2+ | andares/moonbaby/math | unverified name match |
+| Vec2 | interface | @andares/moonbaby/math.Vec2 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
+| Vec3 | interface | @andares/moonbaby/math.Vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | vec3 | function | @andares/moonbaby/math.vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | Vec3Tuple | type | @andares/moonbaby/math.Vec3Tuple | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | Vec3Up | const | @andares/moonbaby/math.vec3_up | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
-| Vec4 | interface | @andares/moonbaby/math.Vec4 | deferred:S2+ | andares/moonbaby/math | unverified name match |
+| Vec4 | interface | @andares/moonbaby/math.Vec4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | VERSION | const | — | deferred:S2+ | — | — |
 | VolumetricFog | interface | — | deferred:S2+ | — | — |
 | VolumetricFogClusteredLightOptions | interface | — | deferred:S2+ | — | — |

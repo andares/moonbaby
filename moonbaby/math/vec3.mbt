@@ -10,6 +10,11 @@ fn hypot3(x : Double, y : Double, z : Double) -> Double {
 }
 
 ///|
+fn hypot4(x : Double, y : Double, z : Double, w : Double) -> Double {
+  @cmath.hypot(@cmath.hypot(x, y), @cmath.hypot(z, w))
+}
+
+///|
 /// Create a plain `{ x, y, z }` vector object.
 pub fn vec3(x : Double, y : Double, z : Double) -> Vec3 {
   { x, y, z, }

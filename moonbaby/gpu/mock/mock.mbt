@@ -674,8 +674,10 @@ impl @gpu.GpuBackend for MockBackend with fn command_encoder_begin_render_pass(
     ",colors=" +
     descriptor.color_attachments.length().to_string() +
     ",load=" +
-    (match descriptor.color_attachments[0] {
-      a => a.load_op.to_string()
+    (if descriptor.color_attachments.length() > 0 {
+      descriptor.color_attachments[0].load_op.to_string()
+    } else {
+      "none"
     }) +
     ")",
   )

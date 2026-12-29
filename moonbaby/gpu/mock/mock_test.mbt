@@ -117,6 +117,50 @@ test "mock snapshot and S0 clear/readback call sequence" {
 }
 
 ///|
+test "mock accepts a depth-only render pass" {
+  let mock = @mock.MockBackend::new()
+  let device_ref : Ref[@gpu.Device?] = { val: None, }
+  mock
+  .gpu()
+  .request_adapter(on_done=fn(adapter) {
+    adapter
+    .unwrap()
+    .request_device(on_done=fn(device) { device_ref.val = device })
+  })
+  let device = device_ref.val.unwrap()
+  let texture = device.create_texture(
+    @gpu.TextureDescriptor::new(
+      @gpu.Extent3D::new(4, 4),
+      @gpu.TextureFormat::Depth24Plus,
+      @gpu.TEXTURE_USAGE_RENDER_ATTACHMENT,
+    ),
+  )
+  let encoder = device.create_command_encoder()
+  let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
+    label: "depth-only",
+    color_attachments: [],
+    depth_stencil_attachment: Some(@gpu.RenderPassDepthStencilAttachment::{
+      view: texture.create_view(),
+      depth_clear_value: 1.0,
+      depth_load_op: @gpu.LoadOp::Clear,
+      depth_store_op: @gpu.StoreOp::Store,
+      depth_read_only: false,
+      stencil_clear_value: 0,
+      stencil_load_op: @gpu.LoadOp::Clear,
+      stencil_store_op: @gpu.StoreOp::Discard,
+      stencil_read_only: true,
+    }),
+  })
+  pass.end()
+  let _ = encoder.finish()
+  assert_true(
+    mock
+    .log()
+    .contains("begin_render_pass(label=depth-only,colors=0,load=none)|"),
+  )
+}
+
+///|
 test "contract operations through mock cover the full API" {
   let mock = @mock.MockBackend::new()
   mock.set_features(@gpu.GpuFeatures::from_bits(@gpu.FEATURE_TIMESTAMP_QUERY))
@@ -227,7 +271,7 @@ test "contract operations through mock cover the full API" {
       @gpu.BindGroupLayoutEntry::{
         binding: 0,
         visibility: @gpu.SHADER_STAGE_VERTEX,
-        buffer: @gpu.BufferBindingLayout::default(),
+        buffer: Some(@gpu.BufferBindingLayout::default()),
         sampler: None,
         texture: None,
         storage_texture: None,

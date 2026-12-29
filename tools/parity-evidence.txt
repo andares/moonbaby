@@ -1,5 +1,15 @@
 # Evidence for docs/parity.md: upstream symbol | kind | moonbaby package | symbol | test file
 # Only rows listed here are reported as `ported`; keep in sync with math tests.
+Color3|interface|andares/moonbaby/math|Color3|moonbaby/math/math_test.mbt
+Color4|interface|andares/moonbaby/math|Color4|moonbaby/math/math_test.mbt
+DecomposedTransform|interface|andares/moonbaby/math|DecomposedTransform|moonbaby/math/math_test.mbt
+PolarCoordinates|interface|andares/moonbaby/math|PolarCoordinates|moonbaby/math/math_test.mbt
+Quat|interface|andares/moonbaby/math|Quat|moonbaby/math/math_test.mbt
+Ray|interface|andares/moonbaby/math|Ray|moonbaby/math/math_test.mbt
+SphericalCoordinates|interface|andares/moonbaby/math|SphericalCoordinates|moonbaby/math/math_test.mbt
+Vec2|interface|andares/moonbaby/math|Vec2|moonbaby/math/math_test.mbt
+Vec3|interface|andares/moonbaby/math|Vec3|moonbaby/math/math_test.mbt
+Vec4|interface|andares/moonbaby/math|Vec4|moonbaby/math/math_test.mbt
 Aabb|type|andares/moonbaby/math|Aabb|moonbaby/math/math_test.mbt
 addPolarToRef|function|andares/moonbaby/math|add_polar_to_ref|moonbaby/math/math_test.mbt
 addSphericalToRef|function|andares/moonbaby/math|add_spherical_to_ref|moonbaby/math/math_test.mbt

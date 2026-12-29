@@ -316,7 +316,7 @@ fn js_bind_group_layout_entry(e : @gpu.BindGroupLayoutEntry) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
   set_i32(o, "binding", e.binding)
   set_i32(o, "visibility", e.visibility)
-  set_val(o, "buffer", js_buffer_binding_layout(e.buffer))
+  set_if_some(o, "buffer", map_opt(e.buffer, js_buffer_binding_layout))
   set_if_some(o, "sampler", map_opt(e.sampler, js_sampler_binding_layout))
   set_if_some(o, "texture", map_opt(e.texture, js_texture_binding_layout))
   set_if_some(
@@ -345,7 +345,7 @@ fn js_buffer_binding(
   let o = @mjs.JsValue::object()
   set_val(o, "buffer", self.lookup(binding.buffer.id))
   set_i64(o, "offset", binding.offset)
-  set_i64(o, "size", binding.size)
+  set_if_some(o, "size", map_opt(binding.size, int64_to_js))
   o
 }
 
@@ -567,8 +567,10 @@ fn js_compute_pipeline_descriptor(
     "layout",
     map_opt(d.layout, fn(l : @gpu.PipelineLayout) { self.lookup(l.id) }),
   )
-  set_val(o, "module", self.lookup(d.shader_module.id))
-  set_str(o, "entryPoint", d.entry_point)
+  let compute = @mjs.JsValue::object()
+  set_val(compute, "module", self.lookup(d.shader_module.id))
+  set_str(compute, "entryPoint", d.entry_point)
+  set_val(o, "compute", compute)
   o
 }
 

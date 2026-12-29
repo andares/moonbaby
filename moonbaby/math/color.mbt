@@ -14,9 +14,9 @@ pub fn linear_to_srgb_byte(v : Double) -> Int32 {
 
 ///|
 /// Inverse of `linear_to_srgb_byte` — sRGB byte [0,255] → linear [0,1].
-pub fn srgb_byte_to_linear(b : Int32) -> Double {
-  let clamped = b.max(0).min(255)
-  let c = clamped.to_double() / 255.0
+pub fn srgb_byte_to_linear(b : Double) -> Double {
+  let clamped = b.max(0.0).min(255.0)
+  let c = clamped / 255.0
   if c <= 0.04045 {
     c / 12.92
   } else {
@@ -31,9 +31,9 @@ pub fn packed_srgb_to_linear_rgba(
   alpha~ : Double = 1.0,
 ) -> CompatColor4 {
   (
-    srgb_byte_to_linear((packed >> 16) & 255),
-    srgb_byte_to_linear((packed >> 8) & 255),
-    srgb_byte_to_linear(packed & 255),
+    srgb_byte_to_linear(((packed >> 16) & 255).to_double()),
+    srgb_byte_to_linear(((packed >> 8) & 255).to_double()),
+    srgb_byte_to_linear((packed & 255).to_double()),
     alpha,
   )
 }

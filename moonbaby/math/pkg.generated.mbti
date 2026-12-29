@@ -124,7 +124,7 @@ pub fn spherical_from_vec3_to_ref(Vec3, SphericalCoordinates) -> SphericalCoordi
 
 pub fn spherical_to_vec3_to_ref(SphericalCoordinates, Vec3) -> Vec3
 
-pub fn srgb_byte_to_linear(Int32) -> Double
+pub fn srgb_byte_to_linear(Double) -> Double
 
 pub fn subtract_polar_to_ref(PolarCoordinates, PolarCoordinates, PolarCoordinates) -> PolarCoordinates
 

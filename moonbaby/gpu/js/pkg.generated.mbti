@@ -18,6 +18,7 @@ pub fn webgpu_interfaces() -> Array[WebgpuInterfaceInfo]
 // Types and methods
 pub struct JsBackend {
   resources : Map[Int32, @andares/moonkit/js.JsValue]
+  device_queues : Map[Int32, Int32]
   next_id : @ref.Ref[Int32]
 }
 pub fn JsBackend::new() -> Self

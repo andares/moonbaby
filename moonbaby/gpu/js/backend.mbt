@@ -6,12 +6,13 @@
 /// every contract operation through `js_invoke` / promise bridging.
 pub struct JsBackend {
   resources : Map[Int32, @mjs.JsValue]
+  device_queues : Map[Int32, Int32]
   next_id : Ref[Int32]
 }
 
 ///|
 pub fn JsBackend::new() -> JsBackend {
-  { resources: Map([]), next_id: { val: 1, }, }
+  { resources: Map([]), device_queues: Map([]), next_id: { val: 1, }, }
 }
 
 ///|
@@ -29,7 +30,7 @@ fn JsBackend::lookup(self : JsBackend, id : Int32) -> @mjs.JsValue {
 
 ///|
 fn JsBackend::release_id(self : JsBackend, id : Int32) -> Unit {
-  self.resources.set(id, @mjs.JsValue::undefined())
+  self.resources.remove(id)
 }
 
 ///|
@@ -130,7 +131,14 @@ impl @gpu.GpuBackend for JsBackend with fn resource_release(self, kind, id) {
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn device_queue(self, device) {
-  self.register(js_prop(self.lookup(device), "queue"))
+  match self.device_queues.get(device) {
+    Some(queue) => queue
+    None => {
+      let queue = self.register(js_prop(self.lookup(device), "queue"))
+      self.device_queues.set(device, queue)
+      queue
+    }
+  }
 }
 
 ///|
@@ -283,6 +291,11 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_query_set(
 ///|
 impl @gpu.GpuBackend for JsBackend with fn device_destroy(self, device) {
   let _ = js_invoke(self.lookup(device), "destroy", [])
+  match self.device_queues.remove_and_get(device) {
+    Some(queue) => self.release_id(queue)
+    None => ()
+  }
+  self.release_id(device)
 }
 
 ///|
@@ -391,6 +404,7 @@ impl @gpu.GpuBackend for JsBackend with fn buffer_unmap(self, buffer) {
 ///|
 impl @gpu.GpuBackend for JsBackend with fn buffer_destroy(self, buffer) {
   let _ = js_invoke(self.lookup(buffer), "destroy", [])
+  self.release_id(buffer)
 }
 
 ///|
@@ -406,6 +420,7 @@ impl @gpu.GpuBackend for JsBackend with fn texture_create_view(
 ///|
 impl @gpu.GpuBackend for JsBackend with fn texture_destroy(self, texture) {
   let _ = js_invoke(self.lookup(texture), "destroy", [])
+  self.release_id(texture)
 }
 
 ///|
@@ -445,6 +460,7 @@ impl @gpu.GpuBackend for JsBackend with fn shader_module_get_compilation_info(
 ///|
 impl @gpu.GpuBackend for JsBackend with fn query_set_destroy(self, query_set) {
   let _ = js_invoke(self.lookup(query_set), "destroy", [])
+  self.release_id(query_set)
 }
 
 ///|
@@ -556,7 +572,11 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_clear_buffer(
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn command_encoder_finish(self, encoder) {
-  self.register(js_invoke(self.lookup(encoder), "finish", []))
+  let command_buffer = self.register(
+    js_invoke(self.lookup(encoder), "finish", []),
+  )
+  self.release_id(encoder)
+  command_buffer
 }
 
 ///|
@@ -701,6 +721,7 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_scissor_rect(
 ///|
 impl @gpu.GpuBackend for JsBackend with fn render_pass_end(self, pass) {
   let _ = js_invoke(self.lookup(pass), "end", [])
+  self.release_id(pass)
 }
 
 ///|
@@ -747,6 +768,7 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_dispatch_workgroups(
 ///|
 impl @gpu.GpuBackend for JsBackend with fn compute_pass_end(self, pass) {
   let _ = js_invoke(self.lookup(pass), "end", [])
+  self.release_id(pass)
 }
 
 ///|

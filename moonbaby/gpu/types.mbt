@@ -50,6 +50,9 @@ pub const TEXTURE_USAGE_STORAGE_BINDING : Int32 = 0x08
 ///|
 pub const TEXTURE_USAGE_RENDER_ATTACHMENT : Int32 = 0x10
 
+///|
+pub const TEXTURE_USAGE_TRANSIENT_ATTACHMENT : Int32 = 0x20
+
 // --- shader stage / map mode / color write flags ---
 
 ///|

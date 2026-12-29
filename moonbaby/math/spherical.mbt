@@ -6,9 +6,7 @@ pub fn spherical_from_vec3_to_ref(
   vector : Vec3,
   result : SphericalCoordinates,
 ) -> SphericalCoordinates {
-  result.radius = (vector.x * vector.x +
-  vector.y * vector.y +
-  vector.z * vector.z).sqrt()
+  result.radius = hypot3(vector.x, vector.y, vector.z)
   result.theta = @cmath.acos(vector.y / result.radius)
   result.phi = @cmath.atan2(vector.z, vector.x)
   result

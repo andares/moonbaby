@@ -106,6 +106,8 @@ pub const TEXTURE_USAGE_STORAGE_BINDING : Int32 = 0x08
 
 pub const TEXTURE_USAGE_TEXTURE_BINDING : Int32 = 0x04
 
+pub const TEXTURE_USAGE_TRANSIENT_ATTACHMENT : Int32 = 0x20
+
 pub fn all_address_modes() -> Array[AddressMode]
 
 pub fn all_blend_factors() -> Array[BlendFactor]
@@ -221,7 +223,7 @@ pub fn BindGroupLayoutDescriptor::new(Array[BindGroupLayoutEntry], label? : Stri
 pub(all) struct BindGroupLayoutEntry {
   binding : Int32
   visibility : Int32
-  buffer : BufferBindingLayout
+  buffer : BufferBindingLayout?
   sampler : SamplerBindingLayout?
   texture : TextureBindingLayout?
   storage_texture : StorageTextureBindingLayout?
@@ -287,7 +289,7 @@ pub fn Buffer::unmap(Self) -> Unit
 pub(all) struct BufferBinding {
   buffer : Buffer
   offset : Int64
-  size : Int64
+  size : Int64?
 }
 pub fn BufferBinding::new(Buffer, offset? : Int64, size? : Int64) -> Self
 

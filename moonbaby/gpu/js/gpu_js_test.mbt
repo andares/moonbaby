@@ -45,7 +45,8 @@ extern "js" fn fake_install() -> Unit =
   #|  });
   #|  const makeEncoder = () => ({
   #|    beginRenderPass(desc) {
-  #|      calls.push('beginRenderPass:' + desc.colorAttachments.length + ':' + (desc.depthStencilAttachment ? 'depth' : 'nodepth') + ':' + desc.colorAttachments[0].loadOp);
+  #|      const load = desc.colorAttachments.length > 0 ? desc.colorAttachments[0].loadOp : 'none';
+  #|      calls.push('beginRenderPass:' + desc.colorAttachments.length + ':' + (desc.depthStencilAttachment ? 'depth' : 'nodepth') + ':' + load);
   #|      return makePass();
   #|    },
   #|    beginComputePass(desc) { calls.push('beginComputePass:' + (desc ? desc.label : 'u')); return makeComputePass(); },
@@ -82,11 +83,21 @@ extern "js" fn fake_install() -> Unit =
   #|    createShaderModule(desc) { calls.push('createShaderModule:' + desc.code.length + ':' + desc.label); return { getCompilationInfo() { calls.push('getCompilationInfo'); const mode = globalThis.__mbMessageMode; if (mode === 'reject') return rejectWith('compile failed'); const messages = mode === 'bad'
   #|      ? [{ message: 'odd', type: 'not-a-kind', lineNum: 2, linePos: 3, offset: 4, length: 5 }]
   #|      : [{ message: 'ok', type: 'warning', lineNum: 1, linePos: 7, offset: 0, length: 3 }]; return resolveWith({ messages }); } }; },
-  #|    createBindGroupLayout(desc) { calls.push('createBindGroupLayout:' + desc.entries.length); return { kind: 'bgl' }; },
-  #|    createBindGroup(desc) { calls.push('createBindGroup:' + desc.entries.length); return { kind: 'bg' }; },
+  #|    createBindGroupLayout(desc) {
+  #|      const kinds = desc.entries.map((e) => ['buffer', 'sampler', 'texture', 'storageTexture', 'externalTexture'].filter((k) => e[k] !== undefined));
+  #|      calls.push('createBindGroupLayout:' + desc.entries.length + ':' + kinds.map((k) => k.join('+')).join(','));
+  #|      return { kind: 'bgl' };
+  #|    },
+  #|    createBindGroup(desc) {
+  #|      const resources = desc.entries.map((e) => e.resource && e.resource.buffer !== undefined
+  #|        ? 'buffer:size-' + (e.resource.size === undefined ? 'u' : e.resource.size)
+  #|        : (e.resource && e.resource.kind) || 'unknown');
+  #|      calls.push('createBindGroup:' + desc.entries.length + ':' + resources.join(','));
+  #|      return { kind: 'bg' };
+  #|    },
   #|    createPipelineLayout(desc) { calls.push('createPipelineLayout:' + desc.bindGroupLayouts.length); return { kind: 'pl' }; },
   #|    createRenderPipeline(desc) { calls.push('createRenderPipeline:' + (desc.depthStencil ? 'depth' : 'nodepth') + ':' + (desc.fragment ? desc.fragment.targets.length : 'nofrag')); return { kind: 'rp' }; },
-  #|    createComputePipeline(desc) { calls.push('createComputePipeline:' + desc.entryPoint); return { kind: 'cp' }; },
+  #|    createComputePipeline(desc) { calls.push('createComputePipeline:' + desc.compute.entryPoint + ':top-' + (desc.entryPoint === undefined ? 'u' : 'bad')); return { kind: 'cp' }; },
   #|    createCommandEncoder(desc) { calls.push('createCommandEncoder:' + (desc ? desc.label : 'u')); return makeEncoder(); },
   #|    createQuerySet(desc) { calls.push('createQuerySet:' + desc.type + ':' + desc.count); return { destroy() { calls.push('queryset.destroy'); } }; },
   #|    destroy() { calls.push('device.destroy'); },
@@ -135,6 +146,9 @@ extern "js" fn fake_null_canvas() -> @mjs.JsValue = "() => globalThis.__mbNullCa
 extern "js" fn fake_calls() -> String = "() => globalThis.__mbCalls.join('|')"
 
 ///|
+extern "js" fn fake_count(token : String) -> Int32 = "(t) => globalThis.__mbCalls.filter((line) => line.startsWith(t)).length"
+
+///|
 extern "js" fn fake_set_mode(key : String, mode : String) -> Unit = "(k, m) => { globalThis[k] = m; }"
 
 ///|
@@ -167,6 +181,8 @@ test "canvas context null and surface surface operations" {
       let _ = tex.create_view()
       surface.present()
       surface.unconfigure()
+      // Also exercise destroying a device for which no queue handle was made.
+      device.destroy()
     })
   })
   let log = fake_calls()
@@ -220,6 +236,8 @@ test "full contract flow through the js backend" {
   assert_true(device.features().has(@gpu.FEATURE_TIMESTAMP_QUERY))
   assert_true(device.limits().max_bind_groups == 4L)
   let queue = device.queue()
+  let queue_again = device.queue()
+  assert_eq(queue.id, queue_again.id)
   // resources
   let buffer = device.create_buffer(
     @gpu.BufferDescriptor::new(
@@ -281,13 +299,13 @@ test "full contract flow through the js backend" {
   shader.get_compilation_info(on_done=fn(msgs) { reported_bad.val = msgs })
   assert_eq(reported_bad.val[0].kind, @gpu.CompilationMessageKind::Error)
   fake_set_mode("__mbMessageMode", "ok")
-  // bind group layout with every optional layout kind
+  // Each bind group layout entry has exactly one resource kind.
   let bgl = device.create_bind_group_layout(
     @gpu.BindGroupLayoutDescriptor::new([
       @gpu.BindGroupLayoutEntry::{
         binding: 0,
         visibility: @gpu.SHADER_STAGE_VERTEX,
-        buffer: @gpu.BufferBindingLayout::default(),
+        buffer: Some(@gpu.BufferBindingLayout::default()),
         sampler: None,
         texture: None,
         storage_texture: None,
@@ -295,9 +313,25 @@ test "full contract flow through the js backend" {
       @gpu.BindGroupLayoutEntry::{
         binding: 1,
         visibility: @gpu.SHADER_STAGE_FRAGMENT,
-        buffer: @gpu.BufferBindingLayout::default(),
+        buffer: None,
         sampler: Some(@gpu.SamplerBindingLayout::default()),
+        texture: None,
+        storage_texture: None,
+      },
+      @gpu.BindGroupLayoutEntry::{
+        binding: 2,
+        visibility: @gpu.SHADER_STAGE_FRAGMENT,
+        buffer: None,
+        sampler: None,
         texture: Some(@gpu.TextureBindingLayout::default()),
+        storage_texture: None,
+      },
+      @gpu.BindGroupLayoutEntry::{
+        binding: 3,
+        visibility: @gpu.SHADER_STAGE_FRAGMENT,
+        buffer: None,
+        sampler: None,
+        texture: None,
         storage_texture: Some(@gpu.StorageTextureBindingLayout::{
           access: @gpu.StorageTextureAccess::WriteOnly,
           format: @gpu.TextureFormat::Rgba8Unorm,
@@ -333,6 +367,18 @@ test "full contract flow through the js backend" {
   let pl = device.create_pipeline_layout(
     @gpu.PipelineLayoutDescriptor::new([bgl]),
   )
+  let bg_explicit_size = device.create_bind_group(@gpu.BindGroupDescriptor::{
+    label: "bg-explicit-size",
+    layout: bgl,
+    entries: [
+      @gpu.BindGroupEntry::{
+        binding: 0,
+        buffer: Some(@gpu.BufferBinding::new(buffer, size=16L)),
+        sampler: None,
+        texture_view: None,
+      },
+    ],
+  })
   let render_pipeline = device.create_render_pipeline(@gpu.RenderPipelineDescriptor::{
     label: "rp",
     layout: Some(pl),
@@ -450,6 +496,9 @@ test "full contract flow through the js backend" {
   pass.set_viewport(0.0, 0.0, 1.0, 1.0, 0.0, 1.0)
   pass.set_scissor_rect(0, 0, 1, 1)
   pass.end()
+  // A finished pass is removed from the JS resource table; later accidental
+  // use is a defined no-op rather than retaining and invoking the JS pass.
+  pass.set_pipeline(render_pipeline)
   let cpass = encoder.begin_compute_pass(
     descriptor=@gpu.ComputePassDescriptor::default(),
   )
@@ -459,6 +508,7 @@ test "full contract flow through the js backend" {
   cpass.dispatch_workgroups(4)
   cpass.dispatch_workgroups(4, y=2, z=1)
   cpass.end()
+  cpass.set_pipeline(compute_pipeline)
   let cpass_default = encoder.begin_compute_pass()
   cpass_default.end()
   encoder.copy_buffer_to_buffer(buffer, 0L, buffer, 256L, 16L)
@@ -498,6 +548,7 @@ test "full contract flow through the js backend" {
   encoder.clear_buffer(buffer)
   encoder.clear_buffer(buffer, offset=0L, size=16L)
   let command_buffer = encoder.finish()
+  encoder.clear_buffer(buffer)
   queue.submit([command_buffer])
   queue.write_buffer(buffer, 0L, b"\x01\x02")
   queue.write_buffer(buffer, 16L, b"\x03", data_offset=0L, size=1L)
@@ -546,12 +597,14 @@ test "full contract flow through the js backend" {
   buffer.unmap()
   // release/destroy
   buffer.destroy()
+  assert_eq(buffer.get_mapped_range().length(), 0)
   texture.destroy()
   view_full.release()
   sampler.release()
   shader.release()
   bgl.release()
   bg.release()
+  bg_explicit_size.release()
   pl.release()
   render_pipeline.release()
   compute_pipeline.release()
@@ -576,11 +629,16 @@ test "full contract flow through the js backend" {
   assert_true(log.contains("createBuffer:256:9:true"))
   assert_true(log.contains("createTexture:1x1:rgba8unorm:17"))
   assert_true(log.contains("createShaderModule:"))
-  assert_true(log.contains("createBindGroupLayout:2"))
-  assert_true(log.contains("createBindGroup:3"))
+  assert_true(
+    log.contains(
+      "createBindGroupLayout:4:buffer,sampler,texture,storageTexture",
+    ),
+  )
+  assert_true(log.contains("createBindGroup:3:buffer:size-u,sampler,view"))
+  assert_true(log.contains("createBindGroup:1:buffer:size-16"))
   assert_true(log.contains("createPipelineLayout:1"))
   assert_true(log.contains("createRenderPipeline:depth:2"))
-  assert_true(log.contains("createComputePipeline:cs"))
+  assert_true(log.contains("createComputePipeline:cs:top-u"))
   assert_true(log.contains("beginRenderPass:1:depth:clear"))
   assert_true(log.contains("pass.setBindGroup:0:g:u"))
   assert_true(log.contains("pass.setBindGroup:1:null:u"))
@@ -610,6 +668,10 @@ test "full contract flow through the js backend" {
   assert_true(log.contains("texture.destroy"))
   assert_true(log.contains("queryset.destroy"))
   assert_true(log.contains("device.destroy"))
+  assert_eq(fake_count("pass.setPipeline"), 1)
+  assert_eq(fake_count("compute.setPipeline"), 1)
+  assert_eq(fake_count("clearBuffer"), 2)
+  assert_eq(fake_count("getMappedRange"), 3)
   fake_clear_navigator()
 }
 

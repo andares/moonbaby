@@ -120,6 +120,7 @@ test "flag constants and feature bits" {
   assert_eq(@gpu.BUFFER_USAGE_COPY_DST, 0x0008)
   assert_eq(@gpu.TEXTURE_USAGE_COPY_SRC, 0x01)
   assert_eq(@gpu.TEXTURE_USAGE_RENDER_ATTACHMENT, 0x10)
+  assert_eq(@gpu.TEXTURE_USAGE_TRANSIENT_ATTACHMENT, 0x20)
   assert_eq(@gpu.SHADER_STAGE_VERTEX, 0x01)
   assert_eq(@gpu.SHADER_STAGE_FRAGMENT, 0x02)
   assert_eq(@gpu.SHADER_STAGE_COMPUTE, 0x04)

@@ -567,9 +567,9 @@ fn mat4_determinant3(m : Mat4) -> Double {
 /// quaternion), and scale. A mirrored matrix folds its reflection into a
 /// negative Y scale; a degenerate axis (< 1e-8) is tolerated.
 pub fn decompose_mat4(m : Mat4) -> DecomposedTransform {
-  let sx = (m[0] * m[0] + m[1] * m[1] + m[2] * m[2]).sqrt()
-  let sy_abs = (m[4] * m[4] + m[5] * m[5] + m[6] * m[6]).sqrt()
-  let sz = (m[8] * m[8] + m[9] * m[9] + m[10] * m[10]).sqrt()
+  let sx = hypot3(m[0], m[1], m[2])
+  let sy_abs = hypot3(m[4], m[5], m[6])
+  let sz = hypot3(m[8], m[9], m[10])
   let sy = if mat4_determinant3(m) < 0.0 { -sy_abs } else { sy_abs }
   let inv_sx = if sx > 1.0e-8 { 1.0 / sx } else { 0.0 }
   let inv_sy = if sy_abs > 1.0e-8 { 1.0 / sy } else { 0.0 }
@@ -585,7 +585,7 @@ pub fn decompose_mat4(m : Mat4) -> DecomposedTransform {
     m[6] * inv_sy,
     m[10] * inv_sz,
   )
-  let inv_len = 1.0 / (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w).sqrt()
+  let inv_len = 1.0 / hypot4(q.x, q.y, q.z, q.w)
   {
     translation: { x: m[12], y: m[13], z: m[14], },
     rotation: {

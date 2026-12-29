@@ -130,6 +130,29 @@ test "vec3 normalize variants" {
   assert_close(up.0, 0.0)
   assert_close(up.1, 1.0)
   assert_close(up.2, 0.0)
+  // Explicit epsilon controls both sides of the degeneracy threshold.
+  let tiny = @math.vec3(1.0e-8, 0.0, 0.0)
+  let _ = @math.normalize_vec3_to_ref(tiny, out, epsilon=1.0e-7)
+  assert_true(vec_close(out, @math.vec3(0.0, 0.0, 0.0)))
+  let _ = @math.normalize_vec3_to_ref(tiny, out, epsilon=1.0e-9)
+  assert_true(vec_close(out, @math.vec3(1.0, 0.0, 0.0)))
+  let tiny_in_place = @math.vec3(1.0e-8, 0.0, 0.0)
+  let _ = @math.normalize_vec3_in_place(tiny_in_place, epsilon=1.0e-7)
+  assert_true(vec_close(tiny_in_place, @math.vec3(0.0, 0.0, 0.0)))
+  let tiny_up = @math.normalize_vec3_tuple_or_up(
+    1.0e-8,
+    0.0,
+    0.0,
+    epsilon=1.0e-7,
+  )
+  assert_close(tiny_up.1, 1.0)
+  let tiny_normalized = @math.normalize_vec3_tuple_or_up(
+    1.0e-8,
+    0.0,
+    0.0,
+    epsilon=1.0e-9,
+  )
+  assert_close(tiny_normalized.0, 1.0)
 }
 
 ///|
@@ -595,19 +618,48 @@ test "color transfer functions" {
   assert_eq(@math.linear_to_srgb_byte(2.0), 255)
   assert_eq(@math.linear_to_srgb_byte(0.001), 3)
   assert_eq(@math.linear_to_srgb_byte(0.5), 188)
-  assert_close(@math.srgb_byte_to_linear(-5), 0.0)
-  assert_close(@math.srgb_byte_to_linear(300), 1.0)
-  assert_close(@math.srgb_byte_to_linear(10), 10.0 / 255.0 / 12.92)
+  assert_close(@math.srgb_byte_to_linear(-5.0), 0.0)
+  assert_close(@math.srgb_byte_to_linear(300.0), 1.0)
+  assert_close(@math.srgb_byte_to_linear(10.0), 10.0 / 255.0 / 12.92)
   assert_close(
-    @math.srgb_byte_to_linear(200),
+    @math.srgb_byte_to_linear(200.0),
     @cmath.pow((200.0 / 255.0 + 0.055) / 1.055, 2.4),
   )
+  // Upstream accepts any `number`, not only integer byte values.
+  assert_close(@math.srgb_byte_to_linear(127.5), 0.21404114048223255)
   let rgba = @math.packed_srgb_to_linear_rgba(0xff8000)
   assert_close(rgba.0, 1.0)
   assert_close(rgba.3, 1.0)
   let rgba_half = @math.packed_srgb_to_linear_rgba(0x00ff00, alpha=0.5)
   assert_close(rgba_half.3, 0.5)
   assert_close(rgba_half.1, 1.0)
+}
+
+///|
+test "stable hypot matches upstream at extreme finite magnitudes" {
+  for magnitude in [1.0e200, 1.0e-200] {
+    let q = @math.create_quat_from_look_direction_rh(
+      @math.vec3(magnitude, 0.0, 0.0),
+      @math.vec3(0.0, 1.0, 0.0),
+    )
+    assert_close(q.x, 0.0)
+    assert_close(q.y, 0.7071067811865475)
+    assert_close(q.z, 0.0)
+    assert_close(q.w, 0.7071067811865476)
+    let m = @math.create_scaling_mat4(magnitude, 1.0, 1.0)
+    let decomposed = @math.decompose_mat4(m)
+    assert_eq(decomposed.scale.x, magnitude)
+    let spherical = @math.SphericalCoordinates::{
+      radius: 0.0,
+      theta: 0.0,
+      phi: 0.0,
+    }
+    let _ = @math.spherical_from_vec3_to_ref(
+      @math.vec3(magnitude, 0.0, 0.0),
+      spherical,
+    )
+    assert_eq(spherical.radius, magnitude)
+  }
 }
 
 ///|

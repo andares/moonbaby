@@ -262,7 +262,7 @@ pub(all) struct StorageTextureBindingLayout {
 pub(all) struct BindGroupLayoutEntry {
   binding : Int32
   visibility : Int32
-  buffer : BufferBindingLayout
+  buffer : BufferBindingLayout?
   sampler : SamplerBindingLayout?
   texture : TextureBindingLayout?
   storage_texture : StorageTextureBindingLayout?
@@ -286,14 +286,16 @@ pub fn BindGroupLayoutDescriptor::new(
 pub(all) struct BufferBinding {
   buffer : Buffer
   offset : Int64
-  size : Int64
+  size : Int64?
 }
 
 ///|
+/// Creates a buffer binding. With no `size`, WebGPU binds from `offset` to the
+/// end of the buffer.
 pub fn BufferBinding::new(
   buffer : Buffer,
   offset~ : Int64 = 0L,
-  size~ : Int64 = 0L,
+  size? : Int64,
 ) -> BufferBinding {
   { buffer, offset, size, }
 }
