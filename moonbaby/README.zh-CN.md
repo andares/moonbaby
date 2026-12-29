@@ -21,7 +21,7 @@ moonbaby 是 [Babylon Lite](https://doc.babylonjs.com/lite/) 的 MoonBit 移植�
 
 ## 开发
 
-依赖：MoonBit 工具链（`moon`）、Python 3（demo 与冒烟检查用的本地静态服务）、Chrome/Chromium（无头 WebGPU 冒烟）。
+依赖：MoonBit 工具链（`moon`）、Node.js 22+（无头冒烟驱动使用内置 WebSocket 客户端）、Chrome/Chromium。Python 3 仅用于下面可选的 `python3 -m http.server` demo 预览。
 
 ```bash
 moon check --target js
@@ -52,5 +52,5 @@ python3 -m http.server -d _site 8080
 <p align="center">
   <sub>Built with <a href="https://github.com/earendil-works/pi-coding-agent"><b>pi</b></a> + <a href="https://github.com/andares/pi-toolkits"><b>@andares/pi-toolkits</b></a> — an agent-driven toolkit for pi.</sub><br/>
   <a href="https://www.npmjs.com/package/@andares/pi-toolkits"><img alt="npm" src="https://img.shields.io/npm/v/@andares/pi-toolkits?label=pi-toolkits&logo=npm"></a>
-  <a href="https://github.com/andares/pi-toolkits"><img alt="GitHub" src="https://img.shields.io/github/andares%2Fpi--toolkits?label=pi-toolkits&logo=github"></a>
+  <a href="https://github.com/andares/pi-toolkits"><img alt="GitHub" src="https://img.shields.io/badge/github-andares%2Fpi--toolkits-181717?logo=github"></a>
 </p>

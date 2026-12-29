@@ -54,7 +54,7 @@ test "bytes round trip" {
 extern "js" fn thenable(v : Int32) -> @js.JsPromise = "(v) => ({ then(cb) { cb(v); } })"
 
 ///|
-extern "js" fn rejectable(msg : String) -> @js.JsPromise = "(m) => ({ catch(cb) { cb(m); } })"
+extern "js" fn rejectable(msg : String) -> @js.JsPromise = "(m) => ({ then(_cb, errCb) { if (errCb) errCb(m); }, catch(cb) { cb(m); } })"
 
 ///|
 test "promise then and on_error" {
@@ -68,4 +68,13 @@ test "promise then and on_error" {
     err.val = @js.JsValue::as_string(v)
   })
   inspect(err.val, content="boom")
+  let then_err : Ref[String] = { val: "", }
+  let then_ok : Ref[Bool] = { val: false, }
+  @js.JsPromise::then(rejectable("then boom"), fn(_) { then_ok.val = true }, on_error=fn(
+    v,
+  ) {
+    then_err.val = @js.JsValue::as_string(v)
+  })
+  assert_false(then_ok.val)
+  inspect(then_err.val, content="then boom")
 }

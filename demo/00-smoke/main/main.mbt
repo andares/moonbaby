@@ -74,28 +74,33 @@ fn clear_and_read(
       pass2.end()
       encoder2.copy_texture_to_buffer(texture, buffer, 256, 1, 1)
       device.queue().submit(encoder2.finish())
-      buffer.map_async_read(fn() {
-        let bytes = buffer.mapped_bytes()
-        let r = bytes[0].to_int()
-        let g = bytes[1].to_int()
-        let b = bytes[2].to_int()
-        let a = bytes[3].to_int()
-        buffer.unmap()
-        if r == 51 && g == 102 && b == 153 && a == 255 {
-          set_status(EXPECTED)
-        } else {
-          fail(
-            "unexpected pixel " +
-            r.to_string() +
-            "," +
-            g.to_string() +
-            "," +
-            b.to_string() +
-            "," +
-            a.to_string(),
-          )
-        }
-      })
+      buffer.map_async_read(
+        fn() {
+          let bytes = buffer.mapped_bytes()
+          let r = bytes[0].to_int()
+          let g = bytes[1].to_int()
+          let b = bytes[2].to_int()
+          let a = bytes[3].to_int()
+          buffer.unmap()
+          if r == 51 && g == 102 && b == 153 && a == 255 {
+            set_status(EXPECTED)
+          } else {
+            fail(
+              "unexpected pixel " +
+              r.to_string() +
+              "," +
+              g.to_string() +
+              "," +
+              b.to_string() +
+              "," +
+              a.to_string(),
+            )
+          }
+        },
+        on_error=fn(e) {
+          fail("mapAsync rejected: " + @js.JsValue::as_string(e))
+        },
+      )
     }
   }
 }

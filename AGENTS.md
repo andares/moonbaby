@@ -92,8 +92,8 @@ specs/                     PLAN.md + 单元 spec（S0 spec：moonbit-生态引�
 | 新增/修改上游 API 实现 | 对应包（`gpu/` 或后续 `math/` `core/` …） | `docs/parity.md`（重新生成）＋ 测试（lib 包 100% 分支覆盖）＋ 若阶段切换则 `specs/PLAN.md` |
 | 新增 `moonkit` 工具包 | `moonkit/<pkg>/` | `docs/toolkit.md` 行 ＋ 100% 覆盖 ＋ 先确认 core/x/async/moonbitstack 无现成 |
 | 新增 demo | `demo/<nn-name>/`（嵌套模块 + `moon.work` 成员） | `docs/demos.md` 行（`tools/build_demo_site.sh` 自动收录） |
-| 工具/门 | `tools/` · `.github/workflows/ci.yml` | `tools/ci.sh` 串起来；README 开发命令同步 |
-| README 目的句/广告/状态 | `README.mbt.md` ＋ `README.zh-CN.md` | 两份保持一致；`README.md` 是到 `README.mbt.md` 的软链 |
+| 工具/门 | `tools/` · `.github/workflows/ci.yml` | `tools/ci.sh` 串起来；`moonbaby/README.mbt.md` 与 `moonbaby/README.zh-CN.md` 的开发命令同步 |
+| README 目的句/广告/状态 | `moonbaby/README.mbt.md` ＋ `moonbaby/README.zh-CN.md` | 两份保持一致；根 `README.md` 是到 `moonbaby/README.mbt.md` 的软链 |
 | skill | `skills/moonbaby/SKILL.md` | 与 `docs/parity.md` 现状一致；配套 babylite skill 分工不变 |
 | MoonBit 开发规范（测试/覆盖率/文档/CI/FFI/发布） | `.agents/memory/MBTDEV.md` | 改规范时同步 `AGENTS.md` 的 Memory 索引说明；项目专属条目改标记 `[项目]` 段落 |
 | 记忆契约与记忆文件规则 | `.agents/memory/README.md` | 本文件 Plan and memory index（仅当文件名或索引变了） |

@@ -9,8 +9,9 @@ extern "js" fn fake_install() -> Unit =
   #|  globalThis.__mbCalls = calls;
   #|  globalThis.__mbAdapterMode = 'adapter';
   #|  globalThis.__mbDeviceMode = 'device';
-  #|  const resolveWith = (v) => ({ then(cb) { cb(v); }, catch(_cb) {} });
-  #|  const rejectWith = (e) => ({ then(_cb) {}, catch(cb) { cb(e); } });
+  #|  globalThis.__mbMapMode = 'resolve';
+  #|  const resolveWith = (v) => ({ then(cb, _errCb) { cb(v); }, catch(_cb) {} });
+  #|  const rejectWith = (e) => ({ then(_cb, errCb) { if (errCb) errCb(e); }, catch(cb) { cb(e); } });
   #|  const fakeDevice = {
   #|    createCommandEncoder() {
   #|      calls.push('createCommandEncoder');
@@ -33,7 +34,11 @@ extern "js" fn fake_install() -> Unit =
   #|    createBuffer(desc) {
   #|      calls.push('createBuffer:' + desc.size + ':' + desc.usage);
   #|      return {
-  #|        mapAsync(mode) { calls.push('mapAsync:' + mode); return resolveWith(undefined); },
+  #|        mapAsync(mode) {
+  #|          calls.push('mapAsync:' + mode);
+  #|          if (globalThis.__mbMapMode === 'reject') return rejectWith('map failed');
+  #|          return resolveWith(undefined);
+  #|        },
   #|        getMappedRange() {
   #|          calls.push('getMappedRange');
   #|          return new Uint8Array([51, 102, 153, 255, 0, 0, 0, 0]).buffer;
@@ -88,6 +93,9 @@ extern "js" fn fake_set_adapter_mode(mode : String) -> Unit = "(m) => { globalTh
 
 ///|
 extern "js" fn fake_set_device_mode(mode : String) -> Unit = "(m) => { globalThis.__mbDeviceMode = m; }"
+
+///|
+extern "js" fn fake_set_map_mode(mode : String) -> Unit = "(m) => { globalThis.__mbMapMode = m; }"
 
 ///|
 test "navigator_gpu is None without WebGPU" {
@@ -231,5 +239,32 @@ test "null adapter, null device and rejection callbacks" {
   })
   assert_eq(device_error.val, "device failed")
   assert_false(device_resolved.val)
+  fake_clear_navigator()
+}
+
+///|
+test "mapAsync rejection calls on_error and not on_done" {
+  fake_install()
+  fake_set_map_mode("reject")
+  let gpu = @gpu.navigator_gpu().unwrap()
+  let mapped : Ref[Bool] = { val: false, }
+  let map_error : Ref[String] = { val: "", }
+  gpu.request_adapter(on_done=fn(adapter) {
+    adapter
+    .unwrap()
+    .request_device(on_done=fn(device) {
+      let buffer = device
+        .unwrap()
+        .create_buffer(
+          256,
+          @gpu.BUFFER_USAGE_MAP_READ | @gpu.BUFFER_USAGE_COPY_DST,
+        )
+      buffer.map_async_read(fn() { mapped.val = true }, on_error=fn(e) {
+        map_error.val = @js.JsValue::as_string(e)
+      })
+    })
+  })
+  assert_false(mapped.val)
+  assert_eq(map_error.val, "map failed")
   fake_clear_navigator()
 }

@@ -5,6 +5,12 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/_site}"
+case "${out%/}" in
+  "" | "/" | "$root" | "$HOME")
+    echo "build_demo_site: refusing unsafe output directory: $out" >&2
+    exit 1
+    ;;
+esac
 
 (cd "$root" && moon build --target js >/dev/null)
 

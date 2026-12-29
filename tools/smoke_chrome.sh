@@ -65,10 +65,19 @@ function cleanup() {
 
 async function main() {
   server = http.createServer((req, res) => {
-    let urlPath = decodeURIComponent(req.url.split('?')[0]);
+    let urlPath;
+    try {
+      urlPath = decodeURIComponent(req.url.split('?')[0]);
+    } catch (_) {
+      res.writeHead(400);
+      res.end('bad URL encoding');
+      return;
+    }
     if (urlPath.endsWith('/')) urlPath += 'index.html';
-    const file = path.join(site, urlPath);
-    if (!file.startsWith(site)) {
+    const root = path.resolve(site);
+    const file = path.resolve(root, `.${urlPath}`);
+    const relative = path.relative(root, file);
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
       res.writeHead(403);
       res.end();
       return;
@@ -147,15 +156,15 @@ async function main() {
       val = String(r.result.result.value ?? '');
     } catch (_) {}
     last = val;
-    if (val.includes(marker)) {
-      console.log(`smoke_chrome: OK (${marker})`);
-      cleanup();
-      process.exit(0);
-    }
     if (val.startsWith('MOONBABY_SMOKE_FAIL')) {
       console.error(`smoke_chrome: FAIL (${val})`);
       cleanup();
       process.exit(1);
+    }
+    if (val.trim() === marker) {
+      console.log(`smoke_chrome: OK (${marker})`);
+      cleanup();
+      process.exit(0);
     }
     await sleep(500);
   }

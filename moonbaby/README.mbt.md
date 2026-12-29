@@ -30,7 +30,7 @@ test {
 
 ## Develop
 
-Requirements: the MoonBit toolchain (`moon`), Python 3 (local static server for demos and the smoke check), and Chrome/Chromium for the headless WebGPU smoke.
+Requirements: the MoonBit toolchain (`moon`), Node.js 22+ (the headless smoke driver uses the built-in WebSocket client), and Chrome/Chromium. Python 3 is only needed for the optional `python3 -m http.server` demo preview below.
 
 ```bash
 moon check --target js

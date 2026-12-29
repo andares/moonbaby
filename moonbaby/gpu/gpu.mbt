@@ -134,16 +134,17 @@ pub fn Gpu::request_adapter(
   on_error? : (@js.JsValue) -> Unit,
 ) -> Unit {
   let promise = raw_request_adapter(self)
-  @js.JsPromise::then(promise, fn(v) {
-    if @js.JsValue::is_nullish(v) {
-      on_done(None)
-    } else {
-      on_done(Some(as_adapter(v)))
-    }
-  })
-  if on_error is Some(cb) {
-    @js.JsPromise::on_error(promise, cb)
-  }
+  @js.JsPromise::then(
+    promise,
+    fn(v) {
+      if @js.JsValue::is_nullish(v) {
+        on_done(None)
+      } else {
+        on_done(Some(as_adapter(v)))
+      }
+    },
+    on_error?,
+  )
 }
 
 ///|
@@ -157,16 +158,17 @@ pub fn GpuAdapter::request_device(
   on_error? : (@js.JsValue) -> Unit,
 ) -> Unit {
   let promise = raw_request_device(self)
-  @js.JsPromise::then(promise, fn(v) {
-    if @js.JsValue::is_nullish(v) {
-      on_done(None)
-    } else {
-      on_done(Some(as_device(v)))
-    }
-  })
-  if on_error is Some(cb) {
-    @js.JsPromise::on_error(promise, cb)
-  }
+  @js.JsPromise::then(
+    promise,
+    fn(v) {
+      if @js.JsValue::is_nullish(v) {
+        on_done(None)
+      } else {
+        on_done(Some(as_device(v)))
+      }
+    },
+    on_error?,
+  )
 }
 
 ///|
@@ -376,12 +378,13 @@ extern "js" fn raw_map_async_read(buffer : GpuBuffer) -> @js.JsPromise = "(b) =>
 
 ///|
 /// Maps the buffer for reading (`mapAsync(GPUMapMode.READ)`), then calls
-/// `on_done`.
+/// `on_done`. A rejected mapping calls `on_error` when supplied.
 pub fn GpuBuffer::map_async_read(
   self : GpuBuffer,
   on_done : () -> Unit,
+  on_error? : (@js.JsValue) -> Unit,
 ) -> Unit {
-  @js.JsPromise::then(raw_map_async_read(self), fn(_) { on_done() })
+  @js.JsPromise::then(raw_map_async_read(self), fn(_) { on_done() }, on_error?)
 }
 
 ///|

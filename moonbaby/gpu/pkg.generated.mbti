@@ -32,7 +32,7 @@ pub fn GpuAdapter::request_device(Self, on_done~ : (GpuDevice?) -> Unit, on_erro
 
 #external
 pub type GpuBuffer
-pub fn GpuBuffer::map_async_read(Self, () -> Unit) -> Unit
+pub fn GpuBuffer::map_async_read(Self, () -> Unit, on_error? : (@js.JsValue) -> Unit) -> Unit
 pub fn GpuBuffer::mapped_bytes(Self) -> Bytes
 pub fn GpuBuffer::unmap(Self) -> Unit
 

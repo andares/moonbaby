@@ -10,7 +10,7 @@ pub fn bytes_of_array_buffer(JsValue) -> Bytes
 #external
 pub type JsPromise
 pub fn JsPromise::on_error(Self, (JsValue) -> Unit) -> Unit
-pub fn JsPromise::then(Self, (JsValue) -> Unit) -> Unit
+pub fn JsPromise::then(Self, (JsValue) -> Unit, on_error? : (JsValue) -> Unit) -> Unit
 
 #external
 pub type JsValue

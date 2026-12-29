@@ -104,9 +104,15 @@ pub extern "js" fn JsValue::from_fixed_array(
 ) -> JsValue = "(a) => a"
 
 ///|
-/// Attaches a fulfilment handler to the promise (`promise.then(on_ok)`).
-pub fn JsPromise::then(self : JsPromise, on_ok : (JsValue) -> Unit) -> Unit {
-  promise_then(self, on_ok)
+/// Attaches fulfilment and optional rejection handlers in one `then` call
+/// (`promise.then(on_ok, on_error)`). Keeping both handlers on the same chain
+/// avoids an unhandled derived Promise when the original Promise rejects.
+pub fn JsPromise::then(
+  self : JsPromise,
+  on_ok : (JsValue) -> Unit,
+  on_error? : (JsValue) -> Unit,
+) -> Unit {
+  promise_then(self, on_ok, on_error?)
 }
 
 ///|
@@ -122,7 +128,8 @@ pub fn JsPromise::on_error(
 extern "js" fn promise_then(
   promise : JsPromise,
   on_ok : (JsValue) -> Unit,
-) -> Unit = "(p, cb) => { p.then(cb); }"
+  on_error? : (JsValue) -> Unit,
+) -> Unit = "(p, cb, err) => { p.then(cb, err); }"
 
 ///|
 extern "js" fn promise_catch(

@@ -20,27 +20,26 @@ tools/check_coverage.sh
 echo "== lists (docs/toolkit.md, docs/demos.md in sync)"
 for mbti in moonkit/*/pkg.generated.mbti; do
   [ -f "$mbti" ] || continue
-  pkg_dir="$(dirname "$mbti")"
-  if ! grep -q "$pkg_dir" docs/toolkit.md; then
-    echo "docs/toolkit.md is missing $pkg_dir" >&2
+  pkg="$(sed -n 's/^package "\(.*\)"$/\1/p' "$mbti" | head -1)"
+  if ! grep -Fq "| \`$pkg\` |" docs/toolkit.md; then
+    echo "docs/toolkit.md has no registry row for $pkg" >&2
     exit 1
   fi
 done
 for d in demo/*/; do
   [ -f "$d/moon.mod" ] || continue
   name="$(basename "$d")"
-  if ! grep -q "$name" docs/demos.md; then
-    echo "docs/demos.md is missing demo $name" >&2
+  if ! grep -Fq "| \`demo/$name\` |" docs/demos.md; then
+    echo "docs/demos.md has no registry row for demo $name" >&2
     exit 1
   fi
 done
 
-echo "== parity (docs/parity.md must be current)"
+echo "== parity (generator tests + docs/parity.md must be current)"
+moon test --target native --deny-warn tools/parity.mbtx
 tools/fetch_upstream.sh
 moon run --target native tools/parity.mbtx
-if [ "${PARITY_NO_DIFF:-}" != "1" ]; then
-  git diff --exit-code -- docs/parity.md
-fi
+git diff --exit-code -- docs/parity.md
 
 echo "== headless Chrome WebGPU smoke"
 tools/smoke_chrome.sh
