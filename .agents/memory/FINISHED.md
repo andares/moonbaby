@@ -5,6 +5,14 @@
 
 ## Summary
 
+### 2026-12-30 — S2 补漏收口：`IWorldMatrixProvider` / `IParentable` 父级体系、相机层级与审查残留修复
+
+- spec：`specs/根据上面的测评提供完整解决的方案-还有哪些漏的全部要补上.md`（v2 批准）；证据：`.agents/implementations/2026-12-30_0335_s2-parent-hierarchy-and-review-residuals.md`。
+- 完整父级体系：`SceneNode` 继承 `IWorldMatrixProvider + IParentable`，节点、灯光与相机均可作为父级；`ArcRotateCamera` 支持 `parent` 与父版本快照缓存，世界矩阵按上游合成；`add_to_scene` 为含 Camera 的所有实体子节点设置父级，`remove_from_scene` 清除 Camera 自身父级，`DIV-073` 闭环并退役。
+- 残留修复：`create_engine_with` 对 `pub(all)` 字面量构造的 MSAA 参数也归一化为 1 或 4；`register_scene` 的 disposed 守卫登记为 `DIV-076`；`IWorldMatrixProvider` 与 `IParentable` 登记为 `DIV-074`/`DIV-075`。
+- parity 与文档：`tools/parity.mbtx` 顶层函数候选只收自由函数，消除 `setParent` 误配方法的问题；`docs/parity.md` 为 110 `ported`、58 `partial`、`setParent` 如实 deferred；PORTING、SKILL、README、PLAN 与架构记忆同步。
+- 验证：`tools/ci.sh` 全绿（JS 161/161、纯层 wasm-gc 130/130、全部库包 100% 分支覆盖、parity 8/8、真 Chrome 冒烟与 demo 检查通过）。
+
 ### 2026-12-30 — S2 核心渲染闭环与第一个真实 demo（`demo/01-clear`）与差异登记机制
 
 - spec：`specs/开始进入第三阶段-先调研做spec-注意这一阶段需要做第一个demo了.md`（v1 批准，崔总批注 3 条 open question 已落实为 D17–D19 / 架构 D14）；证据见 `.agents/implementations/2026-12-30_0230_s2-core-rendering-loop-and-demo-01-clear.md`。

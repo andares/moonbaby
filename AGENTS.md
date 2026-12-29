@@ -98,6 +98,7 @@ specs/                     PLAN.md + S0 / S1（含收口与 gpu-contract）/ S2 
 | `specs/调研制定完全完成s1目标所需要做的工作spec-准备继续实施.md` | S1 收口 spec（已完成）：TypeScript AST 生成式绑定与 `.mbti` 签名级门 | S1 回顾、S2 spec 参照 |
 | `specs/S1-gpu-contract.md` | S1 gpu 契约增补细则（已并入 S1 spec） | gpu 契约细节 |
 | `specs/开始进入第三阶段-先调研做spec-注意这一阶段需要做第一个demo了.md` | S2 spec（核心渲染闭环、差异登记机制、`demo/01-clear`） | S2 回顾、S3 spec 参照 |
+| `specs/根据上面的测评提供完整解决的方案-还有哪些漏的全部要补上.md` | S2 补漏收口 spec（完整父级体系、相机层级与审查残留修复） | 父级层级实现回顾、后续接口对齐参照 |
 | `docs/plan.md` · `docs/plan-v2.md` · `docs/parity.md` · `docs/toolkit.md` · `docs/demos.md` | 调研报告；三张清单 | 接手、决策、查覆盖 |
 
 ### Memory
