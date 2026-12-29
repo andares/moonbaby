@@ -1,6 +1,38 @@
 // Golden comparisons of the Standard / PBR shader composers against the
 // pinned @babylonjs/lite@1.48.0 runtime output.
 
+// Every generated Standard/PBR id must be asserted exactly once by this file.
+
+///|
+let consumed_material_golden_ids : Array[String] = []
+
+///|
+fn assert_consumed_material_ids(prefix : String) -> Unit raise {
+  let expected : Array[String] = []
+  for entry in @material.material_shader_goldens {
+    if entry.id.has_prefix(prefix) {
+      expected.push(entry.id)
+    }
+  }
+  let mut consumed_count = 0
+  for id in consumed_material_golden_ids {
+    if id.has_prefix(prefix) {
+      consumed_count += 1
+      assert_true(expected.contains(id))
+    }
+  }
+  assert_eq(consumed_count, expected.length())
+  for id in expected {
+    let mut count = 0
+    for consumed in consumed_material_golden_ids {
+      if consumed == id {
+        count += 1
+      }
+    }
+    assert_eq(count, 1)
+  }
+}
+
 ///|
 fn find_material_golden(id : String) -> @shader.ShaderGolden {
   for entry in @material.material_shader_goldens {
@@ -16,6 +48,7 @@ fn assert_material_golden(
   id : String,
   composed : @shader.ComposedShader,
 ) -> Unit raise {
+  consumed_material_golden_ids.push(id)
   let actual = @shader.golden_of_composed(id, composed)
   let expected = find_material_golden(id)
   assert_eq(actual.vertex_wgsl, expected.vertex_wgsl)
@@ -112,6 +145,7 @@ test "Standard shader goldens match upstream byte-for-byte" {
       20,
     ),
   )
+  assert_consumed_material_ids("std_")
 }
 
 ///|
@@ -251,6 +285,7 @@ test "PBR shader goldens match upstream byte-for-byte" {
   pbr_check("pbr_combined", combined, 2, "", 16)
 
   pbr_check("pbr_multi_lights20", pbr_props(), 2, "", 20)
+  assert_consumed_material_ids("pbr_")
 }
 
 ///|

@@ -33,6 +33,8 @@ pub struct SceneContext {
   priv renderables : Array[Renderable]
   priv mut next_renderable_seq : Int32
   mut registered : Bool
+  priv mut registering : Bool
+  priv registration_waiters : Array[RegistrationWaiter]
   mut disposed : Bool
 }
 
@@ -63,6 +65,8 @@ pub fn create_scene_context(
     renderables: [],
     next_renderable_seq: 0,
     registered: false,
+    registering: false,
+    registration_waiters: [],
     disposed: false,
   }
   if opts.default_render_task.unwrap_or(true) {
@@ -293,7 +297,8 @@ pub fn SceneContext::remove_before_render(
 /// Registers a scene with its surface. Builds renderables/material groups,
 /// waits for task preload hooks, records the frame graph (precompiling the
 /// current material variants) and finally adds the scene to the surface's
-/// render list. Idempotent; disposed scenes stay retired.
+/// render list. Idempotent; callers arriving during an in-flight registration
+/// share its completion. Disposed scenes stay retired.
 pub fn register_scene(
   scene : SceneContext,
   on_done~ : () -> Unit,
@@ -303,19 +308,31 @@ pub fn register_scene(
     on_done()
     return
   }
+  if scene.registering {
+    scene.registration_waiters.push({ on_done, on_error, })
+    return
+  }
+  scene.registering = true
+  scene.registration_waiters.push({ on_done, on_error, })
   scene.sync_renderables()
   scene.frame_graph.preload(
     on_done=fn() {
-      if scene.disposed || scene.registered {
-        on_done()
-        return
+      scene.registering = false
+      if !scene.disposed && !scene.registered {
+        scene.frame_graph.build()
+        scene.registered = true
+        scene.surface.contexts.push(RenderingContext::Scene(scene))
       }
-      scene.frame_graph.build()
-      scene.registered = true
-      scene.surface.contexts.push(RenderingContext::Scene(scene))
-      on_done()
+      let waiters = scene.registration_waiters.copy()
+      scene.registration_waiters.clear()
+      complete_registration_waiters(waiters, None)
     },
-    on_error~,
+    on_error=fn(err) {
+      scene.registering = false
+      let waiters = scene.registration_waiters.copy()
+      scene.registration_waiters.clear()
+      complete_registration_waiters(waiters, Some(err))
+    },
   )
 }
 

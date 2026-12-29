@@ -2,7 +2,8 @@
 // specular highlight, hemisphere/directional/point/spot lights, orbit camera
 // with panning, touch pinch and limits, and a per-frame swapchain screenshot
 // readback that publishes pixels and a frame checksum into the DOM (checked by
-// `tools/check_demo.sh 02-lit-sphere`).
+// `tools/check_demo.sh 02-lit-sphere`). The sphere also exercises S4's
+// Standard per-texture UV-transform bind-group order on real WebGPU.
 
 ///|
 extern "js" fn set_text(id : String, text : String) -> Unit =
@@ -165,6 +166,11 @@ fn start_scene(engine : @core.EngineContext, canvas : @js.JsValue) -> Unit {
     ),
   )
   sphere_mat.diffuse_texture = Some(sphere_texture)
+  // S4 regression: exercise the upstream stdUvTx binding order on the real
+  // WebGPU backend while keeping the same pixels and DOM contract.
+  let _ = @material.enable_material_uv_transform(
+    @material.Material::Standard(sphere_mat),
+  )
   sphere.position().set(0.0, 1.1, 0.0)
   sphere.set_material(@material.Material::Standard(sphere_mat))
   let ground = @core.create_ground(

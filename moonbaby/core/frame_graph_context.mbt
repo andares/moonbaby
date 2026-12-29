@@ -19,6 +19,8 @@ pub struct FrameGraphContext {
   mut clear_color : @gpu.Color
   update : ((Double) -> Unit)?
   mut registered : Bool
+  priv mut registering : Bool
+  priv registration_waiters : Array[RegistrationWaiter]
   mut disposed : Bool
 }
 
@@ -43,6 +45,8 @@ pub fn create_frame_graph_context(
     ),
     update: opts.update,
     registered: false,
+    registering: false,
+    registration_waiters: [],
     disposed: false,
   }
 }
@@ -89,8 +93,9 @@ pub fn register_frame_graph_context(ctx : FrameGraphContext) -> Unit {
 ///|
 /// Asynchronously registers a standalone frame-graph context: runs the task
 /// preload hooks first, then builds the frame graph and attaches it to the
-/// surface. A disposed context resolves without registering; a preload failure
-/// calls `on_error` and does not register.
+/// surface. Callers arriving while preload is pending share one build. A
+/// disposed context resolves without registering; a preload failure calls
+/// `on_error` and does not register.
 pub fn register_frame_graph_context_async(
   ctx : FrameGraphContext,
   on_done~ : () -> Unit,
@@ -100,18 +105,30 @@ pub fn register_frame_graph_context_async(
     on_done()
     return
   }
+  if ctx.registering {
+    ctx.registration_waiters.push({ on_done, on_error, })
+    return
+  }
+  ctx.registering = true
+  ctx.registration_waiters.push({ on_done, on_error, })
   ctx.frame_graph.preload(
     on_done=fn() {
-      if ctx.disposed || ctx.registered {
-        on_done()
-        return
+      ctx.registering = false
+      if !ctx.disposed && !ctx.registered {
+        ctx.frame_graph.build()
+        ctx.surface.contexts.push(RenderingContext::FrameGraph(ctx))
+        ctx.registered = true
       }
-      ctx.frame_graph.build()
-      ctx.surface.contexts.push(RenderingContext::FrameGraph(ctx))
-      ctx.registered = true
-      on_done()
+      let waiters = ctx.registration_waiters.copy()
+      ctx.registration_waiters.clear()
+      complete_registration_waiters(waiters, None)
     },
-    on_error~,
+    on_error=fn(err) {
+      ctx.registering = false
+      let waiters = ctx.registration_waiters.copy()
+      ctx.registration_waiters.clear()
+      complete_registration_waiters(waiters, Some(err))
+    },
   )
 }
 

@@ -85,7 +85,11 @@ fn write_uv_channel(
       (
         tex.u_scale.unwrap_or(1.0),
         tex.v_scale.unwrap_or(1.0),
-        tex.u_ang.unwrap_or(0.0),
+        if legacy_flip_v {
+          0.0
+        } else {
+          tex.u_ang.unwrap_or(0.0)
+        },
         tex.u_offset.unwrap_or(0.0),
         tex.v_offset.unwrap_or(0.0),
       )
@@ -133,7 +137,9 @@ pub fn write_standard_uv_transform_channels(
   write_uv_channel(data, 2, None, props, false)
   write_uv_channel(data, 3, None, props, false)
   write_uv_channel(data, 4, None, props, false)
-  write_uv_channel(data, 5, None, props, true)
+  // S4 has no lightmap texture. Its upstream legacy path applies only when
+  // the actual lightmap texture has uAng == PI; an absent texture is identity.
+  write_uv_channel(data, 5, None, props, false)
   write_uv_channel(data, 6, None, props, false)
   data
 }

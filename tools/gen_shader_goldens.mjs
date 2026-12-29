@@ -570,6 +570,11 @@ export async function generate({ write = true } = {}) {
     shaderGoldens.push(goldenEntry(spec.id, composed));
   }
 
+  // Generation itself is fail-closed, not only the node:test helper: every
+  // stable id must be unique before it reaches the MoonBit consumer.
+  assertUniqueGoldenIds(shaderGoldens);
+  validateCaseIds(errorCaseIds);
+
   const genericGoldens = shaderGoldens.filter((entry) => entry.id.startsWith('generic_'));
   const shaderText = renderShaderGoldens({ shaderGoldens: genericGoldens, uboGoldens, errorCaseIds });
   const materialGoldens = shaderGoldens.filter((entry) => !entry.id.startsWith('generic_'));

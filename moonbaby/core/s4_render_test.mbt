@@ -390,3 +390,72 @@ test "material rebuild after scene dispose is ignored" {
     rebuild_frame_graph: Some(true),
   })
 }
+
+///|
+test "opaque and transparent renderables keep stable order" {
+  let f = fixture()
+  let transparent_first_props = @material.create_pbr_material()
+  transparent_first_props.alpha = 0.4
+  let transparent_first = pbr_mesh(
+    f.engine,
+    "transparent-first",
+    transparent_first_props,
+  )
+  let opaque_one = lit_mesh(f.engine, "opaque-one")
+  let transparent_second_props = @material.create_standard_material()
+  transparent_second_props.alpha = 0.5
+  let transparent_second = std_mesh(
+    f.engine,
+    "transparent-second",
+    transparent_second_props,
+  )
+  let opaque_two = lit_mesh(f.engine, "opaque-two")
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(transparent_first))
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(opaque_one))
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(transparent_second))
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(opaque_two))
+  with_camera(f.scene)
+  register_scene_ready(f.scene)
+  @core.render_frame(f.engine, 16.0)
+  assert_eq(f.engine.draw_call_count, 4)
+  let log = f.mock.log()
+  let opaque_one_pos = log
+    .find("create_bind_group(label=opaque-one-bind-group")
+    .unwrap()
+  let opaque_two_pos = log
+    .find("create_bind_group(label=opaque-two-bind-group")
+    .unwrap()
+  let transparent_first_pos = log
+    .find("create_bind_group(label=transparent-first-bind-group")
+    .unwrap()
+  let transparent_second_pos = log
+    .find("create_bind_group(label=transparent-second-bind-group")
+    .unwrap()
+  assert_true(opaque_one_pos < opaque_two_pos)
+  assert_true(opaque_two_pos < transparent_first_pos)
+  assert_true(transparent_first_pos < transparent_second_pos)
+}
+
+///|
+test "removing one renderable preserves a shared texture for the others" {
+  let f = fixture()
+  let shared = pbr_texture(f.engine)
+  let props = @material.create_pbr_material()
+  props.base_color_texture = Some(shared)
+  let first = pbr_mesh(f.engine, "shared-first", props)
+  let second = pbr_mesh(f.engine, "shared-second", props)
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(first))
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(second))
+  with_camera(f.scene)
+  register_scene_ready(f.scene)
+  @core.render_frame(f.engine, 16.0)
+  @core.remove_from_scene(f.scene, @core.SceneEntity::Mesh(first))
+  @core.render_frame(f.engine, 16.0)
+  assert_eq(f.engine.draw_call_count, 1)
+  // user + remaining draw still own the texture after the first draw released
+  // its reference, so the caller's release is not the final one.
+  assert_false(@texture.release_texture(shared))
+  assert_eq(count_of(f.mock.log(), "texture_destroy"), 0)
+  @core.dispose_scene(f.scene)
+  assert_true(count_of(f.mock.log(), "texture_destroy") > 0)
+}

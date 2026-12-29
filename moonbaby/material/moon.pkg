@@ -13,3 +13,7 @@ import {
   "andares/moonbaby/texture",
   "andares/moonbaby/shader",
 } for "test"
+
+import {
+  "andares/moonbaby/gpu/mock",
+} for "wbtest"

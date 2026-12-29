@@ -661,18 +661,6 @@ fn RenderTask::create_draw(
       binding += 1
     }
   } else {
-    match uv_tx {
-      Some(buffer) => {
-        entries.push(@gpu.BindGroupEntry::{
-          binding,
-          resource: @gpu.BindingResource::Buffer(
-            @gpu.BufferBinding::new(buffer),
-          ),
-        })
-        binding += 1
-      }
-      None => ()
-    }
     entries.push(@gpu.BindGroupEntry::{
       binding,
       resource: @gpu.BindingResource::Buffer(
@@ -698,6 +686,20 @@ fn RenderTask::create_draw(
       binding += 1
     }
     match up {
+      Some(buffer) => {
+        entries.push(@gpu.BindGroupEntry::{
+          binding,
+          resource: @gpu.BindingResource::Buffer(
+            @gpu.BufferBinding::new(buffer),
+          ),
+        })
+        binding += 1
+      }
+      None => ()
+    }
+    // The Standard UV-transform fragment is appended after the template's
+    // base bindings by the composer (mesh, mat, diffuse, up, stdUvTx).
+    match uv_tx {
       Some(buffer) => {
         entries.push(@gpu.BindGroupEntry::{
           binding,

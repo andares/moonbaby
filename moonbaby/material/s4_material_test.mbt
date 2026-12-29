@@ -271,10 +271,11 @@ test "Standard UBO writers follow upstream layouts" {
   // Channel 1 (emissive, absent texture) keeps the material scale.
   assert_true(near(channels[8], 4.0))
   assert_true(near(channels[11], 5.0))
-  // Channel 5 (lightmap) legacy V flip applies even without a texture.
+  // Channel 5 (lightmap) stays identity when no lightmap texture exists;
+  // upstream's legacy flip requires an actual lightmap with uAng == PI.
   assert_true(near(channels[40], 4.0))
-  assert_true(near(channels[43], -5.0))
-  assert_true(near(channels[45], 0.8))
+  assert_true(near(channels[43], 5.0))
+  assert_true(near(channels[45], 0.2))
   // Rotation + invertY.
   tex.u_ang = Some(@cmath.PI / 2.0)
   tex.invert_y = Some(true)

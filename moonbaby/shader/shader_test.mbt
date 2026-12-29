@@ -511,6 +511,22 @@ test "dedup keeps first attribute and varying, template without ubo" {
 }
 
 ///|
+test "generic golden ids are consumed exactly once" {
+  assert_eq(@shader.shader_goldens.length(), 2)
+  for expected_id in ["generic_minimal", "generic_full"] {
+    let mut count = 0
+    for entry in @shader.shader_goldens {
+      if entry.id == expected_id {
+        count += 1
+      }
+    }
+    assert_eq(count, 1)
+    // Both ids have dedicated byte-for-byte tests above.
+    let _ = find_golden(expected_id)
+  }
+}
+
+///|
 test "lex compare covers all orderings and topological insertion positions" {
   assert_eq(@shader.lex_compare("a", "b"), -1)
   assert_eq(@shader.lex_compare("b", "a"), 1)

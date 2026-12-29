@@ -8,6 +8,7 @@ struct ScriptedTask {
   script : Int32
   records : Ref[Int32]
   disposals : Ref[Int32]
+  preload_calls : Ref[Int32]
   pending_done : Ref[(() -> Unit)?]
 }
 
@@ -23,6 +24,7 @@ fn scripted_task(
     script,
     records: { val: 0, },
     disposals: { val: 0, },
+    preload_calls: { val: 0, },
     pending_done: { val: None, },
   }
 }
@@ -58,6 +60,7 @@ impl @core.Task for ScriptedTask with fn preload(
   on_done~ : () -> Unit,
   on_error~ : (@core.MoonbabyError) -> Unit,
 ) -> Unit {
+  self.preload_calls.val = self.preload_calls.val + 1
   match self.script {
     0 => self.pending_done.val = Some(on_done)
     1 => on_error(@core.MoonbabyError::lite(70))
@@ -196,6 +199,37 @@ test "async frame graph context preload failure reports first error" {
 }
 
 ///|
+test "duplicate frame graph registration during preload is joined" {
+  let engine = make_engine(@mock.MockBackend::new())
+  let surface = engine.surfaces[0]
+  let ctx = @core.create_frame_graph_context(surface)
+  let task = scripted_task(9015, engine, 0)
+  let target : &@core.TaskTarget = ctx.frame_graph
+  let task_ref : &@core.Task = task
+  @core.add_task(target, task_ref)
+  let first_done = Ref::{ val: 0, }
+  let second_done = Ref::{ val: 0, }
+  @core.register_frame_graph_context_async(
+    ctx,
+    on_done=fn() { first_done.val = first_done.val + 1 },
+    on_error=fn(_err) { () },
+  )
+  @core.register_frame_graph_context_async(
+    ctx,
+    on_done=fn() { second_done.val = second_done.val + 1 },
+    on_error=fn(_err) { () },
+  )
+  assert_eq(task.preload_calls.val, 1)
+  assert_eq(first_done.val, 0)
+  assert_eq(second_done.val, 0)
+  fire_pending_done(task)
+  assert_eq(first_done.val, 1)
+  assert_eq(second_done.val, 1)
+  assert_eq(task.records.val, 1)
+  assert_eq(surface.contexts.length(), 1)
+}
+
+///|
 test "scene async registration preloads and guards disposed, registered or failed states" {
   // Deferred preload completes through the callback.
   let f = fixture()
@@ -281,4 +315,35 @@ test "scene async registration preloads and guards disposed, registered or faile
   assert_eq(task4.records.val, 0)
   assert_false(f4.scene.registered)
   assert_eq(f4.engine.surfaces[0].contexts.length(), 0)
+}
+
+///|
+test "duplicate scene registration during preload is joined" {
+  let f = fixture()
+  f.scene.frame_graph.dispose()
+  let task = scripted_task(9040, f.engine, 0)
+  let target : &@core.TaskTarget = f.scene
+  let task_ref : &@core.Task = task
+  @core.add_task(target, task_ref)
+  let first_done = Ref::{ val: 0, }
+  let second_done = Ref::{ val: 0, }
+  @core.register_scene(
+    f.scene,
+    on_done=fn() { first_done.val = first_done.val + 1 },
+    on_error=fn(_err) { () },
+  )
+  @core.register_scene(
+    f.scene,
+    on_done=fn() { second_done.val = second_done.val + 1 },
+    on_error=fn(_err) { () },
+  )
+  assert_eq(task.preload_calls.val, 1)
+  assert_eq(first_done.val, 0)
+  assert_eq(second_done.val, 0)
+  fire_pending_done(task)
+  assert_eq(first_done.val, 1)
+  assert_eq(second_done.val, 1)
+  assert_eq(task.records.val, 1)
+  assert_true(f.scene.registered)
+  assert_eq(f.engine.surfaces[0].contexts.length(), 1)
 }

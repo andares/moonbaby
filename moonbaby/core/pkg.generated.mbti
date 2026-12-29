@@ -263,6 +263,7 @@ pub struct FrameGraphContext {
   update : ((Double) -> Unit)?
   mut registered : Bool
   mut disposed : Bool
+  // private fields
 }
 pub fn FrameGraphContext::set_clear_color(Self, @gpu.Color) -> Unit
 pub fn FrameGraphContext::set_name(Self, String) -> Unit
