@@ -13,7 +13,10 @@ import { loadWebgpuModel, resolveInterface } from './webgpu_schema.mjs';
 import {
   HANDLE_MAP,
   DATA_STRUCT,
+  ENUM_SPECS,
+  enumVariantIdent,
   FLAG_SPECS,
+  FLAG_VALUES,
   ABSTRACT_HANDLE_MAP,
   SPECIAL_INTERFACE_RULES,
   ENUM_RESOURCE_FIELD_RULES,
@@ -95,6 +98,40 @@ function extractFnBodies(source) {
   return out;
 }
 
+function checkHandwrittenBypasses(backendText, errors) {
+  const customAllowedMethods = new Set();
+  for (const k of Object.keys(ASYNC_METHOD_RULES)) customAllowedMethods.add(k.split('.')[1]);
+  for (const key of Object.keys(CUSTOM_METHOD_REASONS)) customAllowedMethods.add(key.split('.')[1]);
+
+  // Match across nested receiver/argument calls such as
+  // `self.invoke(device, self.lookup(device), "draw", [])`. Restricting the
+  // prefix to `[^)]*` silently misses the realistic bypass shape.
+  const methodNameCalls = [
+    ...backendText.matchAll(/\bself\.invoke\([\s\S]*?,\s*"([A-Za-z]+)"\s*,/g),
+    ...backendText.matchAll(/\bjs_invoke\([\s\S]*?,\s*"([A-Za-z]+)"\s*,/g),
+  ];
+  for (const m of methodNameCalls) {
+    const methodName = m[1];
+    if (!customAllowedMethods.has(methodName)) {
+      errors.push(`backend.mbt invokes WebGPU method "${methodName}" directly instead of generated call shell`);
+    }
+  }
+
+  // No ordinary property read should bypass a generated property shell. The
+  // literal js_prop keys below belong to the custom GPUCompilationInfo DTO
+  // adapter; js_prop(obj, key) inside the shared error-catching helper has no
+  // literal key and is therefore not flagged.
+  for (const m of backendText.matchAll(/\bself\.get_prop\([\s\S]*?,\s*"([A-Za-z]+)"\s*\)/g)) {
+    errors.push(`backend.mbt reads WebGPU property "${m[1]}" directly instead of generated property shell`);
+  }
+  const customCompilationInfoProps = new Set(['messages', 'type', 'message', 'lineNum', 'linePos', 'offset', 'length']);
+  for (const m of backendText.matchAll(/\bjs_prop\([\s\S]*?,\s*"([A-Za-z]+)"\s*\)/g)) {
+    if (!customCompilationInfoProps.has(m[1])) {
+      errors.push(`backend.mbt reads property "${m[1]}" through unregistered custom js_prop adapter`);
+    }
+  }
+}
+
 export function runSurfaceCheck(inputs) {
   const { model, mbtiText, backendText, convertText, genDescText, genCallsText } = inputs;
   const mbti = parseMbti(mbtiText);
@@ -106,7 +143,7 @@ export function runSurfaceCheck(inputs) {
     try {
       const cls = interfaceClassification(model, it.name);
       if (cls.classification === 'handle') counts.handle++;
-      else if (cls.classification === 'data-struct') counts.dataStruct++;
+      else if (cls.classification === 'data-struct') counts['data-struct']++;
       else if (cls.classification === 'flags') counts.flags++;
       else counts.other++;
       const resolved = resolveInterface(model, it.name);
@@ -246,6 +283,22 @@ export function runSurfaceCheck(inputs) {
   checkEnumVariants(mbti, errors, 'BindGroupLayoutEntryResource', enumExpectations.BindGroupLayoutEntryResource);
   checkEnumVariants(mbti, errors, 'BindingResource', enumExpectations.BindingResource);
 
+  // Every generated WebGPU string enum must exactly match the pinned source
+  // union, not merely contain one or two variants used by the current tests.
+  for (const [tsName, mbName] of ENUM_SPECS) {
+    const values = model.unions[tsName];
+    if (!values) {
+      errors.push(`missing source string union ${tsName} for ${mbName}`);
+      continue;
+    }
+    checkEnumVariants(
+      mbti,
+      errors,
+      mbName,
+      values.map((value) => ({ name: enumVariantIdent(value), params: [] })),
+    );
+  }
+
   // Special adapter interfaces: verify their concrete target signatures exist.
   for (const [iface, rule] of Object.entries(SPECIAL_INTERFACE_RULES)) {
     if (rule.classification === 'custom-adapter' && rule.struct) {
@@ -271,8 +324,16 @@ export function runSurfaceCheck(inputs) {
       const info = mbti.consts.get(cname);
       if (!info || info.type !== 'Int32') {
         errors.push(`flag constant ${cname} missing or wrong type in .mbti (expected Int32, got ${JSON.stringify(info)})`);
-      } else if (!info.value || Number.parseInt(info.value, 0) <= 0) {
-        errors.push(`flag constant ${cname} has missing or non-positive value in .mbti: ${info.value}`);
+        continue;
+      }
+      const expectedValue = FLAG_VALUES[iface] && FLAG_VALUES[iface][f.name];
+      if (typeof expectedValue !== 'number') {
+        errors.push(`flag ${iface}.${f.name} has no registered value in webgpu_contract_map`);
+        continue;
+      }
+      const actualValue = info.value === null ? NaN : Number(info.value);
+      if (!Number.isFinite(actualValue) || actualValue !== expectedValue) {
+        errors.push(`flag constant ${cname} value mismatch: expected ${expectedValue}, got ${info.value}`);
       }
     }
   }
@@ -319,24 +380,8 @@ export function runSurfaceCheck(inputs) {
     if (!name.startsWith('js_')) errors.push(`unexpected symbol in generated_webgpu_descriptors.mbt: ${name}`);
   }
 
-  // 6. Handwritten backend must not invoke generated methods via raw self.invoke/js_invoke
-  // bypassing the generated call shells. Only custom-adapter method names are allowed.
-  const customAllowedMethods = new Set();
-  for (const k of Object.keys(ASYNC_METHOD_RULES)) customAllowedMethods.add(k.split('.')[1]);
-  for (const rule of Object.values(CUSTOM_METHOD_REASONS)) {
-    const key = Object.keys(CUSTOM_METHOD_REASONS).find((k) => CUSTOM_METHOD_REASONS[k] === rule);
-    customAllowedMethods.add(key.split('.')[1]);
-  }
-  const methodNameCalls = [
-    ...backendText.matchAll(/self\.invoke\([^)]*?,\s*"([A-Za-z]+)"/g),
-    ...backendText.matchAll(/js_invoke\([^)]*?,\s*"([A-Za-z]+)"/g),
-  ];
-  for (const m of methodNameCalls) {
-    const methodName = m[1];
-    if (!customAllowedMethods.has(methodName)) {
-      errors.push(`backend.mbt invokes WebGPU method "${methodName}" directly instead of generated call shell`);
-    }
-  }
+  // 6. Handwritten backend must not bypass generated method/property shells.
+  checkHandwrittenBypasses(backendText, errors);
 
   // Provenance must mention both pinned sources.
   for (const [label, text] of [
@@ -371,6 +416,9 @@ function checkEnumVariants(mbti, errors, enumName, expected) {
   if (!actual) {
     errors.push(`missing enum ${enumName}`);
     return;
+  }
+  if (actual.length !== expected.length) {
+    errors.push(`enum variant count mismatch ${enumName}: expected ${expected.length}, got ${actual.length}`);
   }
   for (const exp of expected) {
     const found = actual.find((v) => v.name === exp.name);

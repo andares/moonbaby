@@ -9,6 +9,29 @@ export function snake(name) {
   return snakeCase(name);
 }
 
+// Shared WebGPU string value -> MoonBit enum variant conversion. The generator
+// and signature gate must use the same rule or a valid generated enum can be
+// checked against a different, invented set of variant names.
+export function enumVariantName(value) {
+  return value
+    .split('-')
+    .map((part) => {
+      const tokens = part.match(/[A-Za-z]+|[0-9]+/g) || [];
+      return tokens
+        .map((t) => {
+          if (/^[0-9]+$/.test(t)) return t;
+          return t[0].toUpperCase() + t.slice(1);
+        })
+        .join('');
+    })
+    .join('');
+}
+
+export function enumVariantIdent(value) {
+  const v = enumVariantName(value);
+  return /^[0-9]/.test(v) ? 'D' + v : v;
+}
+
 export function mbFieldName(tsFieldName) {
   const s = snake(tsFieldName);
   return s === 'type' ? 'type_' : s;
@@ -86,6 +109,36 @@ export const FLAG_SPECS = {
   GPUMapMode: 'MAP_MODE',
   GPUShaderStage: 'SHADER_STAGE',
   GPUTextureUsage: 'TEXTURE_USAGE',
+};
+
+// @webgpu/types intentionally declares these properties as GPUFlagsConstant,
+// so their numeric values are not present in the declaration AST. Register the
+// WebGPU constant values here once; the signature gate checks the handwritten
+// pure contract against this table and rejects missing or changed values.
+export const FLAG_VALUES = {
+  GPUBufferUsage: {
+    MAP_READ: 0x0001,
+    MAP_WRITE: 0x0002,
+    COPY_SRC: 0x0004,
+    COPY_DST: 0x0008,
+    INDEX: 0x0010,
+    VERTEX: 0x0020,
+    UNIFORM: 0x0040,
+    STORAGE: 0x0080,
+    INDIRECT: 0x0100,
+    QUERY_RESOLVE: 0x0200,
+  },
+  GPUColorWrite: { RED: 0x1, GREEN: 0x2, BLUE: 0x4, ALPHA: 0x8, ALL: 0xf },
+  GPUMapMode: { READ: 0x01, WRITE: 0x02 },
+  GPUShaderStage: { VERTEX: 0x01, FRAGMENT: 0x02, COMPUTE: 0x04 },
+  GPUTextureUsage: {
+    COPY_SRC: 0x01,
+    COPY_DST: 0x02,
+    TEXTURE_BINDING: 0x04,
+    STORAGE_BINDING: 0x08,
+    RENDER_ATTACHMENT: 0x10,
+    TRANSIENT_ATTACHMENT: 0x20,
+  },
 };
 
 export const HANDLE_MAP = {
@@ -406,10 +459,16 @@ export const FIELD_TYPE_RULES = {
   'GPUDeviceDescriptor.requiredFeatures': {
     type: 'GpuFeatures',
     canonicalization: 'Iterable<GPUFeatureName> represented by GpuFeatures bitset and serialized via feature_names_of_bits',
+    mbDefault: 'GpuFeatures::empty()',
+    webgpuDefault: '[] (no required features)',
+    test: 'RequestDeviceDescriptor::default has empty features; JS conversion emits requiredFeatures: []',
   },
   'GPUDeviceDescriptor.requiredLimits': {
     type: 'GpuLimits',
     canonicalization: 'Record<string, GPUSize64> represented by structured GpuLimits and serialized via js_limits',
+    mbDefault: 'GpuLimits::default()',
+    webgpuDefault: 'the WebGPU default limit values',
+    test: 'RequestDeviceDescriptor::default uses GpuLimits::default; JS optional-limit omission is covered',
   },
   'GPUDeviceDescriptor.defaultQueue': {
     field: 'default_queue_label',
@@ -450,7 +509,7 @@ export const FIELD_TYPE_RULES = {
   'GPUVertexState.entryPoint': { field: 'entry_point', type: 'String?', reason: 'optional entryPoint represented by String?; None omits key' },
   'GPUFragmentState.entryPoint': { field: 'entry_point', type: 'String?', reason: 'optional entryPoint represented by String?; None omits key' },
   'GPUComputePipelineDescriptor.entryPoint': { field: 'entry_point', type: 'String?', reason: 'entry_point lives directly on flattened struct' },
-  'GPUVertexState.constants': { field: 'constants', type: 'Array[ConstantEntry]', reason: 'constants record represented as ConstantEntry list', mbDefault: '[]', webgpuDefault: '{}' },
+  'GPUVertexState.constants': { field: 'constants', type: 'Array[ConstantEntry]', reason: 'constants record represented as ConstantEntry list', mbDefault: '[]', webgpuDefault: '{}', test: 'vertex constants empty list in pipeline conversion test' },
   'GPUFragmentState.constants': { field: 'constants', type: 'Array[ConstantEntry]', reason: 'constants record represented as ConstantEntry list', mbDefault: '[]', webgpuDefault: '{}' },
   'GPUComputePipelineDescriptor.constants': { field: 'constants', type: 'Array[ConstantEntry]', reason: 'constants list used by flattened compute stage', mbDefault: '[]', webgpuDefault: '{}' },
   'GPURenderPassColorAttachment.view': { type: 'TextureView', reason: 'caller passes explicit TextureView; GPUTexture shorthand canonicalizes via texture.create_view()' },
@@ -678,17 +737,24 @@ export function expectedFieldSpec(iface, field) {
   if (override && override.flatten) return { flatten: override.flatten, iface, field };
   let fieldName = mbFieldName(field.name);
   if (override && override.field) fieldName = override.field;
+  const defRule = field.optional ? defaultRuleFor(iface, field.name) : null;
   if (override && override.type) {
+    const mbDefault = override.mbDefault || (defRule && defRule.mbDefault) || null;
+    const webgpuDefault = override.webgpuDefault || (defRule && defRule.webgpuDefault) || null;
+    const testEvidence = override.test || (defRule && defRule.test) || null;
+    if (field.optional && !override.type.endsWith('?') && (!mbDefault || !webgpuDefault || !testEvidence)) {
+      throw new Error(`optional ${iface}.${field.name} maps to non-optional ${override.type} without registered defaults and test evidence`);
+    }
     return {
       fieldName,
       type: override.type,
-      canonicalization: override.reason,
-      mbDefault: override.mbDefault || null,
-      webgpuDefault: override.webgpuDefault || null,
+      canonicalization: override.reason || override.canonicalization,
+      mbDefault,
+      webgpuDefault,
+      testEvidence,
     };
   }
   const computed = unionOrCoreType(field.type, iface, field.name);
-  const defRule = field.optional ? defaultRuleFor(iface, field.name) : null;
   let type = computed.type;
   if (field.optional) {
     if (defRule) {
@@ -699,12 +765,18 @@ export function expectedFieldSpec(iface, field) {
   } else if (computed.nullable && !type.endsWith('?')) {
     type = `${type}?`;
   }
+  const mbDefault = defRule ? defRule.mbDefault : null;
+  const webgpuDefault = defRule ? defRule.webgpuDefault : null;
+  if (field.optional && !type.endsWith('?') && (!mbDefault || !webgpuDefault || !defRule.test)) {
+    throw new Error(`optional ${iface}.${field.name} maps to non-optional ${type} without registered defaults and test evidence`);
+  }
   return {
     fieldName,
     type,
     canonicalization: override ? override.reason : defRule ? `default ${defRule.mbDefault}` : null,
-    mbDefault: defRule ? defRule.mbDefault : null,
-    webgpuDefault: defRule ? defRule.webgpuDefault : null,
+    mbDefault,
+    webgpuDefault,
+    testEvidence: defRule ? defRule.test || null : null,
   };
 }
 

@@ -161,6 +161,11 @@ test('shared mapping classifies all 106 interfaces and derives field/handle expe
       }
       assert.equal(typeof spec.type, 'string');
       assert.ok(!spec.type.includes('undefined'), `${structName}.${spec.fieldName}`);
+      if (f.optional && !spec.type.endsWith('?')) {
+        assert.ok(spec.mbDefault, `${iface}.${f.name} needs a MoonBit default`);
+        assert.ok(spec.webgpuDefault, `${iface}.${f.name} needs its WebGPU default evidence`);
+        assert.ok(spec.testEvidence, `${iface}.${f.name} needs test evidence for its default expansion`);
+      }
     }
   }
   for (const [iface, handleType] of Object.entries(map.HANDLE_MAP)) {
@@ -174,6 +179,19 @@ test('shared mapping classifies all 106 interfaces and derives field/handle expe
       assert.equal(typeof rule.mbtiReturns, 'string');
       for (const p of rule.mbtiParams) assert.equal(typeof p.type, 'string');
     }
+  }
+
+  // Optional -> non-optional canonicalization without a proven default must
+  // fail closed rather than silently inventing a value.
+  const featureRule = map.FIELD_TYPE_RULES['GPUDeviceDescriptor.requiredFeatures'];
+  const savedDefault = featureRule.mbDefault;
+  try {
+    delete featureRule.mbDefault;
+    const device = resolveInterface(model, 'GPUDeviceDescriptor');
+    const field = device.fields.find((f) => f.name === 'requiredFeatures');
+    assert.throws(() => map.expectedFieldSpec('GPUDeviceDescriptor', field), /without registered defaults and test evidence/);
+  } finally {
+    featureRule.mbDefault = savedDefault;
   }
 });
 
@@ -239,7 +257,7 @@ test('code generators emit full signature schema, real converters and per-overlo
   assert.ok(!c.fnNames.includes('call_gpu_buffer_map_async'));
 });
 
-test('signature gate catches type, optionality, return, enum and reachability violations (negative tests)', () => {
+test('signature gate catches type, optionality, return, enum, flag and reachability violations (negative tests)', () => {
   const load = (p) => fs.readFileSync(path.join(root, p), 'utf8');
   const base = {
     model: loadWebgpuModel(root),
@@ -249,7 +267,9 @@ test('signature gate catches type, optionality, return, enum and reachability vi
     genDescText: load('moonbaby/gpu/js/generated_webgpu_descriptors.mbt'),
     genCallsText: load('moonbaby/gpu/js/generated_webgpu_calls.mbt'),
   };
-  assert.equal(runSurfaceCheck(base).errors.length, 0, 'baseline must pass');
+  const baseline = runSurfaceCheck(base);
+  assert.equal(baseline.errors.length, 0, 'baseline must pass');
+  assert.equal(baseline.summary.counts['data-struct'], Object.keys(map.DATA_STRUCT).length);
 
   // 1. struct field type mismatch
   const m1 = structuredClone(base);
@@ -286,11 +306,29 @@ test('signature gate catches type, optionality, return, enum and reachability vi
 
   // 7. direct backend self.invoke bypassing generated shell is rejected
   const m7 = structuredClone(base);
-  m7.backendText = base.backendText.replace('let promise = js_invoke(', 'let bypass = self.invoke(queue, obj, "draw", args)\n  let promise = js_invoke(');
-  assert.ok(runSurfaceCheck(m7).errors.some((e) => e.includes('draw') || e.includes('directly')));
+  m7.backendText += '\nfn bypass(self : JsBackend, device : Int32) -> @mjs.JsValue {\n  let _ = self.invoke(device, self.lookup(device), "draw", [])\n  self.get_prop(device, self.lookup(device), "features")\n}\n';
+  const bypassErrors = runSurfaceCheck(m7).errors;
+  assert.ok(bypassErrors.some((e) => e.includes('draw') && e.includes('directly')));
+  assert.ok(bypassErrors.some((e) => e.includes('features') && e.includes('property')));
 
   // 8. dead generated island is rejected
   const m8 = structuredClone(base);
   m8.genCallsText += '\nfn call_unused_island(self : JsBackend, context_id : Int32, obj : @mjs.JsValue) -> @mjs.JsValue { self.get_prop(context_id, obj, "x") }\n';
   assert.ok(runSurfaceCheck(m8).errors.some((e) => e.includes('not reachable from handwritten')));
+
+  // 9. removing any WebGPU string enum variant is rejected, not just the
+  // resource-union enums used by descriptor tests.
+  const m9 = structuredClone(base);
+  m9.mbtiText = m9.mbtiText.replace('  Rgba8Unorm\n', '');
+  const enumErrors = runSurfaceCheck(m9).errors;
+  assert.ok(enumErrors.some((e) => e.includes('TextureFormat') && e.includes('Rgba8Unorm')));
+
+  // 10. a positive but incorrect flag value is also a signature/contract
+  // regression; checking only Int32 and > 0 is insufficient.
+  const m10 = structuredClone(base);
+  m10.mbtiText = m10.mbtiText.replace(
+    'pub const BUFFER_USAGE_COPY_DST : Int32 = 0x0008',
+    'pub const BUFFER_USAGE_COPY_DST : Int32 = 0x0004',
+  );
+  assert.ok(runSurfaceCheck(m10).errors.some((e) => e.includes('BUFFER_USAGE_COPY_DST value mismatch')));
 });
