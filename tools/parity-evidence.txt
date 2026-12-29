@@ -165,3 +165,5 @@ resizeEngine|function|andares/moonbaby/web|resize_engine|moonbaby/web/web_suite_
 setEngineSize|function|andares/moonbaby/web|set_engine_size|moonbaby/web/web_suite_test.mbt
 attachControl|function|andares/moonbaby/web|attach_control|moonbaby/web/web_suite_test.mbt
 createEngine|function|andares/moonbaby/web|create_engine|moonbaby/web/web_suite_test.mbt
+IWorldMatrixProvider|interface|andares/moonbaby/core|IWorldMatrixProvider|moonbaby/core/node_test.mbt
+IParentable|interface|andares/moonbaby/core|IParentable|moonbaby/core/node_test.mbt

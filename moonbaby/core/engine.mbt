@@ -213,12 +213,13 @@ pub fn create_engine_with(
                     size: RenderTargetSize::Pixels(0, 0),
                   })
                   sc_rt.eager = true
+                  let msaa_samples = if opts.msaa_samples == 1 { 1 } else { 4 }
                   let surface_ctx = SurfaceContext::{
                     engine,
                     surface,
                     format,
                     alpha_mode: opts.alpha_mode,
-                    msaa_samples: opts.msaa_samples,
+                    msaa_samples,
                     max_device_pixel_ratio: opts.max_device_pixel_ratio,
                     sc_rt,
                     contexts: [],

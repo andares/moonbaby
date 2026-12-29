@@ -189,6 +189,35 @@ fn Mesh::release_gpu(self : Mesh) -> Unit {
 }
 
 ///|
+pub impl IWorldMatrixProvider for Mesh with fn world_matrix(self) -> @math.Mat4 {
+  self.state.world_matrix()
+}
+
+///|
+pub impl IWorldMatrixProvider for Mesh with fn world_matrix_version(self) -> Int32 {
+  self.state.world_matrix_version()
+}
+
+///|
+pub impl IParentable for Mesh with fn parent(self) -> &IWorldMatrixProvider? {
+  self.state.parent()
+}
+
+///|
+pub impl IParentable for Mesh with fn set_parent(
+  self,
+  parent : &IWorldMatrixProvider?,
+) -> Unit {
+  self.state.set_parent(parent)
+}
+
+///|
+pub extend Mesh with IWorldMatrixProvider::{world_matrix, world_matrix_version}
+
+///|
+pub extend Mesh with IParentable::{parent, set_parent}
+
+///|
 pub impl SceneNode for Mesh with fn node_state(self) -> NodeState {
   self.state
 }
@@ -203,14 +232,10 @@ pub extend Mesh with SceneNode::{
   name,
   set_name,
   children,
-  parent,
-  set_parent,
   position,
   rotation_quaternion,
   scaling,
   visible,
   set_visible,
-  world_matrix,
-  world_matrix_version,
   as_entity,
 }

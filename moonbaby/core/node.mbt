@@ -26,7 +26,7 @@ pub struct DirtyFlag {
 pub struct NodeState {
   mut name : String
   children : Array[&SceneNode]
-  mut parent : &SceneNode?
+  mut parent : &IWorldMatrixProvider?
   position : @math.ObservableVec3
   rotation_quaternion : @math.ObservableQuat
   scaling : @math.ObservableVec3
@@ -82,14 +82,17 @@ pub fn NodeState::children(self : NodeState) -> Array[&SceneNode] {
 }
 
 ///|
-pub fn NodeState::parent(self : NodeState) -> &SceneNode? {
+pub fn NodeState::parent(self : NodeState) -> &IWorldMatrixProvider? {
   self.parent
 }
 
 ///|
 /// Re-parents the node; the cached world matrix is invalidated. Upstream keeps
 /// `children` and `parent` as independent links, and so does moonbaby.
-pub fn NodeState::set_parent(self : NodeState, parent : &SceneNode?) -> Unit {
+pub fn NodeState::set_parent(
+  self : NodeState,
+  parent : &IWorldMatrixProvider?,
+) -> Unit {
   self.parent = parent
   self.cached = false
 }
@@ -198,22 +201,46 @@ fn NodeState::recompute(self : NodeState, parent_version : Int32) -> Unit {
 /// hierarchy, and a cached world matrix. Upstream models this as an interface;
 /// moonbaby keeps the name as a trait implemented by `TransformNode`, `Mesh`
 /// and both lights.
-pub(open) trait SceneNode {
+/// Upstream `IWorldMatrixProvider` interface: provides a lazily computed
+/// world-space 4×4 column-major matrix and a monotonically increasing version.
+pub(open) trait IWorldMatrixProvider {
+  fn world_matrix(Self) -> @math.Mat4
+  fn world_matrix_version(Self) -> Int32
+}
+
+///|
+/// Upstream `IParentable` interface: `parent` is an `IWorldMatrixProvider`
+/// (node, light or camera). `set_parent` mirrors upstream's `node.parent = …`
+/// property assignment (pointer + cache invalidation only; not `setParent()`).
+pub(open) trait IParentable {
+  fn parent(Self) -> &IWorldMatrixProvider?
+  fn set_parent(Self, &IWorldMatrixProvider?) -> Unit
+}
+
+///|
+pub(open) trait SceneNode: IWorldMatrixProvider + IParentable {
   fn node_state(Self) -> NodeState
   fn as_entity(Self) -> SceneEntity
   fn name(Self) -> String = _
   fn set_name(Self, String) -> Unit = _
   fn children(Self) -> Array[&SceneNode] = _
-  fn parent(Self) -> &SceneNode? = _
-  fn set_parent(Self, &SceneNode?) -> Unit = _
   fn position(Self) -> @math.ObservableVec3 = _
   fn rotation_quaternion(Self) -> @math.ObservableQuat = _
   fn scaling(Self) -> @math.ObservableVec3 = _
   fn visible(Self) -> Bool = _
   fn set_visible(Self, Bool) -> Unit = _
-  fn world_matrix(Self) -> @math.Mat4 = _
-  fn world_matrix_version(Self) -> Int32 = _
 }
+
+///|
+/// Promote inherited parent-trait methods onto `&SceneNode` trait objects so
+/// `node.parent()` / `node.set_parent(…)` / `node.world_matrix()` work directly.
+pub extend &SceneNode with IWorldMatrixProvider::{
+  world_matrix,
+  world_matrix_version,
+}
+
+///|
+pub extend &SceneNode with IParentable::{parent, set_parent}
 
 ///|
 impl SceneNode with fn name(self) -> String {
@@ -228,16 +255,6 @@ impl SceneNode with fn set_name(self, name) -> Unit {
 ///|
 impl SceneNode with fn children(self) -> Array[&SceneNode] {
   self.node_state().children()
-}
-
-///|
-impl SceneNode with fn parent(self) -> &SceneNode? {
-  self.node_state().parent()
-}
-
-///|
-impl SceneNode with fn set_parent(self, parent) -> Unit {
-  self.node_state().set_parent(parent)
 }
 
 ///|
@@ -263,16 +280,6 @@ impl SceneNode with fn visible(self) -> Bool {
 ///|
 impl SceneNode with fn set_visible(self, visible) -> Unit {
   self.node_state().set_visible(visible)
-}
-
-///|
-impl SceneNode with fn world_matrix(self) -> @math.Mat4 {
-  self.node_state().world_matrix()
-}
-
-///|
-impl SceneNode with fn world_matrix_version(self) -> Int32 {
-  self.node_state().world_matrix_version()
 }
 
 ///|
@@ -312,6 +319,40 @@ pub fn create_transform_node(
 }
 
 ///|
+pub impl IWorldMatrixProvider for TransformNode with fn world_matrix(self) -> @math.Mat4 {
+  self.state.world_matrix()
+}
+
+///|
+pub impl IWorldMatrixProvider for TransformNode with fn world_matrix_version(
+  self,
+) -> Int32 {
+  self.state.world_matrix_version()
+}
+
+///|
+pub impl IParentable for TransformNode with fn parent(self) -> &IWorldMatrixProvider? {
+  self.state.parent()
+}
+
+///|
+pub impl IParentable for TransformNode with fn set_parent(
+  self,
+  parent : &IWorldMatrixProvider?,
+) -> Unit {
+  self.state.set_parent(parent)
+}
+
+///|
+pub extend TransformNode with IWorldMatrixProvider::{
+  world_matrix,
+  world_matrix_version,
+}
+
+///|
+pub extend TransformNode with IParentable::{parent, set_parent}
+
+///|
 pub impl SceneNode for TransformNode with fn node_state(self) -> NodeState {
   self.state
 }
@@ -326,15 +367,11 @@ pub extend TransformNode with SceneNode::{
   name,
   set_name,
   children,
-  parent,
-  set_parent,
   position,
   rotation_quaternion,
   scaling,
   visible,
   set_visible,
-  world_matrix,
-  world_matrix_version,
   as_entity,
 }
 

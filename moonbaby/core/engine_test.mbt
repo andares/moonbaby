@@ -187,3 +187,18 @@ test "dispose_engine releases the surface and the device once" {
   @core.dispose_engine(engine)
   assert_eq(mock.log().split("device_destroy|").count(), 2)
 }
+
+///|
+test "create_engine_with normalizes literal SurfaceOptions msaa_samples" {
+  for pair in [(1, 1), (0, 4), (2, 4), (8, 4), (-1, 4)] {
+    let opts = @core.SurfaceOptions::{
+      msaa_samples: pair.0,
+      alpha_mode: @gpu.CanvasAlphaMode::Opaque,
+      format: None,
+      max_device_pixel_ratio: None,
+    }
+    let mock = @mock.MockBackend::new()
+    let engine = make_engine(mock, options=opts)
+    assert_eq(engine.surfaces[0].msaa_samples, pair.1)
+  }
+}

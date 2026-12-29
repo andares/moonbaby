@@ -100,6 +100,9 @@ pub fn MoonbabyError::lite(Int32, args? : Array[String]) -> Self
 pub struct ArcRotateCamera {
   id : Int32
   children : Array[&SceneNode]
+  mut parent : &IWorldMatrixProvider?
+  mut parent_version : Int32
+  local_matrix : FixedArray[Double]
   mut name : String?
   mut alpha : Double
   mut beta : Double
@@ -123,6 +126,7 @@ pub struct ArcRotateCamera {
   mut world_matrix_version : Int32
   mut cached : Bool
 }
+pub fn ArcRotateCamera::parent(Self) -> &IWorldMatrixProvider?
 pub fn ArcRotateCamera::set_alpha(Self, Double) -> Unit
 pub fn ArcRotateCamera::set_angular_sensibility(Self, Double) -> Unit
 pub fn ArcRotateCamera::set_beta(Self, Double) -> Unit
@@ -138,10 +142,13 @@ pub fn ArcRotateCamera::set_name(Self, String?) -> Unit
 pub fn ArcRotateCamera::set_near_plane(Self, Double) -> Unit
 pub fn ArcRotateCamera::set_panning_inertia(Self, Double) -> Unit
 pub fn ArcRotateCamera::set_panning_sensibility(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn ArcRotateCamera::set_radius(Self, Double) -> Unit
 pub fn ArcRotateCamera::set_wheel_precision(Self, Double) -> Unit
 pub fn ArcRotateCamera::world_matrix(Self) -> FixedArray[Double]
 pub fn ArcRotateCamera::world_matrix_version(Self) -> Int32
+pub impl IParentable for ArcRotateCamera
+pub impl IWorldMatrixProvider for ArcRotateCamera
 
 pub struct CaptureBatch {
   staging : @gpu.Buffer
@@ -168,19 +175,21 @@ pub fn DirectionalLight::as_entity(Self) -> SceneEntity
 pub fn DirectionalLight::children(Self) -> Array[&SceneNode]
 pub fn DirectionalLight::light_type(Self) -> String
 pub fn DirectionalLight::name(Self) -> String
-pub fn DirectionalLight::parent(Self) -> &SceneNode?
+pub fn DirectionalLight::parent(Self) -> &IWorldMatrixProvider?
 pub fn DirectionalLight::position(Self) -> @math.ObservableVec3
 pub fn DirectionalLight::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn DirectionalLight::scaling(Self) -> @math.ObservableVec3
 pub fn DirectionalLight::set_diffuse(Self, @math.Color3) -> Unit
 pub fn DirectionalLight::set_intensity(Self, Double) -> Unit
 pub fn DirectionalLight::set_name(Self, String) -> Unit
-pub fn DirectionalLight::set_parent(Self, &SceneNode?) -> Unit
+pub fn DirectionalLight::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn DirectionalLight::set_specular(Self, @math.Color3) -> Unit
 pub fn DirectionalLight::set_visible(Self, Bool) -> Unit
 pub fn DirectionalLight::visible(Self) -> Bool
 pub fn DirectionalLight::world_matrix(Self) -> FixedArray[Double]
 pub fn DirectionalLight::world_matrix_version(Self) -> Int32
+pub impl IParentable for DirectionalLight
+pub impl IWorldMatrixProvider for DirectionalLight
 pub impl SceneNode for DirectionalLight
 
 pub struct DirtyFlag {
@@ -240,7 +249,7 @@ pub fn HemisphericLight::as_entity(Self) -> SceneEntity
 pub fn HemisphericLight::children(Self) -> Array[&SceneNode]
 pub fn HemisphericLight::light_type(Self) -> String
 pub fn HemisphericLight::name(Self) -> String
-pub fn HemisphericLight::parent(Self) -> &SceneNode?
+pub fn HemisphericLight::parent(Self) -> &IWorldMatrixProvider?
 pub fn HemisphericLight::position(Self) -> @math.ObservableVec3
 pub fn HemisphericLight::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn HemisphericLight::scaling(Self) -> @math.ObservableVec3
@@ -248,12 +257,14 @@ pub fn HemisphericLight::set_diffuse_color(Self, @math.Color3) -> Unit
 pub fn HemisphericLight::set_ground_color(Self, @math.Color3) -> Unit
 pub fn HemisphericLight::set_intensity(Self, Double) -> Unit
 pub fn HemisphericLight::set_name(Self, String) -> Unit
-pub fn HemisphericLight::set_parent(Self, &SceneNode?) -> Unit
+pub fn HemisphericLight::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn HemisphericLight::set_specular_color(Self, @math.Color3) -> Unit
 pub fn HemisphericLight::set_visible(Self, Bool) -> Unit
 pub fn HemisphericLight::visible(Self) -> Bool
 pub fn HemisphericLight::world_matrix(Self) -> FixedArray[Double]
 pub fn HemisphericLight::world_matrix_version(Self) -> Int32
+pub impl IParentable for HemisphericLight
+pub impl IWorldMatrixProvider for HemisphericLight
 pub impl SceneNode for HemisphericLight
 
 pub(all) enum Light {
@@ -277,17 +288,19 @@ pub struct Mesh {
 pub fn Mesh::as_entity(Self) -> SceneEntity
 pub fn Mesh::children(Self) -> Array[&SceneNode]
 pub fn Mesh::name(Self) -> String
-pub fn Mesh::parent(Self) -> &SceneNode?
+pub fn Mesh::parent(Self) -> &IWorldMatrixProvider?
 pub fn Mesh::position(Self) -> @math.ObservableVec3
 pub fn Mesh::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn Mesh::scaling(Self) -> @math.ObservableVec3
 pub fn Mesh::set_material(Self, @material.Material) -> Unit
 pub fn Mesh::set_name(Self, String) -> Unit
-pub fn Mesh::set_parent(Self, &SceneNode?) -> Unit
+pub fn Mesh::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn Mesh::set_visible(Self, Bool) -> Unit
 pub fn Mesh::visible(Self) -> Bool
 pub fn Mesh::world_matrix(Self) -> FixedArray[Double]
 pub fn Mesh::world_matrix_version(Self) -> Int32
+pub impl IParentable for Mesh
+pub impl IWorldMatrixProvider for Mesh
 pub impl SceneNode for Mesh
 
 type MeshDraw
@@ -303,7 +316,7 @@ pub struct MeshGpu {
 pub struct NodeState {
   mut name : String
   children : Array[&SceneNode]
-  mut parent : &SceneNode?
+  mut parent : &IWorldMatrixProvider?
   position : @math.ObservableVec3
   rotation_quaternion : @math.ObservableQuat
   scaling : @math.ObservableVec3
@@ -318,12 +331,12 @@ pub struct NodeState {
 pub fn NodeState::children(Self) -> Array[&SceneNode]
 pub fn NodeState::name(Self) -> String
 pub fn NodeState::new(String) -> Self
-pub fn NodeState::parent(Self) -> &SceneNode?
+pub fn NodeState::parent(Self) -> &IWorldMatrixProvider?
 pub fn NodeState::position(Self) -> @math.ObservableVec3
 pub fn NodeState::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn NodeState::scaling(Self) -> @math.ObservableVec3
 pub fn NodeState::set_name(Self, String) -> Unit
-pub fn NodeState::set_parent(Self, &SceneNode?) -> Unit
+pub fn NodeState::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn NodeState::set_visible(Self, Bool) -> Unit
 pub fn NodeState::visible(Self) -> Bool
 pub fn NodeState::world_matrix(Self) -> FixedArray[Double]
@@ -476,36 +489,44 @@ pub struct TransformNode {
 pub fn TransformNode::as_entity(Self) -> SceneEntity
 pub fn TransformNode::children(Self) -> Array[&SceneNode]
 pub fn TransformNode::name(Self) -> String
-pub fn TransformNode::parent(Self) -> &SceneNode?
+pub fn TransformNode::parent(Self) -> &IWorldMatrixProvider?
 pub fn TransformNode::position(Self) -> @math.ObservableVec3
 pub fn TransformNode::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn TransformNode::scaling(Self) -> @math.ObservableVec3
 pub fn TransformNode::set_name(Self, String) -> Unit
-pub fn TransformNode::set_parent(Self, &SceneNode?) -> Unit
+pub fn TransformNode::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn TransformNode::set_visible(Self, Bool) -> Unit
 pub fn TransformNode::visible(Self) -> Bool
 pub fn TransformNode::world_matrix(Self) -> FixedArray[Double]
 pub fn TransformNode::world_matrix_version(Self) -> Int32
+pub impl IParentable for TransformNode
+pub impl IWorldMatrixProvider for TransformNode
 pub impl SceneNode for TransformNode
 
 // Type aliases
 
 // Traits
-pub(open) trait SceneNode {
+pub(open) trait IParentable {
+  fn parent(Self) -> &IWorldMatrixProvider?
+  fn set_parent(Self, &IWorldMatrixProvider?) -> Unit
+}
+
+pub(open) trait IWorldMatrixProvider {
+  fn world_matrix(Self) -> FixedArray[Double]
+  fn world_matrix_version(Self) -> Int32
+}
+
+pub(open) trait SceneNode : IWorldMatrixProvider + IParentable {
   fn node_state(Self) -> NodeState
   fn as_entity(Self) -> SceneEntity
   fn name(Self) -> String = _
   fn set_name(Self, String) -> Unit = _
   fn children(Self) -> Array[&SceneNode] = _
-  fn parent(Self) -> &SceneNode? = _
-  fn set_parent(Self, &SceneNode?) -> Unit = _
   fn position(Self) -> @math.ObservableVec3 = _
   fn rotation_quaternion(Self) -> @math.ObservableQuat = _
   fn scaling(Self) -> @math.ObservableVec3 = _
   fn visible(Self) -> Bool = _
   fn set_visible(Self, Bool) -> Unit = _
-  fn world_matrix(Self) -> FixedArray[Double] = _
-  fn world_matrix_version(Self) -> Int32 = _
 }
 
 pub(open) trait Task {

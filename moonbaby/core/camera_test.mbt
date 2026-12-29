@@ -162,3 +162,78 @@ test "degenerate poses fall back to an identity rotation" {
   assert_eq(world[10], 1.0)
   assert_eq(world[12], 0.0)
 }
+
+///|
+test "parented camera composes parent world matrix and refreshes on ancestor motion" {
+  let carrier = @core.create_transform_node("carrier", px=10.0, py=1.0, pz=2.0)
+  let cam = @core.create_arc_rotate_camera(0.3, 1.1, 6.0, {
+    x: 1.0,
+    y: 0.5,
+    z: -2.0,
+  })
+  let bare = @core.create_arc_rotate_camera(0.3, 1.1, 6.0, {
+    x: 1.0,
+    y: 0.5,
+    z: -2.0,
+  })
+  assert_true(cam.parent() is None)
+  let no_parent_version = cam.world_matrix_version()
+  cam.set_parent(Some(carrier))
+  assert_true(cam.parent() is Some(_))
+  let expected = @math.multiply_mat4(
+    carrier.world_matrix(),
+    bare.world_matrix(),
+  )
+  let actual = cam.world_matrix().copy()
+  for i in 0..<16 {
+    assert_true(close(actual[i], expected[i]))
+  }
+  assert_true(cam.world_matrix_version() > no_parent_version)
+  // view matrix is inverse of composed world matrix (not local-only inverse).
+  let view = @core.get_view_matrix(cam)
+  let prod = @math.multiply_mat4(view, cam.world_matrix())
+  for i in 0..<16 {
+    let want = if i % 5 == 0 { 1.0 } else { 0.0 }
+    assert_true(close(prod[i], want))
+  }
+  let eye = @core.get_camera_position(cam)
+  assert_true(close(eye.x, expected[12]))
+  assert_true(close(eye.y, expected[13]))
+  assert_true(close(eye.z, expected[14]))
+  // Move only the parent: camera invalidates lazily via parent version snapshot.
+  carrier.position().set(14.0, -2.0, 5.0)
+  let v_moved = cam.world_matrix_version()
+  let expected_moved = @math.multiply_mat4(
+    carrier.world_matrix(),
+    bare.world_matrix(),
+  )
+  let actual_moved = cam.world_matrix()
+  for i in 0..<16 {
+    assert_true(close(actual_moved[i], expected_moved[i]))
+  }
+  assert_true(actual_moved[12] != actual[12])
+  // Local target mutation while parented also recomputes against parent.
+  cam.target.set(0.0, 0.0, 0.0)
+  assert_true(cam.world_matrix_version() > v_moved)
+  // Reparent to another provider (another camera) and then back to None.
+  cam.set_parent(None)
+  let local_of_cam = cam.world_matrix().copy()
+  let outer_cam = @core.create_arc_rotate_camera(0.2, 0.9, 8.0, {
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+  })
+  cam.set_parent(Some(outer_cam))
+  let expected_outer = @math.multiply_mat4(
+    outer_cam.world_matrix(),
+    local_of_cam,
+  )
+  for i in 0..<16 {
+    assert_true(close(cam.world_matrix()[i], expected_outer[i]))
+  }
+  cam.set_parent(None)
+  assert_true(cam.parent() is None)
+  for i in 0..<16 {
+    assert_true(close(cam.world_matrix()[i], local_of_cam[i]))
+  }
+}

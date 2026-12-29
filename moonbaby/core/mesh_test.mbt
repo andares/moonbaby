@@ -128,3 +128,26 @@ test "meshes are scene nodes" {
     _ => assert_true(false)
   }
 }
+
+///|
+test "mesh IParentable supports camera and node parents via dot syntax" {
+  let mock = @mock.MockBackend::new()
+  let engine = make_engine(mock)
+  let mesh = @core.create_box(engine)
+  mesh.position().set(1.0, 0.0, 0.0)
+  let local_m = mesh.world_matrix().copy()
+  let cam = @core.create_arc_rotate_camera(0.0, 1.0, 3.0, {
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+  })
+  mesh.set_parent(Some(cam))
+  assert_true(mesh.parent() is Some(_))
+  let expected = @math.multiply_mat4(cam.world_matrix(), local_m)
+  for i in 0..<16 {
+    assert_true(close(mesh.world_matrix()[i], expected[i]))
+  }
+  assert_true(mesh.world_matrix_version() > 0)
+  mesh.set_parent(None)
+  assert_true(mesh.parent() is None)
+}

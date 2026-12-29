@@ -151,3 +151,54 @@ test "NodeState exposes the shared transform state" {
   assert_true(close(state.world_matrix()[12], 1.0))
   assert_true(state.world_matrix_version() > 0)
 }
+
+///|
+test "IParentable and IWorldMatrixProvider traits accept node and camera parents" {
+  let node = @core.create_transform_node("n", px=1.0, py=2.0, pz=3.0)
+  let local_node = node.world_matrix().copy()
+  let cam = @core.create_arc_rotate_camera(0.0, 1.0, 4.0, {
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+  })
+  // Concrete struct call syntax via IParentable extend.
+  node.set_parent(Some(cam))
+  assert_true(node.parent() is Some(_))
+  let expected = @math.multiply_mat4(cam.world_matrix(), local_node)
+  for i in 0..<16 {
+    assert_true(close(node.world_matrix()[i], expected[i]))
+  }
+  // Trait-object methods on IWorldMatrixProvider directly.
+  let provider : &@core.IWorldMatrixProvider = node
+  assert_true(close(provider.world_matrix()[12], expected[12]))
+  assert_true(provider.world_matrix_version() > 0)
+  let cam_provider : &@core.IWorldMatrixProvider = cam
+  assert_eq(cam_provider.world_matrix_version(), cam.world_matrix_version())
+  // Concrete light IParentable methods with a camera parent and a node parent.
+  let hemi = @core.create_hemispheric_light()
+  let dir = @core.create_directional_light({ x: 0.0, y: -1.0, z: 0.0, })
+  hemi.set_parent(Some(cam))
+  dir.set_parent(Some(cam))
+  assert_true(hemi.parent() is Some(_))
+  assert_true(dir.parent() is Some(_))
+  for i in 0..<16 {
+    assert_true(close(hemi.world_matrix()[i], cam.world_matrix()[i]))
+    assert_true(close(dir.world_matrix()[i], cam.world_matrix()[i]))
+  }
+  assert_true(hemi.world_matrix_version() > 0)
+  assert_true(dir.world_matrix_version() > 0)
+  // Reparent concrete light to a TransformNode and to a Mesh.
+  hemi.set_parent(Some(node))
+  assert_true(hemi.parent() is Some(_))
+  // Exercise IParentable methods through &SceneNode trait object upcast too.
+  let dir_node : &@core.SceneNode = dir
+  let node_provider : &@core.IWorldMatrixProvider = dir_node
+  assert_true(node_provider.world_matrix_version() > 0)
+  dir_node.set_parent(None)
+  assert_true(dir.parent() is None)
+  // Light can be a parent of another node (upstream LightBase extends SceneNode).
+  node.set_parent(Some(hemi))
+  assert_true(node.parent() is Some(_))
+  hemi.set_parent(None)
+  assert_true(hemi.parent() is None)
+}

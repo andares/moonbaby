@@ -154,12 +154,24 @@ pub impl TaskTarget for SceneContext with fn target_frame_graph(self) -> FrameGr
 }
 
 ///|
-fn entity_node(entity : SceneEntity) -> &SceneNode? {
+fn entity_parent_provider(entity : SceneEntity) -> &IWorldMatrixProvider {
   match entity {
-    SceneEntity::Transform(node) => Some(node)
-    SceneEntity::Mesh(mesh) => Some(mesh)
-    SceneEntity::Light(light) => Some(light.as_node())
-    SceneEntity::Camera(_) => None
+    SceneEntity::Transform(node) => {
+      let p : &IWorldMatrixProvider = node
+      p
+    }
+    SceneEntity::Mesh(mesh) => {
+      let p : &IWorldMatrixProvider = mesh
+      p
+    }
+    SceneEntity::Light(light) => {
+      let p : &IWorldMatrixProvider = light.as_node()
+      p
+    }
+    SceneEntity::Camera(camera) => {
+      let p : &IWorldMatrixProvider = camera
+      p
+    }
   }
 }
 
@@ -175,8 +187,9 @@ fn entity_children(entity : SceneEntity) -> Array[&SceneNode] {
 
 ///|
 /// Registers an entity with the scene: meshes join `meshes`, lights join
-/// `lights`, cameras become the scene camera, and every child is added with
-/// this entity as its parent. Adding a disposed mesh raises upstream error 916.
+/// `lights`, cameras become the scene camera, and every child (for every entity
+/// kind, including cameras) is added with `parent` set to this entity. Adding a
+/// disposed mesh raises upstream error 916.
 pub fn add_to_scene(
   scene : SceneContext,
   entity : SceneEntity,
@@ -192,17 +205,10 @@ pub fn add_to_scene(
     SceneEntity::Camera(camera) => scene.camera = Some(camera)
     SceneEntity::Transform(_) => ()
   }
-  match entity_node(entity) {
-    Some(node) =>
-      for child in node.children() {
-        child.set_parent(Some(node))
-        add_to_scene(scene, child.as_entity())
-      }
-    None =>
-      // Cameras are not SceneNodes; their children join the scene directly.
-      for child in entity_children(entity) {
-        add_to_scene(scene, child.as_entity())
-      }
+  let parent_provider = entity_parent_provider(entity)
+  for child in entity_children(entity) {
+    child.set_parent(Some(parent_provider))
+    add_to_scene(scene, child.as_entity())
   }
 }
 
@@ -242,9 +248,11 @@ pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
       }
     SceneEntity::Transform(_) => ()
   }
-  match entity_node(entity) {
-    Some(node) => node.set_parent(None)
-    None => ()
+  match entity {
+    SceneEntity::Transform(node) => node.set_parent(None)
+    SceneEntity::Mesh(mesh) => mesh.set_parent(None)
+    SceneEntity::Light(light) => light.as_node().set_parent(None)
+    SceneEntity::Camera(camera) => camera.set_parent(None)
   }
   let children = entity_children(entity).copy()
   for child in children {

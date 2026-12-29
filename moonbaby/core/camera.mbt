@@ -3,11 +3,14 @@
 
 ///|
 /// Orbit camera: pure data with no scene knowledge. Every mutable field has a
-/// setter; the pose fields (`alpha` / `beta` / `radius` / `target`) invalidate
-/// the cached world matrix.
+/// setter; the pose fields (`alpha` / `beta` / `radius` / `target`) and its
+/// `parent` (`IWorldMatrixProvider?`) invalidate the cached world matrix.
 pub struct ArcRotateCamera {
   id : Int32
   children : Array[&SceneNode]
+  mut parent : &IWorldMatrixProvider?
+  mut parent_version : Int32
+  local_matrix : @math.Mat4
   mut name : String?
   mut alpha : Double
   mut beta : Double
@@ -49,6 +52,9 @@ pub fn create_arc_rotate_camera(
   {
     id: next_entity_id(),
     children: [],
+    parent: None,
+    parent_version: 0,
+    local_matrix: @math.create_identity_mat4(),
     name: None,
     alpha,
     beta,
@@ -228,27 +234,80 @@ fn ArcRotateCamera::eye_position(self : ArcRotateCamera) -> @math.Vec3 {
 }
 
 ///|
-/// The camera-to-world matrix, recomputed when the pose changed.
-pub fn ArcRotateCamera::world_matrix(self : ArcRotateCamera) -> @math.Mat4 {
-  if self.dirty.dirty || !self.cached {
+/// Recompute the camera-to-world matrix when the local pose or an ancestor
+/// (`parent` world matrix version) changed. Local look-at is built into
+/// `local_matrix` first, then composed with `parent.world_matrix` (upstream
+/// `createWorldMatrixState`: `parent.worldMatrix * local`).
+fn ArcRotateCamera::recompute_world_if_needed(self : ArcRotateCamera) -> Unit {
+  let parent_version = match self.parent {
+    Some(p) => p.world_matrix_version()
+    None => 0
+  }
+  if self.dirty.dirty || !self.cached || parent_version != self.parent_version {
     write_look_at_world_mat4_lh_into_buffer(
-      self.world_matrix,
+      self.local_matrix,
       self.eye_position(),
       self.target.to_vec3(),
       { x: 0.0, y: 1.0, z: 0.0, },
     )
+    match self.parent {
+      Some(p) =>
+        @math.multiply_mat4_into_buffer(
+          self.world_matrix,
+          0,
+          p.world_matrix(),
+          0,
+          self.local_matrix,
+          0,
+        )
+      None =>
+        for i in 0..<16 {
+          self.world_matrix[i] = self.local_matrix[i]
+        }
+    }
+    self.parent_version = parent_version
     self.dirty.dirty = false
     self.cached = true
     self.world_matrix_version = self.world_matrix_version + 1
   }
+}
+
+///|
+pub impl IWorldMatrixProvider for ArcRotateCamera with fn world_matrix(self) -> @math.Mat4 {
+  self.recompute_world_if_needed()
   self.world_matrix
 }
 
 ///|
-pub fn ArcRotateCamera::world_matrix_version(self : ArcRotateCamera) -> Int32 {
-  let _ = self.world_matrix()
+pub impl IWorldMatrixProvider for ArcRotateCamera with fn world_matrix_version(
+  self,
+) -> Int32 {
+  self.recompute_world_if_needed()
   self.world_matrix_version
 }
+
+///|
+pub impl IParentable for ArcRotateCamera with fn parent(self) -> &IWorldMatrixProvider? {
+  self.parent
+}
+
+///|
+pub impl IParentable for ArcRotateCamera with fn set_parent(
+  self,
+  parent : &IWorldMatrixProvider?,
+) -> Unit {
+  self.parent = parent
+  self.cached = false
+}
+
+///|
+pub extend ArcRotateCamera with IWorldMatrixProvider::{
+  world_matrix,
+  world_matrix_version,
+}
+
+///|
+pub extend ArcRotateCamera with IParentable::{parent, set_parent}
 
 ///|
 /// Write the camera-to-world matrix for an eye looking at `target` — the

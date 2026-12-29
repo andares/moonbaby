@@ -64,6 +64,7 @@ test "add_to_scene collects meshes, lights, cameras and children" {
     z: 0.0,
   })
   let parent = @core.create_transform_node("parent")
+  parent.position().set_x(3.0)
   let child = @core.create_transform_node("child")
   let child_node : &@core.SceneNode = child
   parent.children().push(child_node)
@@ -79,7 +80,7 @@ test "add_to_scene collects meshes, lights, cameras and children" {
   assert_true(scene.camera is Some(_))
   assert_true(child.parent() is Some(_))
   match child.parent() {
-    Some(node) => assert_eq(node.name(), "parent")
+    Some(provider) => assert_eq(provider.world_matrix()[12], 3.0)
     None => assert_true(false)
   }
 }
@@ -255,20 +256,97 @@ test "create_default_camera frames the visible meshes" {
 }
 
 ///|
-test "camera children are added and removed with their camera" {
+test "camera children use the camera as parent and follow camera pose" {
   let mock = @mock.MockBackend::new()
   let engine = make_engine(mock)
   let scene = @core.create_scene_context(engine.surfaces[0])
-  let camera = @core.create_arc_rotate_camera(0.0, 1.0, 3.0, {
+  let camera = @core.create_arc_rotate_camera(0.0, 1.0, 5.0, {
     x: 0.0,
     y: 0.0,
     z: 0.0,
   })
+  camera.set_parent(
+    Some(@core.create_transform_node("rig", px=2.0, py=0.0, pz=0.0)),
+  )
   let child_mesh = box_mesh(engine, "attached")
+  child_mesh.position().set(0.5, 1.0, -0.25)
+  let local_before = child_mesh.world_matrix().copy()
   camera.children.push(child_mesh)
   @core.add_to_scene(scene, @core.SceneEntity::Camera(camera))
   assert_eq(scene.meshes.length(), 1)
+  match child_mesh.parent() {
+    Some(provider) =>
+      for i in 0..<16 {
+        assert_true(close(provider.world_matrix()[i], camera.world_matrix()[i]))
+      }
+    None => assert_true(false)
+  }
+  // Child world = camera.world * child_local (parent transform included).
+  let expected0 = @math.multiply_mat4(camera.world_matrix(), local_before)
+  for i in 0..<16 {
+    assert_true(close(child_mesh.world_matrix()[i], expected0[i]))
+  }
+  // Moving the camera pose (not touching the child) updates the child.
+  camera.set_alpha(0.6)
+  let expected1 = @math.multiply_mat4(camera.world_matrix(), local_before)
+  let mut moved = false
+  for i in 0..<16 {
+    assert_true(close(child_mesh.world_matrix()[i], expected1[i]))
+    if (expected1[i] - expected0[i]).abs() > 1.0e-3 {
+      moved = true
+    }
+  }
+  assert_true(moved)
   @core.remove_from_scene(scene, @core.SceneEntity::Camera(camera))
   assert_eq(scene.meshes.length(), 0)
   assert_true(child_mesh.disposed)
+  assert_true(child_mesh.parent() is None)
+  assert_true(camera.parent() is None)
+}
+
+///|
+test "nested carrier -> camera -> mesh chain propagates ancestor motion" {
+  let mock = @mock.MockBackend::new()
+  let engine = make_engine(mock)
+  let scene = @core.create_scene_context(engine.surfaces[0])
+  let carrier = @core.create_transform_node("carrier", px=4.0)
+  let camera = @core.create_arc_rotate_camera(0.0, 1.0, 5.0, {
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+  })
+  // Camera is parented to the carrier; the mesh is a child of the camera.
+  camera.set_parent(Some(carrier))
+  let child_mesh = box_mesh(engine, "payload")
+  child_mesh.position().set(0.0, 0.0, 1.5)
+  let local_before = child_mesh.world_matrix().copy()
+  camera.children.push(child_mesh)
+  @core.add_to_scene(scene, @core.SceneEntity::Camera(camera))
+  let eye_before = @core.get_camera_position(camera)
+  let local_cam = @core.create_arc_rotate_camera(0.0, 1.0, 5.0, {
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+  })
+  let expected_local_chain = @math.multiply_mat4(
+    local_cam.world_matrix(),
+    local_before,
+  )
+  let world_before = @math.multiply_mat4(
+    carrier.world_matrix(),
+    expected_local_chain,
+  )
+  for i in 0..<16 {
+    assert_true(close(child_mesh.world_matrix()[i], world_before[i]))
+  }
+  // Move ONLY the carrier TransformNode: camera and child mesh both follow
+  // without touching camera or child fields.
+  carrier.position().set(10.0, 0.0, 0.0)
+  let eye_after = @core.get_camera_position(camera)
+  assert_true(close(eye_after.x - eye_before.x, 6.0))
+  let expected_after = @math.multiply_mat4(camera.world_matrix(), local_before)
+  for i in 0..<16 {
+    assert_true(close(child_mesh.world_matrix()[i], expected_after[i]))
+  }
+  assert_true((child_mesh.world_matrix()[12] - world_before[12]).abs() > 1.0)
 }
