@@ -73,7 +73,7 @@ node tools/check_webgpu_surface.mjs
 echo "== headless Chrome WebGPU smoke"
 tools/smoke_chrome.sh
 
-echo "== headless Chrome S2 demo (geometry, lighting, orbit drag)"
+echo "== headless Chrome demos (01-clear, 02-lit-sphere: geometry, textures, lighting, orbit drag)"
 tools/check_demo.sh
 
 echo "== CI OK"

@@ -11,7 +11,7 @@
 
 `moonbaby` 是把 Babylon Lite（`@babylonjs/lite@1.48.0`，Apache-2.0）优雅的 WebGPU 使用体验带到 MoonBit 的库：原生重写（非绑定），对外 API 严格机械映射上游（snake_case），零 npm 运行时依赖。模块：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 规划 `moonbaby` + `@andares/moonkit`。
 
-当前进度 **S2 已完成**（S0–S2 完成）：`math/`、`gpu/`（纯 MoonBit WebGPU 契约）、`gpu/js`（TS AST 生成 + 手写桥）、`gpu/mock`（录制型 mock）为 S1 交付；S2 新增 `mesh/`（纯几何数据 box/sphere）、`material/`（Standard 材质属性与 `Material` 枚举）、`core/`（engine/scene/camera/light/transform/Mesh + 最小 frame graph + MSAA/depth 渲染闭环 + 截图回读 + 全量 1532 条错误文案表，纯层 js+wasm-gc）、`web/`（js-only DOM 边界：create_engine/start_engine/attach_control 等）与第一个真实渲染 demo `demo/01-clear`（4x MSAA 光照球+方块、轨道相机；`tools/check_demo.sh` 验像素 + CDP 拖拽）。API 覆盖：`parity.md` 中 110 个 `ported` + 58 个 `partial`（上游差异唯一登记在 `docs/divergences.md`，见硬规则 11）。方案：`docs/plan.md` + `docs/plan-v2.md`；S3–S9 每阶段先写 spec（下一步 S3 见 `specs/PLAN.md`）。
+当前进度 **S3 已完成**（S0–S3 完成）：S1 交付 `math/`、`gpu/`（纯 MoonBit WebGPU 契约）、`gpu/js`（TS AST 生成 + 手写桥）、`gpu/mock`（录制型 mock）；S2 交付 `mesh/`、`material/`、`core/`（基础渲染闭环）、`web/` 与 `demo/01-clear`；S3 新增纯包 `texture/`（`Texture2D`、像素/外部图片纹理、采样器池、mipmap、acquire/release/clone）、`mesh/` ground/plane/torus 工厂、`material/` Standard 纹理/高光/环境光/uv/alpha 裁剪、`core/` 点光/聚光 + `set_camera_limits` + UV 顶点流 + 自写 standard WGSL 纹理/高光/点聚光衰减 + 材质 build-time 重建、`web/` attach_control 平移/触控/options 与 external-image 纹理桥，以及 demo `demo/02-lit-sphere`（`tools/check_demo.sh` 支持多 demo）。API 覆盖：`parity.md` 中 125 个 `ported` + 68 个 `partial`（上游差异唯一登记在 `docs/divergences.md`，见硬规则 11）。方案：`docs/plan.md` + `docs/plan-v2.md`；S4–S9 每阶段先写 spec（下一步 S4 见 `specs/PLAN.md`）。
 
 ## Hard rules (do not violate)
 
