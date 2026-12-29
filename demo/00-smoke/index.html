@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moonbaby · 00-smoke</title>
+<style>
+  body { font: 15px/1.5 ui-sans-serif, system-ui, sans-serif; margin: 2rem; background: #0b0c10; color: #f4f1ea; }
+  #gpu { display: block; width: 160px; height: 160px; border: 1px solid #262a33; border-radius: 8px; }
+  #smoke-status { font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<h1>moonbaby · 00-smoke</h1>
+<p>Clears the canvas and an offscreen texture to <code>rgba(51, 102, 153, 255)</code>, reads one pixel back and writes it to <code>#smoke-status</code>.</p>
+<canvas id="gpu" width="160" height="160"></canvas>
+<p id="smoke-status">MOONBABY_SMOKE_PENDING</p>
+<script type="module">
+  import { run_smoke } from "./main.js";
+  run_smoke();
+</script>
+</body>
+</html>

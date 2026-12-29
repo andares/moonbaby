@@ -1,0 +1,12 @@
+import {
+  "andares/moonbaby/gpu",
+  "andares/moonkit/js",
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "js"
+
+options(
+  link: { "js": { "format": "esm" } },
+)

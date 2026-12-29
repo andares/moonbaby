@@ -1,0 +1,9 @@
+import {
+  "andares/moonkit/js",
+}
+
+supported_targets = "js"
+
+import {
+  "andares/moonkit/js",
+} for "test"

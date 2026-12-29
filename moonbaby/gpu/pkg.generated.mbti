@@ -1,0 +1,74 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby/gpu"
+
+import {
+  "andares/moonkit/js",
+}
+
+// Values
+pub const BUFFER_USAGE_COPY_DST : Int32 = 0x0008
+
+pub const BUFFER_USAGE_MAP_READ : Int32 = 0x0001
+
+pub const TEXTURE_USAGE_COPY_SRC : Int32 = 0x01
+
+pub const TEXTURE_USAGE_RENDER_ATTACHMENT : Int32 = 0x10
+
+pub fn canvas_context(@js.JsValue) -> GpuCanvasContext?
+
+pub fn navigator_gpu() -> Gpu?
+
+// Errors
+
+// Types and methods
+#external
+pub type Gpu
+pub fn Gpu::preferred_canvas_format(Self) -> String
+pub fn Gpu::request_adapter(Self, on_done~ : (GpuAdapter?) -> Unit, on_error? : (@js.JsValue) -> Unit) -> Unit
+
+#external
+pub type GpuAdapter
+pub fn GpuAdapter::request_device(Self, on_done~ : (GpuDevice?) -> Unit, on_error? : (@js.JsValue) -> Unit) -> Unit
+
+#external
+pub type GpuBuffer
+pub fn GpuBuffer::map_async_read(Self, () -> Unit) -> Unit
+pub fn GpuBuffer::mapped_bytes(Self) -> Bytes
+pub fn GpuBuffer::unmap(Self) -> Unit
+
+#external
+pub type GpuCanvasContext
+pub fn GpuCanvasContext::configure(Self, GpuDevice, String) -> Unit
+pub fn GpuCanvasContext::current_texture_view(Self) -> GpuTextureView
+
+#external
+pub type GpuCommandEncoder
+pub fn GpuCommandEncoder::begin_clear_pass(Self, GpuTextureView, Double, Double, Double, Double) -> GpuRenderPassEncoder
+pub fn GpuCommandEncoder::copy_texture_to_buffer(Self, GpuTexture, GpuBuffer, Int32, Int32, Int32) -> Unit
+pub fn GpuCommandEncoder::finish(Self) -> @js.JsValue
+
+#external
+pub type GpuDevice
+pub fn GpuDevice::create_buffer(Self, Int32, Int32) -> GpuBuffer
+pub fn GpuDevice::create_command_encoder(Self) -> GpuCommandEncoder
+pub fn GpuDevice::create_texture(Self, Int32, Int32, String, Int32) -> GpuTexture
+pub fn GpuDevice::queue(Self) -> GpuQueue
+
+#external
+pub type GpuQueue
+pub fn GpuQueue::submit(Self, @js.JsValue) -> Unit
+
+#external
+pub type GpuRenderPassEncoder
+pub fn GpuRenderPassEncoder::end(Self) -> Unit
+
+#external
+pub type GpuTexture
+pub fn GpuTexture::create_view(Self) -> GpuTextureView
+
+#external
+pub type GpuTextureView
+
+// Type aliases
+
+// Traits

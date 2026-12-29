@@ -1,0 +1,39 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonkit/js"
+
+// Values
+pub fn bytes_of_array_buffer(JsValue) -> Bytes
+
+// Errors
+
+// Types and methods
+#external
+pub type JsPromise
+pub fn JsPromise::on_error(Self, (JsValue) -> Unit) -> Unit
+pub fn JsPromise::then(Self, (JsValue) -> Unit) -> Unit
+
+#external
+pub type JsValue
+pub fn JsValue::array() -> Self
+pub fn JsValue::as_bool(Self) -> Bool
+pub fn JsValue::as_double(Self) -> Double
+pub fn JsValue::as_int(Self) -> Int32
+pub fn JsValue::as_string(Self) -> String
+pub fn JsValue::from_bool(Bool) -> Self
+pub fn JsValue::from_bytes(Bytes) -> Self
+pub fn JsValue::from_double(Double) -> Self
+pub fn JsValue::from_fixed_array(FixedArray[Self]) -> Self
+pub fn JsValue::from_int(Int32) -> Self
+pub fn JsValue::from_string(String) -> Self
+pub fn JsValue::get(Self, String) -> Self
+pub fn JsValue::is_null(Self) -> Bool
+pub fn JsValue::is_nullish(Self) -> Bool
+pub fn JsValue::is_undefined(Self) -> Bool
+pub fn JsValue::null() -> Self
+pub fn JsValue::object() -> Self
+pub fn JsValue::set(Self, String, Self) -> Unit
+pub fn JsValue::undefined() -> Self
+
+// Type aliases
+
+// Traits

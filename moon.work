@@ -1,0 +1,5 @@
+members = [
+  "moonbaby",
+  "moonkit",
+  "demo/00-smoke",
+]

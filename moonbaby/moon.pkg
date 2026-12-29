@@ -1,0 +1,6 @@
+// Root package only exists so README.mbt.md is checked as an executable document.
+import {
+  "andares/moonkit/js",
+} for "test"
+
+supported_targets = "js"

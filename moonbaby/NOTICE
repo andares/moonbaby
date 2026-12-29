@@ -1,0 +1,19 @@
+moonbaby
+MoonBit port of Babylon Lite
+
+moonbaby is a MoonBit port derived from @babylonjs/lite v1.48.0
+(https://github.com/BabylonJS/Babylon-Lite), which is licensed under the
+Apache License, Version 2.0 (see LICENSE).
+
+Modifications: the library is re-implemented in MoonBit (a rewrite, not
+bindings); the public API follows upstream with MoonBit naming conventions
+(camelCase -> snake_case and friends). Ported source files carry a header line
+naming the upstream file they follow.
+
+The upstream package bundles third-party runtime libraries (manifold-3d,
+@recast-navigation/*, text-shaper, navcat, mathcat). moonbaby does not include
+or port them.
+
+Babylon.js and Babylon Lite are trademarks of their respective owners.
+This project is unofficial and is not affiliated with or endorsed by the
+Babylon.js project.
