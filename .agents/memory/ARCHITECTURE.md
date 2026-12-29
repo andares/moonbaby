@@ -35,6 +35,23 @@
 | Node | v26.15 |
 | 上游 `@babylonjs/lite` | 1.48.0（2026-12-17 发布，Apache-2.0） |
 
+### Upstream source
+
+- **本地参考副本**：`../Babylon-Lite`（相对仓库根；`https://github.com/BabylonJS/Babylon-Lite`，Apache-2.0，完整 git clone 含全部 tag，位于上层目录、不属 moonbaby 仓库、不入 git）。TS 源码：`../Babylon-Lite/packages/babylon-lite/src/`；官方架构规格：`../Babylon-Lite/docs/lite/architecture/`。仅用于阅读/查上游实现，不参与构建；npm tarball 仍由 `tools/fetch_upstream.sh` 固定到 1.48.0（parity 门读 `.repos/@babylonjs/lite/index.d.ts`）。
+- **当前检出**：tag `npm-lite-v1.48.0`（commit `c0f7468ef0a1c29d108b9a8ecc665f1cbce7ded7`，2026-12-17）——对应 npm 基线 1.48.0。2026-12-30 克隆时上游 master 为 `83ecf81c`（2026-12-24，比 v1.48.0 多 11 个提交；当时尚无更新的 `npm-lite-v*` tag）。
+- **纪律**：S0–S9 全部完成前保持 `npm-lite-v1.48.0`（API 严格按基线机械映射）。
+- **全部阶段完成后的升级/比较流程**（随时可用）：
+
+  ```bash
+  git -C ../Babylon-Lite fetch --tags --prune
+  git -C ../Babylon-Lite tag --sort=-v:refname | grep '^npm-lite-v' | head -1   # 最新 npm 版本 tag
+  git -C ../Babylon-Lite log --oneline npm-lite-v1.48.0..<新tag>               # 版本间提交
+  git -C ../Babylon-Lite diff npm-lite-v1.48.0..<新tag> -- packages/babylon-lite   # 源码差异
+  git -C ../Babylon-Lite checkout <新tag>                                      # 切到新版本参考
+  ```
+
+  升级时同一改动同步：`tools/fetch_upstream.sh` 的 version/sha256、本文件 Version baseline、重生成 `docs/parity.md`（`tools/fetch_upstream.sh && moon run --target native tools/parity.mbtx`）、受影响的 `docs/divergences.md` 与实现。
+
 ## Decisions
 
 - **D1 路线：MoonBit 原生重写，不做 npm 绑定**（2026-12-29，崔总确认）。Context：绑定路线三条实测障碍（MoonBit 不能 import npm ESM / `extern "js"` 只能内联或绑全局 / `#external type` = any 且 `extern "js"` 不支持 wasm-gc）。Decision：原生重写，API 形状对齐 Babylon Lite，目标 js 后端，零 npm 运行时依赖。Consequence：工作量按 S0–S9 分期；见 `docs/plan.md` §4、`docs/plan-v2.md` §1。

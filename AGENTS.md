@@ -72,6 +72,11 @@ specs/                     PLAN.md + S0 spec + S1 spec（+ S1-gpu-contract 细�
 - **模块平级**：`moonbaby/` 与 `moonkit/` 平级（仓库根不是模块）。原因（实测 2026-12-29）：`.moonignore` 按目录树继承，嵌套会让 moonkit 归档为空或主库混入 moonkit 文件。
 - git：分支 `master`，远端 `origin git@github.com:andares/moonbaby.git`。
 
+## Upstream source
+
+- **本地源码**：`../Babylon-Lite`（`BabylonJS/Babylon-Lite`，Apache-2.0，完整 git 历史；仓库上层目录，不属于本仓库、不入 git）。开发中查上游实现随时直接读：TS 源码 `../Babylon-Lite/packages/babylon-lite/src/`，官方架构规格 `../Babylon-Lite/docs/lite/architecture/`。当前检出 tag `npm-lite-v1.48.0`（= 基线 1.48.0）；S0–S9 全部完成前保持该 tag。
+- **全部阶段完成后可随时升级**：`git -C ../Babylon-Lite fetch --tags` 后，用 `git -C ../Babylon-Lite log` / `diff` 比较新旧 `npm-lite-v*` tag 的变更，再 `git -C ../Babylon-Lite checkout <新tag>`。完整步骤与需同步项（`tools/fetch_upstream.sh`、版本基线、parity/divergences）见 `.agents/memory/ARCHITECTURE.md` 的 Upstream source 节。
+
 ## Plan and memory index
 
 ### Plan
