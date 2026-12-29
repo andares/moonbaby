@@ -94,12 +94,12 @@
 | DIV-071 | setEngineSize | function | andares/moonbaby/web | set_engine_size | 调用逻辑 | 上游 `setEngineSize` 写 `canvas.width`/`canvas.height`、更新 `scRT._width/_height` 并触发 `_resize` 钩子；moonbaby 写 canvas 尺寸（非正或未变时 no-op），尺寸字段由下一帧 `pre_frame` 从 swapchain 当前纹理更新 | 同 DIV-070 | 不追平（等价结果） | moonbaby/web/web_suite_test.mbt |
 | DIV-072 | attachControl | function | andares/moonbaby/web | attach_control | 调用逻辑 | 上游 `attachControl(camera, canvas: HTMLCanvasElement, scene?, options?)` 在 `lib/camera/arc-rotate-controls.js` 实现并返回 `() => void`；moonbaby `web.attach_control(camera, canvas : @js.JsValue, scene?) -> () -> Unit`：保留左键（button 0）拖拽旋转惯性（`dx` / `angularSensibility` 累加、每帧经 `on_before_render` 衰减，β 夹在 `[0.01, π-0.01]`）与滚轮缩放惯性（`{passive:false}` + `preventDefault` + `deltaY * radius / (wheelPrecision * 1000)`，`radius >= 0.01`）以及 `contextmenu` 默认行为拦截、幂等清理函数；省略右键 panning、触控捏合/双指、`AttachControlOptions`（见 DIV-013/014）；惯性与上游一样仅在传入 `scene` 时挂载。实现位置在 `web` 包（js-only DOM 边界）而非 `core` | DOM 事件必须放在 js-only 边界包（硬规则 10）；S2 控制子集按 D19 | S3（panning / 触控 / options） | moonbaby/web/web_suite_test.mbt |
 
-- `moonbaby/web` 的 `bind_surface_canvas(surface, canvas)` 是边界层辅助函数（上游无同名符号，用于给 `SurfaceContext` 绑定 DOM canvas 以支持 `resize_engine`），不属于上游 API 差异。
+- `moonbaby/web` 的 `bind_surface_canvas(surface, canvas)` 与 `get_canvas_by_id(id)`，以及 `core` 的 `write_world_light_direction`（上游 `lib/light/light-base.js` 内部 helper）与 `SceneContext::remove_before_render`（`attach_control` 清理惯性回调用）都是辅助符号，上游没有同名顶层导出（`get_canvas_by_id` / `bind_surface_canvas` 属 DOM 边界辅助，其余对应上游内部实现细节），不进上表。
 
 ## 非表格说明（不参与校验）
 
 - `set_mesh_visible` 对应上游 `export { setSubtreeVisible as setMeshVisible }`：别名导出不在 `index.d.ts` 的 `export declare` 清单里，所以不能进表（`set_mesh_visible` 保留上游级联语义，`visible` 在 moonbaby 是布尔字段而非可选 `readonly boolean`）。
 - 上游 `Mat4` / `Camera` / `SceneNode` / `Mesh` 等类型在 S2 以 `pub struct` / `type` 别名 / `pub(open) trait` 落地：字段读取直接 `x.field`（或 `get_view_matrix` 等自由函数），字段写入用 `set_*` 方法，遵循 DIV-006。
 - `TaskTarget`（trait）是 moonbaby 为了让 `add_task*` 保持上游「一个函数、两种目标参数」形状而引入的抽象（见 DIV-053～DIV-056）。
-- `moonbaby/web` 的 `bind_surface_canvas(surface, canvas)` 是边界层辅助函数（上游无同名符号，用于给 `SurfaceContext` 绑定 DOM canvas 以支持 `resize_engine`），不属于上游 API 差异。
+- `moonbaby/web` 的 `bind_surface_canvas(surface, canvas)` 与 `get_canvas_by_id(id)`，以及 `core` 的 `write_world_light_direction`（上游 `lib/light/light-base.js` 内部 helper）与 `SceneContext::remove_before_render`（`attach_control` 清理惯性回调用）都是辅助符号，上游没有同名顶层导出（`get_canvas_by_id` / `bind_surface_canvas` 属 DOM 边界辅助，其余对应上游内部实现细节），不进上表。
 - S1 的 math 符号已在本轮核对形状差异（`Mat4` / `ObservableVec3` / `ObservableQuat` / `Ray` 四条）；其余 math 符号的字段与上游一致。

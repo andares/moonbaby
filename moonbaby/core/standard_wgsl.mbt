@@ -66,8 +66,8 @@ let standard_wgsl_unlit_fragment : String =
   #|}
 
 ///|
-/// The S2 standard-material WGSL for one lighting variant.
-pub fn standard_wgsl(disable_lighting : Bool) -> String {
+/// The S2 standard-material WGSL for one lighting variant (package-private).
+fn standard_wgsl(disable_lighting : Bool) -> String {
   if disable_lighting {
     standard_wgsl_common + standard_wgsl_unlit_fragment
   } else {

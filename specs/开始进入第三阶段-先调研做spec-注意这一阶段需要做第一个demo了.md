@@ -1,6 +1,6 @@
 # SPEC: S2 核心渲染闭环与第一个真实 demo（demo/01-clear）
 
-> 状态：已批准（v1，2026-12-30）。S2 是阶段计划里的第三个阶段（S0 骨架 → S1 math + gpu → **S2 核心渲染闭环**），依据 `docs/plan-v2.md` §3 与 `specs/PLAN.md` 的「下一步 S2」。文末 Open questions 已按崔总批注定案（见 D17–D19）。
+> 状态：已实现并通过验收（2026-12-30；证据见 `.agents/memory/FINISHED.md` 与 `.agents/implementations/` 对应 change record，Verification 全部实跑通过）。S2 是阶段计划里的第三个阶段（S0 骨架 → S1 math + gpu → **S2 核心渲染闭环**），依据 `docs/plan-v2.md` §3 与 `specs/PLAN.md` 的「下一步 S2」。文末 Open questions 已按崔总批注定案（见 D17–D19）。
 
 ## Context
 

@@ -83,8 +83,6 @@ pub fn render_frame(EngineContext, Double, surfaces? : Array[SurfaceContext]) ->
 
 pub fn set_mesh_visible(&SceneNode, Bool) -> Unit
 
-pub fn standard_wgsl(Bool) -> String
-
 pub fn unregister_frame_graph_context(FrameGraphContext) -> Unit
 
 pub fn write_world_light_direction(FixedArray[Double], Int32, FixedArray[Double], @math.Vec3) -> Unit
