@@ -146,7 +146,14 @@ pub fn create_engine_with(
     Some(o) => o
     None => SurfaceOptions::new()
   }
+  let adapter_options = @gpu.RequestAdapterOptions::{
+    power_preference: Some(@gpu.PowerPreference::HighPerformance),
+    force_fallback_adapter: false,
+    feature_level: None,
+    xr_compatible: false,
+  }
   gpu.request_adapter(
+    options=adapter_options,
     on_done=fn(adapter) {
       match adapter {
         None => on_error(MoonbabyError::lite(70))

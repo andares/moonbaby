@@ -40,15 +40,30 @@ fn SurfaceContext::pre_frame(self : SurfaceContext) -> @gpu.Texture {
 ///|
 /// Render one frame through one shared command encoder and queue submission.
 /// Omitting `surfaces` renders every registered engine surface in registration
-/// order.
+/// order. Raises upstream error 73 when a target surface belongs to a different
+/// engine; when the target surfaces have no registered rendering contexts the
+/// frame is skipped (`draw_call_count` becomes 0), matching upstream.
 pub fn render_frame(
   engine : EngineContext,
   delta : Double,
   surfaces? : Array[SurfaceContext],
-) -> Unit {
+) -> Unit raise MoonbabyError {
   let targets = match surfaces {
     Some(list) => list
     None => engine.surfaces
+  }
+  for surface in targets {
+    if !physical_equal(surface.engine, engine) {
+      raise MoonbabyError::lite(73)
+    }
+  }
+  let mut context_count = 0
+  for surface in targets {
+    context_count += surface.contexts.length()
+  }
+  if context_count == 0 {
+    engine.draw_call_count = 0
+    return
   }
   let encoder = engine.device.create_command_encoder()
   engine.current_encoder = Some(encoder)

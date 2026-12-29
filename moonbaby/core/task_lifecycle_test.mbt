@@ -188,6 +188,7 @@ test "dispose_engine releases an active swapchain view and a capture staging buf
   mock.set_surface_size(64, 1)
   mock.set_mapped_bytes(Bytes::make(256, b'\x00'))
   let engine = make_engine(mock)
+  register_noop_context(engine)
   @core.capture_screenshot(engine.surfaces[0], on_done=fn(_shot) { () }, on_error=fn(
     _err,
   ) {

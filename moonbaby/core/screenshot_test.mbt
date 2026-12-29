@@ -18,6 +18,14 @@ fn patterned_bytes(
 }
 
 ///|
+fn register_noop_context(engine : @core.EngineContext) -> Unit {
+  let scene = @core.create_scene_context(engine.surfaces[0], options=@core.SceneContextOptions::{
+    default_render_task: Some(false),
+  })
+  @core.register_scene(scene)
+}
+
+///|
 test "capture_screenshot reads back tightly packed pixels on the next frame" {
   let mock = @mock.MockBackend::new()
   // 64 px × 4 = 256 bytes per row (already 256-aligned); use 40 px to test
@@ -25,6 +33,7 @@ test "capture_screenshot reads back tightly packed pixels on the next frame" {
   mock.set_surface_size(40, 2)
   mock.set_mapped_bytes(patterned_bytes(40, 2, 256))
   let engine = make_engine(mock)
+  register_noop_context(engine)
   let surface = engine.surfaces[0]
   let first : Array[@core.Screenshot] = []
   let second : Array[@core.Screenshot] = []
@@ -77,6 +86,7 @@ test "queued captures during an in-flight capture are serviced on a later frame"
   mock.set_surface_size(64, 1)
   mock.set_mapped_bytes(patterned_bytes(64, 1, 256))
   let engine = make_engine(mock)
+  register_noop_context(engine)
   let surface = engine.surfaces[0]
   let shots : Array[Int32] = []
   let errors : Array[String] = []
@@ -116,6 +126,7 @@ test "capture_screenshot reports mapping failures" {
   mock.set_surface_size(64, 1)
   mock.set_map_async(@mock.MockOutcome::Error("map failed"))
   let engine = make_engine(mock)
+  register_noop_context(engine)
   let errors : Array[String] = []
   let successes : Array[Int32] = []
   @core.capture_screenshot(
@@ -135,6 +146,7 @@ test "capture_screenshot rejects a mapped range that is too small" {
   mock.set_surface_size(64, 2)
   mock.set_mapped_bytes(b"\x00\x00\x00\x00")
   let engine = make_engine(mock)
+  register_noop_context(engine)
   let errors : Array[String] = []
   let successes : Array[Int32] = []
   @core.capture_screenshot(
@@ -153,6 +165,7 @@ test "capture_screenshot skips a zero-sized surface" {
   let mock = @mock.MockBackend::new()
   mock.set_surface_size(0, 0)
   let engine = make_engine(mock)
+  register_noop_context(engine)
   let shots : Array[@core.Screenshot] = []
   let errors : Array[String] = []
   @core.capture_screenshot(
@@ -163,5 +176,15 @@ test "capture_screenshot skips a zero-sized surface" {
   @core.render_frame(engine, 16.0)
   assert_eq(shots.length(), 0)
   assert_eq(errors.length(), 0)
+  assert_eq(count_of(mock.log(), "copy_texture_to_buffer"), 0)
+}
+
+///|
+test "rendering a context without capture requests records no copy" {
+  let mock = @mock.MockBackend::new()
+  mock.set_surface_size(64, 4)
+  let engine = make_engine(mock)
+  register_noop_context(engine)
+  @core.render_frame(engine, 16.0)
   assert_eq(count_of(mock.log(), "copy_texture_to_buffer"), 0)
 }

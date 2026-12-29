@@ -79,7 +79,7 @@ pub fn register_scene(SceneContext) -> Unit
 
 pub fn remove_from_scene(SceneContext, SceneEntity) -> Unit
 
-pub fn render_frame(EngineContext, Double, surfaces? : Array[SurfaceContext]) -> Unit
+pub fn render_frame(EngineContext, Double, surfaces? : Array[SurfaceContext]) -> Unit raise MoonbabyError
 
 pub fn set_mesh_visible(&SceneNode, Bool) -> Unit
 
@@ -416,6 +416,7 @@ pub struct SceneContext {
   mut disposed : Bool
 }
 pub fn SceneContext::dispose_frame_graph(Self) -> Unit
+pub fn SceneContext::remove_before_render(Self, (Double) -> Unit) -> Unit
 pub fn SceneContext::set_camera(Self, ArcRotateCamera?) -> Unit
 pub fn SceneContext::set_clear_color(Self, @gpu.Color) -> Unit
 pub fn SceneContext::set_fixed_delta_ms(Self, Double) -> Unit

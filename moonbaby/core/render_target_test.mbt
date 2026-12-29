@@ -18,7 +18,10 @@ fn offscreen_target(has_color : Bool, samples? : Int32) -> @core.RenderTarget {
 }
 
 ///|
-fn render_offscreen(f : Fixture, task : @core.RenderTask) -> Unit {
+fn render_offscreen(
+  f : Fixture,
+  task : @core.RenderTask,
+) -> Unit raise @core.MoonbabyError {
   f.scene.frame_graph.dispose()
   let target : &@core.TaskTarget = f.scene
   let task_ref : &@core.Task = task

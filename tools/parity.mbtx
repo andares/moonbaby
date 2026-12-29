@@ -397,7 +397,10 @@ async fn scan_mbti(
         line.strip_prefix("pub fn ").unwrap().to_owned(),
         true,
       )
-      fns.set(short_name(symbol), { pkg: pkg_name, symbol, })
+      let short = short_name(symbol)
+      if !symbol.contains("::") || fns.get(short) is None {
+        fns.set(short, { pkg: pkg_name, symbol, })
+      }
       record_key(all_keys, by_pkg_symbol, pkg_name, short_name(symbol))
     } else if line.has_prefix("pub type ") {
       let name = read_ident(

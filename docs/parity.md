@@ -20,14 +20,15 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 | Status | Count |
 | --- | ---: |
 | ported | 110 |
-| partial | 49 |
+| partial | 56 |
 | skipped | 0 |
-| deferred | 2103 |
+| deferred | 2096 |
 
-Divergences registered: 63 (`docs/divergences.md`)
+Divergences registered: 72 (`docs/divergences.md`)
 
-Library packages scanned: 4
+Library packages scanned: 5
 
+- `andares/moonbaby/web`
 - `andares/moonbaby/core`
 - `andares/moonbaby/math`
 - `andares/moonbaby/mesh`
@@ -134,7 +135,7 @@ Library packages scanned: 4
 | attachBoundingBoxGizmoToNode | function | — | deferred:S3+ | — | — |
 | attachCameraGizmoToCamera | function | — | deferred:S3+ | — | — |
 | attachConfigurableFreeControl | function | — | deferred:S3+ | — | — |
-| attachControl | function | — | deferred:S3+ | — | — |
+| attachControl | function | @andares/moonbaby/web.attach_control | partial | andares/moonbaby/web | docs/divergences.md#DIV-072 |
 | AttachControlOptions | interface | — | deferred:S3+ | — | docs/divergences.md#DIV-013 |
 | attachFlowGraph | function | — | deferred:S3+ | — | — |
 | attachFreeControl | function | — | deferred:S3+ | — | — |
@@ -430,8 +431,8 @@ Library packages scanned: 4
 | createEffectRenderTask | function | — | deferred:S3+ | — | — |
 | createEffectWrapper | function | — | deferred:S3+ | — | — |
 | createElasticEase | function | — | deferred:S3+ | — | — |
-| createEngine | function | — | deferred:S3+ | — | docs/divergences.md#DIV-026 |
-| createEngine | function | — | deferred:S3+ | — | docs/divergences.md#DIV-026 |
+| createEngine | function | @andares/moonbaby/web.create_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-026, DIV-064, DIV-065, DIV-066 |
+| createEngine | function | @andares/moonbaby/web.create_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-026, DIV-064, DIV-065, DIV-066 |
 | createEngineWithFeatures | function | — | deferred:S3+ | — | — |
 | createEnvironmentSpecularTextureDescription | function | — | deferred:S3+ | — | — |
 | createEsmDirectionalShadowGenerator | function | — | deferred:S3+ | — | — |
@@ -1718,7 +1719,7 @@ Library packages scanned: 4
 | resetSkeletonToRest | function | — | deferred:S3+ | — | — |
 | resetSsaoTemporal | function | — | deferred:S3+ | — | — |
 | resetVariant | function | — | deferred:S3+ | — | — |
-| resizeEngine | function | — | deferred:S3+ | — | — |
+| resizeEngine | function | @andares/moonbaby/web.resize_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-070 |
 | resizeMeshGeometry | function | — | deferred:S3+ | — | — |
 | resizeSharedMeshGeometry | function | — | deferred:S3+ | — | — |
 | resizeSurface | function | — | deferred:S3+ | — | — |
@@ -1815,7 +1816,7 @@ Library packages scanned: 4
 | setDracoBaseUrl | function | — | deferred:S3+ | — | — |
 | setEffectTexture | function | — | deferred:S3+ | — | — |
 | setEffectUniforms | function | — | deferred:S3+ | — | — |
-| setEngineSize | function | — | deferred:S3+ | — | — |
+| setEngineSize | function | @andares/moonbaby/web.set_engine_size | partial | andares/moonbaby/web | docs/divergences.md#DIV-071 |
 | setEnvironmentBlur | function | — | deferred:S3+ | — | — |
 | setEnvironmentLightingRotation | function | — | deferred:S3+ | — | — |
 | setEnvironmentRotation | function | — | deferred:S3+ | — | — |
@@ -1848,8 +1849,8 @@ Library packages scanned: 4
 | setNavcatFilter | function | — | deferred:S3+ | — | — |
 | setNavigationRandomSeed | function | — | deferred:S3+ | — | — |
 | setNodeSoftTransparentShadow | function | — | deferred:S3+ | — | — |
-| setParent | function | @andares/moonbaby/core.TransformNode::set_parent | deferred:S3+ | andares/moonbaby/core | unverified name match |
-| setParent | function | @andares/moonbaby/core.TransformNode::set_parent | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| setParent | function | @andares/moonbaby/core.DirectionalLight::set_parent | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| setParent | function | @andares/moonbaby/core.DirectionalLight::set_parent | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | setPbrAlphaCutoff | function | — | deferred:S3+ | — | — |
 | setPbrAnisotropy | function | — | deferred:S3+ | — | — |
 | setPbrClearCoat | function | — | deferred:S3+ | — | — |
@@ -2059,7 +2060,7 @@ Library packages scanned: 4
 | StandardToneMapping | const | — | deferred:S3+ | — | — |
 | startAnimationManager | function | — | deferred:S3+ | — | — |
 | startAudioVisualizer | function | — | deferred:S3+ | — | — |
-| startEngine | function | — | deferred:S3+ | — | — |
+| startEngine | function | @andares/moonbaby/web.start_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-067, DIV-068 |
 | startFlowGraph | function | — | deferred:S3+ | — | — |
 | startParticleSystem | function | — | deferred:S3+ | — | — |
 | startSpriteAnimationManager | function | — | deferred:S3+ | — | — |
@@ -2074,7 +2075,7 @@ Library packages scanned: 4
 | stopAnimation | function | — | deferred:S3+ | — | — |
 | stopAnimationManager | function | — | deferred:S3+ | — | — |
 | stopAudioVisualizer | function | — | deferred:S3+ | — | — |
-| stopEngine | function | — | deferred:S3+ | — | — |
+| stopEngine | function | @andares/moonbaby/web.stop_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-069 |
 | stopFgEventPropagation | function | — | deferred:S3+ | — | — |
 | stopParticleSystem | function | — | deferred:S3+ | — | — |
 | stopSound | function | — | deferred:S3+ | — | — |

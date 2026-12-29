@@ -292,3 +292,42 @@ test "frame graph contexts render through render_frame" {
   assert_eq(f.engine.surfaces[0].contexts.length(), 0)
   assert_eq(ctx.frame_graph.tasks.length(), 0)
 }
+
+///|
+test "render_frame rejects a surface owned by another engine with code 73" {
+  let f1 = fixture()
+  let f2 = fixture()
+  with_camera(f1.scene)
+  @core.register_scene(f1.scene)
+  let other_surface = f2.engine.surfaces[0]
+  let mut raised = false
+  @core.render_frame(f1.engine, 16.0, surfaces=[other_surface]) catch {
+    err => {
+      raised = true
+      assert_eq(
+        @core.decode_error(err),
+        "renderFrame: surface belongs to a different engine.",
+      )
+    }
+  }
+  assert_true(raised)
+  assert_eq(f1.engine.draw_call_count, 0)
+}
+
+///|
+test "remove_before_render detaches a registered callback" {
+  let f = fixture()
+  let calls : Array[Int32] = []
+  let cb1 = fn(_delta : Double) { calls.push(1) }
+  let cb2 = fn(_delta : Double) { calls.push(2) }
+  @core.on_before_render(f.scene, cb1)
+  @core.on_before_render(f.scene, cb2)
+  f.scene.update(16.0)
+  assert_eq(calls.length(), 2)
+  f.scene.remove_before_render(cb1)
+  f.scene.remove_before_render(cb1)
+  calls.clear()
+  f.scene.update(16.0)
+  assert_eq(calls.length(), 1)
+  assert_eq(calls[0], 2)
+}

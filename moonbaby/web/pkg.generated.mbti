@@ -1,7 +1,27 @@
 // Generated file, DON'T EDIT IT
 package "andares/moonbaby/web"
 
+import {
+  "andares/moonbaby/core",
+  "andares/moonkit/js",
+}
+
 // Values
+pub fn attach_control(@core.ArcRotateCamera, @js.JsValue, scene? : @core.SceneContext) -> () -> Unit
+
+pub fn bind_surface_canvas(@core.SurfaceContext, @js.JsValue) -> Unit
+
+pub fn create_engine(@js.JsValue, options? : @core.SurfaceOptions, on_done~ : (@core.EngineContext) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn get_canvas_by_id(String) -> @js.JsValue?
+
+pub fn resize_engine(@core.EngineContext) -> Unit
+
+pub fn set_engine_size(@core.EngineContext, Int32, Int32) -> Unit
+
+pub fn start_engine(@core.EngineContext) -> Unit
+
+pub fn stop_engine(@core.EngineContext) -> Unit
 
 // Errors
 

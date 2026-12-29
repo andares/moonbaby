@@ -1,1 +1,17 @@
+import {
+  "andares/moonbaby/core",
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/gpu/js" @gpu_js,
+  "andares/moonkit/js",
+}
+
+import {
+  "andares/moonbaby/core",
+  "andares/moonbaby/gpu/mock",
+  "andares/moonbaby/material",
+  "andares/moonkit/js",
+} for "test"
+
 supported_targets = "js"
+
+max_concurrent_tests = 1

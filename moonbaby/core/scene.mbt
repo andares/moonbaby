@@ -259,6 +259,24 @@ pub fn on_before_render(scene : SceneContext, cb : (Double) -> Unit) -> Unit {
 }
 
 ///|
+/// Remove a callback previously registered with `on_before_render` (used by
+/// `web.attach_control` to detach its per-frame inertia hook on cleanup).
+pub fn SceneContext::remove_before_render(
+  self : SceneContext,
+  cb : (Double) -> Unit,
+) -> Unit {
+  let mut index = -1
+  for i in 0..<self.before_render.length() {
+    if physical_equal(self.before_render[i], cb) {
+      index = i
+    }
+  }
+  if index >= 0 {
+    let _ = self.before_render.remove(index)
+  }
+}
+
+///|
 /// Register a scene with its surface: builds the scene's frame graph and adds
 /// the scene to the surface's render list. Idempotent.
 pub fn register_scene(scene : SceneContext) -> Unit {
