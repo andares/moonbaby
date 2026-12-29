@@ -20,11 +20,11 @@ moonbaby 是 [Babylon Lite](https://doc.babylonjs.com/lite/) 的 MoonBit 移植�
 - `andares/moonbaby/gpu/mock` —— 纯 MoonBit 录制型 mock 后端（有序调用日志、注入返回/失败、已释放句柄追踪），可在 wasm-gc 上测试。
 - `andares/moonbaby/mesh` —— 纯几何数据工厂 `create_box_data` / `create_sphere_data`（数值与上游一致，js + wasm-gc）。
 - `andares/moonbaby/material` —— 纯材质属性（封闭枚举 `Material`、`StandardMaterialProps`、`create_standard_material()`）。
-- `andares/moonbaby/core` —— 纯层的 engine / surface / scene / transform 层级 / `ArcRotateCamera`（含 `create_default_camera`）/ 半球光与方向光 / `Mesh` 工厂 / 最小 `FrameGraph`、`Task`、`RenderTask`、`RenderTarget`、`FrameGraphContext` 家族 / `render_frame` / `capture_screenshot` / `dispose_scene` / `dispose_engine` / `MoonbabyError` + `decode_error`（全量 1532 条上游错误文案表）。光照含半球光 + 方向光漫反射、4x MSAA 与 reverse-Z 深度。
+- `andares/moonbaby/core` —— 纯层的 engine / surface / scene / 跨节点、灯光与相机的 `IParentable` / `IWorldMatrixProvider` 父子层级 / `ArcRotateCamera`（含 `create_default_camera`）/ 半球光与方向光 / `Mesh` 工厂 / 最小 `FrameGraph`、`Task`、`RenderTask`、`RenderTarget`、`FrameGraphContext` 家族 / `render_frame` / `capture_screenshot` / `dispose_scene` / `dispose_engine` / `MoonbabyError` + `decode_error`（全量 1532 条上游错误文案表）。光照含半球光 + 方向光漫反射、4x MSAA 与 reverse-Z 深度。
 - `andares/moonbaby/web` —— js-only DOM 边界（`create_engine(canvas, …)`、`start_engine` / `stop_engine`、`resize_engine` / `set_engine_size`、`attach_control` 轨道旋转与滚轮缩放及惯性）。
 - `andares/moonkit/js` —— 工具包（`JsValue` 与 `JsPromise` 桥）。
 
-demo：`demo/00-smoke`（清屏与像素回读）与 **`demo/01-clear`**（带光照的球和方块、4x MSAA、轨道相机，由 `tools/check_demo.sh` 验证）。接口覆盖：[docs/parity.md](../docs/parity.md) 中 **110 个 `ported` + 56 个 `partial`**（56 个带已登记的上游差异；所有差异见 [docs/divergences.md](../docs/divergences.md)）。其它清单：工具库 [docs/toolkit.md](../docs/toolkit.md)、demo [docs/demos.md](../docs/demos.md)。移植约定：[PORTING.md](./PORTING.md)。
+demo：`demo/00-smoke`（清屏与像素回读）与 **`demo/01-clear`**（带光照的球和方块、4x MSAA、轨道相机，由 `tools/check_demo.sh` 验证）。接口覆盖：[docs/parity.md](../docs/parity.md) 中 **110 个 `ported` + 58 个 `partial`**（58 个带已登记的上游差异；所有差异见 [docs/divergences.md](../docs/divergences.md)）。其它清单：工具库 [docs/toolkit.md](../docs/toolkit.md)、demo [docs/demos.md](../docs/demos.md)。移植约定：[PORTING.md](./PORTING.md)。
 
 移植按十阶段计划推进，见 [docs/plan-v2.md](../docs/plan-v2.md)（S0–S9）。下一阶段为 S3（更多几何工厂、含纹理/高光的 Standard 材质与纹理基础；见 `specs/PLAN.md`）。
 

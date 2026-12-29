@@ -23,13 +23,14 @@ let divergences_file : String = "docs/divergences.md"
 
 ///|
 let divergence_columns : Array[String] = [
-  "ID", "上游符号", "种类", "moonbaby 包", "moonbaby 符号", "差异类型", "差异内容", "原因", "计划追平",
-  "证据",
+  "ID", "上游符号", "种类", "moonbaby 包", "moonbaby 符号", "差异类型",
+  "差异内容", "原因", "计划追平", "证据",
 ]
 
 ///|
 let divergence_types : Array[String] = [
-  "签名", "返回语义", "字段子集", "类型映射", "新增入口", "调用逻辑", "生命周期", "错误行为", "延后实现",
+  "签名", "返回语义", "字段子集", "类型映射", "新增入口", "调用逻辑",
+  "生命周期", "错误行为", "延后实现",
 ]
 
 ///|
@@ -143,7 +144,9 @@ fn cells_equal(a : Array[String], b : Array[String]) -> Bool {
 }
 
 ///|
-fn parse_divergence_row(cells : Array[String]) -> Divergence raise DivergenceError {
+fn parse_divergence_row(
+  cells : Array[String],
+) -> Divergence raise DivergenceError {
   if cells.length() != 10 {
     raise DivergenceError::Invalid(
       "expected 10 columns, got " + cells.length().to_string(),
@@ -165,13 +168,20 @@ fn parse_divergence_row(cells : Array[String]) -> Divergence raise DivergenceErr
     raise DivergenceError::Invalid("bad id: " + row.id)
   }
   if row.upstream == "" || row.diff_type == "" {
-    raise DivergenceError::Invalid(row.id + ": empty upstream symbol or diff type")
+    raise DivergenceError::Invalid(
+      row.id + ": empty upstream symbol or diff type",
+    )
   }
-  if row.content == "" || row.reason == "" || row.plan == "" || row.evidence == "" {
+  if row.content == "" ||
+    row.reason == "" ||
+    row.plan == "" ||
+    row.evidence == "" {
     raise DivergenceError::Invalid(row.id + ": empty required column")
   }
   if !has_text(divergence_types, row.diff_type) {
-    raise DivergenceError::Invalid(row.id + ": unknown diff type " + row.diff_type)
+    raise DivergenceError::Invalid(
+      row.id + ": unknown diff type " + row.diff_type,
+    )
   }
   row
 }
@@ -235,7 +245,12 @@ fn validate_divergences(
       Some(kind) =>
         if kind != row.kind {
           raise DivergenceError::Invalid(
-            row.id + ": kind mismatch for " + row.upstream + " (upstream: " + kind + ")",
+            row.id +
+            ": kind mismatch for " +
+            row.upstream +
+            " (upstream: " +
+            kind +
+            ")",
           )
         }
     }
@@ -372,6 +387,21 @@ fn short_name(symbol : String) -> String {
 }
 
 ///|
+/// Records a `pub fn` in the top-level function candidate map only when it is a
+/// free function (no `Type::` prefix). Methods stay reachable through `by_pkg_symbol`
+/// for explicit evidence rows and DIV rows, but must never match an upstream
+/// top-level function by short name (e.g. upstream `setParent` vs `T::set_parent`).
+fn record_public_fn(
+  fns : Map[String, OurSymbol],
+  pkg_name : String,
+  symbol : String,
+) -> Unit {
+  if !symbol.contains("::") {
+    fns.set(short_name(symbol), { pkg: pkg_name, symbol, })
+  }
+}
+
+///|
 /// Reads a pkg.generated.mbti file and records its public symbols.
 async fn scan_mbti(
   path : String,
@@ -397,10 +427,7 @@ async fn scan_mbti(
         line.strip_prefix("pub fn ").unwrap().to_owned(),
         true,
       )
-      let short = short_name(symbol)
-      if !symbol.contains("::") || fns.get(short) is None {
-        fns.set(short, { pkg: pkg_name, symbol, })
-      }
+      record_public_fn(fns, pkg_name, symbol)
       record_key(all_keys, by_pkg_symbol, pkg_name, short_name(symbol))
     } else if line.has_prefix("pub type ") {
       let name = read_ident(
@@ -555,14 +582,10 @@ async fn main {
   // Divergence registry: parsed and validated fail-closed before any row is
   // emitted, so a broken docs/divergences.md turns CI red.
   let div_text = @fs.read_text(divergences_file)
-  let divergences = try {
-    parse_divergences(div_text)
-  } catch {
+  let divergences = parse_divergences(div_text) catch {
     DivergenceError::Invalid(msg) => abort(divergences_file + ": " + msg)
   }
-  try {
-    validate_divergences(divergences, decl_kinds, our_keys)
-  } catch {
+  validate_divergences(divergences, decl_kinds, our_keys) catch {
     DivergenceError::Invalid(msg) => abort(divergences_file + ": " + msg)
   }
   let div_ids : Map[String, Array[String]] = Map([])
@@ -599,8 +622,7 @@ async fn main {
         Some(found) => Some(found)
         None =>
           match evidence_map.get(name) {
-            Some((epkg, esym, _)) =>
-              by_pkg_symbol.get(epkg + "|" + esym)
+            Some((epkg, esym, _)) => by_pkg_symbol.get(epkg + "|" + esym)
             None => None
           }
       }
@@ -625,12 +647,7 @@ async fn main {
             match div_ref {
               Some(r) => {
                 partial += 1
-                (
-                  "@" + found.pkg + "." + found.symbol,
-                  "partial",
-                  found.pkg,
-                  r,
-                )
+                ("@" + found.pkg + "." + found.symbol, "partial", found.pkg, r)
               }
               None => {
                 ported += 1
@@ -848,7 +865,10 @@ test "parse_divergences keeps escaped pipes inside a cell" {
     ]),
   )
   assert_eq(rows.length(), 1)
-  assert_eq(rows[0].content, "上游 `number | BoxOptions`；moonbaby 只接受对象")
+  assert_eq(
+    rows[0].content,
+    "上游 `number | BoxOptions`；moonbaby 只接受对象",
+  )
 }
 
 ///|
@@ -904,7 +924,10 @@ test "validate_divergences accepts registered rows" {
       "| DIV-004 | * | — | — | — | 类型映射 | 内容 | 原因 | 不追平 | ev |",
     ]),
   )
-  assert_eq(validate_error(rows, fixture_decl_kinds(), fixture_our_keys()), None)
+  assert_eq(
+    validate_error(rows, fixture_decl_kinds(), fixture_our_keys()),
+    None,
+  )
 }
 
 ///|
@@ -916,7 +939,8 @@ test "validate_divergences rejects duplicates, unknown symbols and kind mismatch
     ]),
   )
   assert_true(
-    validate_error(duplicate, fixture_decl_kinds(), fixture_our_keys()) is Some(_),
+    validate_error(duplicate, fixture_decl_kinds(), fixture_our_keys())
+    is Some(_),
   )
   let unknown_upstream = parse_divergences(
     divergence_table([
@@ -963,4 +987,13 @@ test "validate_divergences rejects duplicates, unknown symbols and kind mismatch
     validate_error(global_with_symbol, fixture_decl_kinds(), fixture_our_keys())
     is Some(_),
   )
+}
+
+///|
+test "record_public_fn keeps Type::method out of top-level function candidates" {
+  let fns : Map[String, OurSymbol] = Map([])
+  record_public_fn(fns, "andares/moonbaby/core", "DirectionalLight::set_parent")
+  assert_true(fns.get("set_parent") is None)
+  record_public_fn(fns, "andares/moonbaby/core", "set_parent")
+  assert_true(fns.get("set_parent") is Some(_))
 }

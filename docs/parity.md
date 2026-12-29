@@ -20,11 +20,11 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 | Status | Count |
 | --- | ---: |
 | ported | 110 |
-| partial | 56 |
+| partial | 58 |
 | skipped | 0 |
-| deferred | 2096 |
+| deferred | 2094 |
 
-Divergences registered: 73 (`docs/divergences.md`)
+Divergences registered: 75 (`docs/divergences.md`)
 
 Library packages scanned: 5
 
@@ -84,7 +84,7 @@ Library packages scanned: 5
 | addTextRenderableToScene | function | — | deferred:S3+ | — | — |
 | addTextRendererLayer | function | — | deferred:S3+ | — | — |
 | addThinInstance | function | — | deferred:S3+ | — | — |
-| addToScene | function | @andares/moonbaby/core.add_to_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-032, DIV-073 |
+| addToScene | function | @andares/moonbaby/core.add_to_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-032 |
 | addVec3 | function | @andares/moonbaby/math.add_vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | addVec3InPlace | function | @andares/moonbaby/math.add_vec3_in_place | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | addVec3ToRef | function | @andares/moonbaby/math.add_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
@@ -1133,7 +1133,7 @@ Library packages scanned: 5
 | invalidateRenderBundles | function | — | deferred:S3+ | — | — |
 | inverseLerp | function | — | deferred:S3+ | — | — |
 | invertMat4 | function | @andares/moonbaby/math.invert_mat4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
-| IParentable | interface | — | deferred:S3+ | — | — |
+| IParentable | interface | @andares/moonbaby/core.IParentable | partial | andares/moonbaby/core | docs/divergences.md#DIV-075 |
 | IridescenceProps | interface | — | deferred:S3+ | — | — |
 | isBillboardSpriteHandleAlive | function | — | deferred:S3+ | — | — |
 | isComputeF16Supported | function | — | deferred:S3+ | — | — |
@@ -1167,7 +1167,7 @@ Library packages scanned: 5
 | isWebGpuXrSupported | function | — | deferred:S3+ | — | — |
 | isWebXrPresent | function | — | deferred:S3+ | — | — |
 | isXrSessionSupported | function | — | deferred:S3+ | — | — |
-| IWorldMatrixProvider | interface | — | deferred:S3+ | — | — |
+| IWorldMatrixProvider | interface | @andares/moonbaby/core.IWorldMatrixProvider | partial | andares/moonbaby/core | docs/divergences.md#DIV-074 |
 | KeyboardInput | interface | — | deferred:S3+ | — | — |
 | KhrInteractivityRuntimeValueSnapshot | interface | — | deferred:S3+ | — | — |
 | Ktx2TextureArrayOptions | interface | — | deferred:S3+ | — | — |
@@ -1650,7 +1650,7 @@ Library packages scanned: 5
 | RegisterNodeParticleSet2DOptions | interface | — | deferred:S3+ | — | — |
 | registerNodeParticleSet2DWithBlendModes | function | — | deferred:S3+ | — | — |
 | registerPointerDrag | function | — | deferred:S3+ | — | — |
-| registerScene | function | @andares/moonbaby/core.register_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-034, DIV-035 |
+| registerScene | function | @andares/moonbaby/core.register_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-034, DIV-035, DIV-076 |
 | registerSceneWithShadowSupport | function | — | deferred:S3+ | — | — |
 | registerSpriteRenderer | function | — | deferred:S3+ | — | — |
 | registerTextRenderer | function | — | deferred:S3+ | — | — |
@@ -1849,8 +1849,8 @@ Library packages scanned: 5
 | setNavcatFilter | function | — | deferred:S3+ | — | — |
 | setNavigationRandomSeed | function | — | deferred:S3+ | — | — |
 | setNodeSoftTransparentShadow | function | — | deferred:S3+ | — | — |
-| setParent | function | @andares/moonbaby/core.DirectionalLight::set_parent | deferred:S3+ | andares/moonbaby/core | unverified name match |
-| setParent | function | @andares/moonbaby/core.DirectionalLight::set_parent | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| setParent | function | — | deferred:S3+ | — | — |
+| setParent | function | — | deferred:S3+ | — | — |
 | setPbrAlphaCutoff | function | — | deferred:S3+ | — | — |
 | setPbrAnisotropy | function | — | deferred:S3+ | — | — |
 | setPbrClearCoat | function | — | deferred:S3+ | — | — |
