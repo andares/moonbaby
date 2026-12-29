@@ -18,6 +18,20 @@ fn patterned_bytes(
 }
 
 ///|
+fn expected_bgra_pixel_byte(
+  pixels_per_row : Int32,
+  row : Int32,
+  column : Int32,
+) -> Byte {
+  let channel = column % 4
+  if channel == 3 {
+    b'\xff'
+  } else {
+    ((row * pixels_per_row + column / 4 + 2 - channel) % 251).to_byte()
+  }
+}
+
+///|
 fn register_noop_context(engine : @core.EngineContext) -> Unit {
   let scene = @core.create_scene_context(engine.surfaces[0], options=@core.SceneContextOptions::{
     default_render_task: Some(false),
@@ -63,7 +77,7 @@ test "capture_screenshot reads back tightly packed pixels on the next frame" {
       assert_eq(shot.data[row * 160 + col], second[0].data[row * 160 + col])
       assert_eq(
         shot.data[row * 160 + col],
-        ((row * 40 + col / 4 + col % 4) % 251).to_byte(),
+        expected_bgra_pixel_byte(40, row, col),
       )
     }
   }
@@ -78,6 +92,41 @@ test "capture_screenshot reads back tightly packed pixels on the next frame" {
   assert_eq(count_of(log, "copy_texture_to_buffer(40x2,aspect=all)|"), 1)
   assert_true(log.contains("buffer_map_async("))
   assert_true(log.contains("buffer_unmap|"))
+  assert_eq(surface.capture_busy, false)
+}
+
+///|
+test "capture_screenshot preserves RGBA channels and forces opaque alpha" {
+  let mock = @mock.MockBackend::new()
+  mock.set_surface_size(1, 1)
+  mock.set_mapped_bytes(
+    Bytes::makei(256, fn(i) {
+      match i {
+        0 => b'\x01'
+        1 => b'\x02'
+        2 => b'\x03'
+        _ => b'\x00'
+      }
+    }),
+  )
+  let engine = make_engine(
+    mock,
+    options=@core.SurfaceOptions::new(format=@gpu.TextureFormat::Rgba8Unorm),
+  )
+  register_noop_context(engine)
+  let shots : Array[@core.Screenshot] = []
+  @core.capture_screenshot(
+    engine.surfaces[0],
+    on_done=fn(shot) { shots.push(shot) },
+    on_error=fn(_err) { () },
+  )
+  @core.render_frame(engine, 16.0)
+  assert_eq(shots.length(), 1)
+  assert_eq(shots[0].data.length(), 4)
+  assert_eq(shots[0].data[0], b'\x01')
+  assert_eq(shots[0].data[1], b'\x02')
+  assert_eq(shots[0].data[2], b'\x03')
+  assert_eq(shots[0].data[3], b'\xff')
 }
 
 ///|
@@ -118,6 +167,7 @@ test "queued captures during an in-flight capture are serviced on a later frame"
   assert_eq(shots.length(), 3)
   assert_eq(shots[2], 128)
   assert_eq(errors.length(), 0)
+  assert_eq(engine.surfaces[0].capture_busy, false)
 }
 
 ///|
@@ -138,6 +188,7 @@ test "capture_screenshot reports mapping failures" {
   assert_eq(errors.length(), 1)
   assert_eq(successes.length(), 0)
   assert_true(errors[0].contains("map failed"))
+  assert_eq(engine.surfaces[0].capture_busy, false)
 }
 
 ///|

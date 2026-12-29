@@ -80,7 +80,7 @@ test('renderMoonBit emits the header, the table and the lookup', () => {
   assert.match(text, /let lite_error_templates : FixedArray\[String\] = \[/);
   assert.match(text, / {2}"first",/);
   assert.match(text, / {2}"second \{a0\}",/);
-  assert.match(text, /fn lite_error_template\(code : Int\) -> String\? \{/);
+  assert.match(text, /fn lite_error_template\(code : Int32\) -> String\? \{/);
   assert.match(text, /Some\(lite_error_templates\[code\]\)/);
 });
 

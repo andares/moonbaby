@@ -18,7 +18,9 @@ pub type EngineOptions = SurfaceOptions
 ///|
 /// Creates surface options with the upstream defaults: 4x MSAA, an opaque
 /// canvas, the preferred canvas format and an unclamped device pixel ratio.
-/// `msaa_samples` must be 1 or 4 (WebGPU's only permitted sample counts).
+/// `msaa_samples` follows upstream runtime normalization: exactly 1 selects
+/// single-sampling; every other value falls back to 4 (WebGPU's only other
+/// permitted sample count).
 pub fn SurfaceOptions::new(
   msaa_samples? : Int32,
   alpha_mode? : @gpu.CanvasAlphaMode,
@@ -26,7 +28,11 @@ pub fn SurfaceOptions::new(
   max_device_pixel_ratio? : Double,
 ) -> SurfaceOptions {
   {
-    msaa_samples: msaa_samples.unwrap_or(4),
+    msaa_samples: if msaa_samples.unwrap_or(4) == 1 {
+      1
+    } else {
+      4
+    },
     alpha_mode: alpha_mode.unwrap_or(@gpu.CanvasAlphaMode::Opaque),
     format,
     max_device_pixel_ratio,
@@ -53,6 +59,7 @@ pub struct SurfaceContext {
   mut copy_src : Bool
   capture_queue : Array[CaptureRequest]
   mut capture_staging : @gpu.Buffer?
+  mut capture_busy : Bool
 }
 
 ///|
@@ -222,6 +229,7 @@ pub fn create_engine_with(
                     copy_src: false,
                     capture_queue: [],
                     capture_staging: None,
+                    capture_busy: false,
                   }
                   sc_rt.size = RenderTargetSize::Surface(surface_ctx)
                   engine.surfaces.push(surface_ctx)
@@ -282,6 +290,7 @@ pub fn dispose_engine(engine : EngineContext) -> Unit {
     }
     surface.capture_staging = None
     surface.capture_queue.clear()
+    surface.capture_busy = false
     surface.contexts.clear()
     surface.surface.unconfigure()
   }

@@ -72,3 +72,21 @@ extern "js" fn js_request_animation_frame(cb : (Double) -> Unit) -> Int32 =
 ///|
 extern "js" fn js_cancel_animation_frame(id : Int32) -> Unit =
   #|(id) => { if (typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(id); }
+
+///|
+/// Weak surface→canvas bindings. A WeakMap avoids retaining disposed engines,
+/// their SurfaceContext objects and DOM canvases for the process lifetime.
+extern "js" fn js_weak_map_new() -> @js.JsValue = "() => new WeakMap()"
+
+///|
+extern "js" fn js_weak_map_set(
+  map : @js.JsValue,
+  key : @core.SurfaceContext,
+  value : @js.JsValue,
+) -> Unit = "(m, k, v) => m.set(k, v)"
+
+///|
+extern "js" fn js_weak_map_get(
+  map : @js.JsValue,
+  key : @core.SurfaceContext,
+) -> @js.JsValue = "(m, k) => m.get(k)"

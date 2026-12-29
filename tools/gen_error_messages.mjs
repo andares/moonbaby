@@ -11,6 +11,7 @@
 //
 // Dev-time only: no npm dependency, the module is read from `.repos/`.
 import { pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -97,7 +98,7 @@ export function renderMoonBit(storedTemplates, version) {
   lines.push('');
   lines.push('///|');
   lines.push('/// The upstream message template for `code`, or `None` when out of range.');
-  lines.push('fn lite_error_template(code : Int) -> String? {');
+  lines.push('fn lite_error_template(code : Int32) -> String? {');
   lines.push('  if code >= 0 && code < lite_error_templates.length() {');
   lines.push('    Some(lite_error_templates[code])');
   lines.push('  } else {');
@@ -131,10 +132,22 @@ export async function generate({ write = true } = {}) {
   }
   const templates = extractTemplates(mod.decodeLiteError);
   if (templates.length === 0) throw new Error('upstream error table is empty');
-  const text = renderMoonBit(templates, pkg.version);
+  let text = renderMoonBit(templates, pkg.version);
   if (write) {
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     fs.writeFileSync(outFile, text);
+    // The committed file is canonical MoonBit source. Format through the same
+    // toolchain as `moon fmt --check`; otherwise a raw regeneration produces
+    // thousands of layout-only lines and a spurious reproducibility failure.
+    const formatted = spawnSync('moon', ['fmt', outFile], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (formatted.error) throw formatted.error;
+    if (formatted.status !== 0) {
+      throw new Error(`moon fmt failed for ${outFile}:\n${formatted.stdout || ''}${formatted.stderr || ''}`);
+    }
+    text = fs.readFileSync(outFile, 'utf8');
   }
   return { templates, text, outFile };
 }

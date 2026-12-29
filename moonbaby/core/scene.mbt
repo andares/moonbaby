@@ -255,7 +255,8 @@ pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
 ///|
 /// Register a callback to run before each rendered frame.
 pub fn on_before_render(scene : SceneContext, cb : (Double) -> Unit) -> Unit {
-  scene.before_render.push(cb)
+  // Upstream uses `unshift`: the most recently registered callback runs first.
+  scene.before_render.insert(0, cb)
 }
 
 ///|
@@ -278,9 +279,10 @@ pub fn SceneContext::remove_before_render(
 
 ///|
 /// Register a scene with its surface: builds the scene's frame graph and adds
-/// the scene to the surface's render list. Idempotent.
+/// the scene to the surface's render list. Idempotent; disposed scenes stay
+/// retired and are not registered again.
 pub fn register_scene(scene : SceneContext) -> Unit {
-  if scene.registered {
+  if scene.disposed || scene.registered {
     return
   }
   scene.registered = true

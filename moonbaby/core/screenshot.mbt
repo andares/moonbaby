@@ -2,7 +2,9 @@
 // src/engine/screenshot-readback.ts.
 
 ///|
-/// A captured frame: tightly packed RGBA8 rows, top row first.
+/// A captured frame: tightly packed, opaque RGBA8 rows, top row first.
+/// BGRA swapchains are swizzled to RGBA and alpha is forced to 255, matching
+/// upstream `Screenshot` (suitable for `ImageData`).
 pub(all) struct Screenshot {
   width : Int32
   height : Int32
@@ -32,7 +34,8 @@ pub struct CaptureBatch {
 /// frame with no DOM overlay. The read is serviced on the next rendered frame:
 /// the copy is recorded into that frame's command encoder and the staging
 /// buffer is mapped after submit. Multiple calls queued before the next
-/// serviced frame share a single GPU copy.
+/// serviced frame share a single GPU copy. If the previous staging-buffer map
+/// is still in flight, requests remain queued until it settles.
 pub fn capture_screenshot(
   surface : SurfaceContext,
   on_done~ : (Screenshot) -> Unit,
@@ -69,7 +72,7 @@ fn SurfaceContext::service_capture(
   encoder : @gpu.CommandEncoder,
   texture : @gpu.Texture,
 ) -> CaptureBatch? {
-  if self.capture_queue.length() == 0 || !self.copy_src {
+  if self.capture_queue.length() == 0 || !self.copy_src || self.capture_busy {
     return None
   }
   let width = self.width
@@ -114,6 +117,10 @@ fn SurfaceContext::service_capture(
     pending: self.capture_queue.copy(),
   }
   self.capture_queue.clear()
+  // The staging buffer is reused only after this batch's asynchronous map has
+  // finished. Requests queued meanwhile stay in `capture_queue` for a later
+  // frame; copying into or mapping an already-pending buffer is invalid.
+  self.capture_busy = true
   Some(batch)
 }
 
@@ -124,9 +131,10 @@ fn SurfaceContext::finish_capture(
   self : SurfaceContext,
   batch : CaptureBatch,
 ) -> Unit {
-  let _ = self
+  let bgra = self.format.to_string().has_prefix("bgra")
   batch.staging.map_async_read(
     on_done=fn() {
+      self.capture_busy = false
       // Read and copy out of the mapped range BEFORE `unmap()`: `unmap()`
       // detaches the mapped ArrayBuffer, which would zero `mapped.length`
       // and clear its contents underneath us.
@@ -152,7 +160,16 @@ fn SurfaceContext::finish_capture(
         let data = Bytes::makei(row_bytes * batch.height, fn(i) {
           let row = i / row_bytes
           let column = i % row_bytes
-          mapped[row * batch.bytes_per_row + column]
+          let channel = column % 4
+          if channel == 3 {
+            // Upstream screenshots are always opaque: canvas alpha is not a
+            // meaningful saved-image alpha channel.
+            b'\xff'
+          } else {
+            let pixel = row * batch.bytes_per_row + column / 4 * 4
+            let source_channel = if bgra { 2 - channel } else { channel }
+            mapped[pixel + source_channel]
+          }
         })
         batch.staging.unmap()
         let screenshot = Screenshot::{
@@ -166,6 +183,7 @@ fn SurfaceContext::finish_capture(
       }
     },
     on_error=fn(err) {
+      self.capture_busy = false
       for request in batch.pending {
         (request.on_error)(MoonbabyError::gpu(err))
       }

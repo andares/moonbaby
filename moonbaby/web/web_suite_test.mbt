@@ -273,6 +273,21 @@ test "start_engine is a no-op when requestAnimationFrame is unavailable" {
 }
 
 ///|
+test "a disposed engine stops its scheduled web loop and cannot restart" {
+  setup()
+  let engine = make_web_engine(fake_make_canvas("gpu", 64, 64))
+  @web.start_engine(engine)
+  assert_eq(fake_raf_queue_len(), 1)
+  @core.dispose_engine(engine)
+  // The next already-scheduled tick retires the loop without rendering or
+  // scheduling another frame. Starting a disposed engine is also a no-op.
+  assert_eq(fake_step_raf(0.0), 0)
+  assert_eq(fake_raf_queue_len(), 0)
+  @web.start_engine(engine)
+  assert_eq(fake_raf_queue_len(), 0)
+}
+
+///|
 test "attach_control maps drag, wheel and contextmenu into camera inertia" {
   setup()
   let canvas = fake_make_canvas("gpu", 400, 300)

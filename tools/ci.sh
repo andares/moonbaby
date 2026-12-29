@@ -50,6 +50,11 @@ tools/fetch_upstream.sh
 moon run --target native tools/parity.mbtx
 git diff --exit-code -- docs/parity.md
 
+echo "== generated upstream error messages up to date"
+node --test tools/error_messages_generator_test.mjs
+node tools/gen_error_messages.mjs
+git diff --exit-code -- moonbaby/core/generated_error_messages.mbt
+
 echo "== generated WebGPU bindings up to date (TypeScript AST + pinned @webgpu/types)"
 tools/fetch_webgpu_types.sh
 tools/fetch_typescript.sh

@@ -24,7 +24,7 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 | skipped | 0 |
 | deferred | 2096 |
 
-Divergences registered: 72 (`docs/divergences.md`)
+Divergences registered: 73 (`docs/divergences.md`)
 
 Library packages scanned: 5
 
@@ -84,7 +84,7 @@ Library packages scanned: 5
 | addTextRenderableToScene | function | — | deferred:S3+ | — | — |
 | addTextRendererLayer | function | — | deferred:S3+ | — | — |
 | addThinInstance | function | — | deferred:S3+ | — | — |
-| addToScene | function | @andares/moonbaby/core.add_to_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-032 |
+| addToScene | function | @andares/moonbaby/core.add_to_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-032, DIV-073 |
 | addVec3 | function | @andares/moonbaby/math.add_vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | addVec3InPlace | function | @andares/moonbaby/math.add_vec3_in_place | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | addVec3ToRef | function | @andares/moonbaby/math.add_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |

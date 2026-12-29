@@ -181,13 +181,17 @@ test "register_scene is idempotent and on_before_render runs per update" {
   @core.on_before_render(scene, fn(_delta) { deltas.push(-1.0) })
   scene.update(16.0)
   assert_eq(deltas.length(), 2)
-  assert_eq(deltas[0], 16.0)
+  // Upstream `onBeforeRender` uses unshift: latest registration runs first.
+  assert_eq(deltas[0], -1.0)
+  assert_eq(deltas[1], 16.0)
   scene.set_fixed_delta_ms(33.0)
   scene.update(16.0)
-  assert_eq(deltas[2], 33.0)
+  assert_eq(deltas[2], -1.0)
+  assert_eq(deltas[3], 33.0)
   scene.set_fixed_delta_ms(0.0)
   scene.update(8.0)
-  assert_eq(deltas[4], 8.0)
+  assert_eq(deltas[4], -1.0)
+  assert_eq(deltas[5], 8.0)
 }
 
 ///|
@@ -214,6 +218,10 @@ test "dispose_scene unregisters, disposes the frame graph and releases meshes" {
   let other = @core.create_scene_context(engine.surfaces[0])
   @core.dispose_scene(other)
   assert_eq(other.disposed, true)
+  // A disposed scene cannot be registered again (upstream leaves it retired).
+  @core.register_scene(other)
+  assert_eq(other.registered, false)
+  assert_eq(engine.surfaces[0].contexts.length(), 0)
 }
 
 ///|

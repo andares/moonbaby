@@ -455,6 +455,7 @@ pub struct SurfaceContext {
   mut copy_src : Bool
   capture_queue : Array[CaptureRequest]
   mut capture_staging : @gpu.Buffer?
+  mut capture_busy : Bool
 }
 pub fn SurfaceContext::set_max_device_pixel_ratio(Self, Double?) -> Unit
 

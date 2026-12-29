@@ -1,13 +1,9 @@
 // DOM-facing engine lifecycle functions for the browser boundary (`web`).
 
 ///|
-priv struct TrackedCanvas {
-  surface : @core.SurfaceContext
-  mut canvas : @js.JsValue
-}
-
-///|
-let tracked_canvases : Array[TrackedCanvas] = []
+/// Weak surface→DOM-canvas bindings. Unlike a global array of strong pairs,
+/// this does not keep disposed surfaces, engines or canvases alive.
+let tracked_canvases : @js.JsValue = js_weak_map_new()
 
 ///|
 /// Associates a DOM canvas with a contract surface so `resize_engine` and
@@ -17,23 +13,17 @@ pub fn bind_surface_canvas(
   surface : @core.SurfaceContext,
   canvas : @js.JsValue,
 ) -> Unit {
-  for entry in tracked_canvases {
-    if physical_equal(entry.surface, surface) {
-      entry.canvas = canvas
-      return
-    }
-  }
-  tracked_canvases.push(TrackedCanvas::{ surface, canvas, })
+  js_weak_map_set(tracked_canvases, surface, canvas)
 }
 
 ///|
 fn canvas_for_surface(surface : @core.SurfaceContext) -> @js.JsValue? {
-  for entry in tracked_canvases {
-    if physical_equal(entry.surface, surface) {
-      return Some(entry.canvas)
-    }
+  let canvas = js_weak_map_get(tracked_canvases, surface)
+  if canvas.is_nullish() {
+    None
+  } else {
+    Some(canvas)
   }
-  None
 }
 
 ///|
@@ -201,9 +191,10 @@ fn loop_for(engine : @core.EngineContext) -> EngineLoop? {
 
 ///|
 /// Start the `requestAnimationFrame` render loop. Idempotent while running;
-/// no-op when `requestAnimationFrame` is unavailable.
+/// no-op when `requestAnimationFrame` is unavailable or the engine is disposed.
+/// Disposing an engine with an active loop retires it on the next scheduled tick.
 pub fn start_engine(engine : @core.EngineContext) -> Unit {
-  if !js_has_raf() {
+  if engine.disposed || !js_has_raf() {
     return
   }
   match loop_for(engine) {
@@ -223,21 +214,29 @@ pub fn start_engine(engine : @core.EngineContext) -> Unit {
 
 ///|
 fn EngineLoop::tick(self : EngineLoop, now : Double) -> Unit {
+  if !self.running {
+    return
+  }
+  if self.engine.disposed {
+    // `core.dispose_engine` cannot call back into this js-only package. Stop
+    // the loop on the next scheduled tick instead of spinning forever on an
+    // empty, destroyed engine and retaining it in `engine_loops`.
+    stop_engine(self.engine)
+    return
+  }
+  let delta = if self.first {
+    0.0
+  } else if self.last_time > 0.0 {
+    now - self.last_time
+  } else {
+    16.667
+  }
+  self.last_time = now
+  self.first = false
+  resize_engine(self.engine)
+  try! @core.render_frame(self.engine, delta)
   if self.running {
-    let delta = if self.first {
-      0.0
-    } else if self.last_time > 0.0 {
-      now - self.last_time
-    } else {
-      16.667
-    }
-    self.last_time = now
-    self.first = false
-    resize_engine(self.engine)
-    try! @core.render_frame(self.engine, delta)
-    if self.running {
-      self.handle = js_request_animation_frame(fn(next) { self.tick(next) })
-    }
+    self.handle = js_request_animation_frame(fn(next) { self.tick(next) })
   }
 }
 

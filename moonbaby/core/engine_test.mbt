@@ -100,6 +100,15 @@ test "create_engine_with honours the surface options" {
 }
 
 ///|
+test "create_engine_with normalizes unsupported MSAA counts like upstream" {
+  assert_eq(@core.SurfaceOptions::new(msaa_samples=1).msaa_samples, 1)
+  assert_eq(@core.SurfaceOptions::new(msaa_samples=0).msaa_samples, 4)
+  assert_eq(@core.SurfaceOptions::new(msaa_samples=2).msaa_samples, 4)
+  assert_eq(@core.SurfaceOptions::new(msaa_samples=8).msaa_samples, 4)
+  assert_eq(@core.SurfaceOptions::new(msaa_samples=-1).msaa_samples, 4)
+}
+
+///|
 test "create_engine_with reports a missing adapter with upstream code 70" {
   let mock = @mock.MockBackend::new()
   mock.set_request_adapter(@mock.MockOutcome::Missing)
