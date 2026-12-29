@@ -37,9 +37,15 @@ pub fn create_engine_with(@gpu.Gpu, @gpu.Surface, options? : SurfaceOptions, on_
 
 pub fn create_frame_graph_context(SurfaceContext, options? : FrameGraphContextOptions) -> FrameGraphContext
 
+pub fn create_ground(EngineContext, options? : @mesh.GroundOptions) -> Mesh
+
 pub fn create_hemispheric_light(direction? : @math.Vec3, intensity? : Double) -> HemisphericLight
 
 pub fn create_mesh_from_data(EngineContext, String, FixedArray[Double], FixedArray[Double], FixedArray[Int32], uvs? : FixedArray[Double]) -> Mesh
+
+pub fn create_plane(EngineContext, options? : @mesh.PlaneOptions) -> Mesh
+
+pub fn create_point_light(@math.Vec3, intensity? : Double) -> PointLight
 
 pub fn create_render_target(RenderTargetDescriptor) -> RenderTarget
 
@@ -48,6 +54,10 @@ pub fn create_render_task(RenderTaskConfig, EngineContext, SceneContext) -> Rend
 pub fn create_scene_context(SurfaceContext, options? : SceneContextOptions) -> SceneContext
 
 pub fn create_sphere(EngineContext, options? : @mesh.SphereOptions) -> Mesh
+
+pub fn create_spot_light(@math.Vec3, @math.Vec3, Double, Double, intensity? : Double) -> SpotLight
+
+pub fn create_torus(EngineContext, options? : @mesh.TorusOptions) -> Mesh
 
 pub fn create_transform_node(String, px? : Double, py? : Double, pz? : Double, qx? : Double, qy? : Double, qz? : Double, qw? : Double, sx? : Double, sy? : Double, sz? : Double) -> TransformNode
 
@@ -69,6 +79,8 @@ pub fn get_view_matrix(ArcRotateCamera) -> FixedArray[Double]
 
 pub fn get_view_projection_matrix(ArcRotateCamera, Double) -> FixedArray[Double]
 
+pub fn max_lights() -> Int32
+
 pub fn on_before_render(SceneContext, (Double) -> Unit) -> Unit
 
 pub fn on_engine_gpu_error(EngineContext, (@gpu.GpuError) -> Unit) -> () -> Unit
@@ -80,6 +92,10 @@ pub fn register_scene(SceneContext) -> Unit
 pub fn remove_from_scene(SceneContext, SceneEntity) -> Unit
 
 pub fn render_frame(EngineContext, Double, surfaces? : Array[SurfaceContext]) -> Unit raise MoonbabyError
+
+pub fn set_camera_limits(ArcRotateCamera, ArcRotateCameraLimits, scene? : SceneContext) -> () -> Unit
+
+pub fn set_max_lights(Int32) -> Unit raise MoonbabyError
 
 pub fn set_mesh_visible(&SceneNode, Bool) -> Unit
 
@@ -121,6 +137,12 @@ pub struct ArcRotateCamera {
   mut inertial_radius_offset : Double
   mut inertial_panning_x : Double
   mut inertial_panning_y : Double
+  mut lower_alpha_limit : Double?
+  mut upper_alpha_limit : Double?
+  mut lower_beta_limit : Double?
+  mut upper_beta_limit : Double?
+  mut lower_radius_limit : Double?
+  mut upper_radius_limit : Double?
   dirty : DirtyFlag
   world_matrix : FixedArray[Double]
   mut world_matrix_version : Int32
@@ -149,6 +171,16 @@ pub fn ArcRotateCamera::world_matrix(Self) -> FixedArray[Double]
 pub fn ArcRotateCamera::world_matrix_version(Self) -> Int32
 pub impl IParentable for ArcRotateCamera
 pub impl IWorldMatrixProvider for ArcRotateCamera
+
+pub(all) struct ArcRotateCameraLimits {
+  lower_alpha_limit : Double?
+  upper_alpha_limit : Double?
+  lower_beta_limit : Double?
+  upper_beta_limit : Double?
+  lower_radius_limit : Double?
+  upper_radius_limit : Double?
+}
+pub fn ArcRotateCameraLimits::new(lower_alpha_limit? : Double, upper_alpha_limit? : Double, lower_beta_limit? : Double, upper_beta_limit? : Double, lower_radius_limit? : Double, upper_radius_limit? : Double) -> Self
 
 pub struct CaptureBatch {
   staging : @gpu.Buffer
@@ -270,6 +302,8 @@ pub impl SceneNode for HemisphericLight
 pub(all) enum Light {
   Hemispheric(HemisphericLight)
   Directional(DirectionalLight)
+  Point(PointLight)
+  Spot(SpotLight)
 }
 pub fn Light::as_node(Self) -> &SceneNode
 pub fn Light::id(Self) -> Int32
@@ -308,6 +342,7 @@ type MeshDraw
 pub struct MeshGpu {
   positions : @gpu.Buffer
   normals : @gpu.Buffer
+  uvs : @gpu.Buffer?
   indices : @gpu.Buffer
   vertex_count : Int32
   index_count : Int32
@@ -341,6 +376,36 @@ pub fn NodeState::set_visible(Self, Bool) -> Unit
 pub fn NodeState::visible(Self) -> Bool
 pub fn NodeState::world_matrix(Self) -> FixedArray[Double]
 pub fn NodeState::world_matrix_version(Self) -> Int32
+
+pub struct PointLight {
+  state : NodeState
+  id : Int32
+  mut diffuse : @math.Color3
+  mut specular : @math.Color3
+  mut intensity : Double
+  mut range : Double
+}
+pub fn PointLight::as_entity(Self) -> SceneEntity
+pub fn PointLight::children(Self) -> Array[&SceneNode]
+pub fn PointLight::light_type(Self) -> String
+pub fn PointLight::name(Self) -> String
+pub fn PointLight::parent(Self) -> &IWorldMatrixProvider?
+pub fn PointLight::position(Self) -> @math.ObservableVec3
+pub fn PointLight::rotation_quaternion(Self) -> @math.ObservableQuat
+pub fn PointLight::scaling(Self) -> @math.ObservableVec3
+pub fn PointLight::set_diffuse(Self, @math.Color3) -> Unit
+pub fn PointLight::set_intensity(Self, Double) -> Unit
+pub fn PointLight::set_name(Self, String) -> Unit
+pub fn PointLight::set_parent(Self, &IWorldMatrixProvider?) -> Unit
+pub fn PointLight::set_range(Self, Double) -> Unit
+pub fn PointLight::set_specular(Self, @math.Color3) -> Unit
+pub fn PointLight::set_visible(Self, Bool) -> Unit
+pub fn PointLight::visible(Self) -> Bool
+pub fn PointLight::world_matrix(Self) -> FixedArray[Double]
+pub fn PointLight::world_matrix_version(Self) -> Int32
+pub impl IParentable for PointLight
+pub impl IWorldMatrixProvider for PointLight
+pub impl SceneNode for PointLight
 
 pub struct RenderTarget {
   descriptor : RenderTargetDescriptor
@@ -451,6 +516,41 @@ pub(all) struct Screenshot {
   height : Int32
   data : Bytes
 }
+
+pub struct SpotLight {
+  state : NodeState
+  id : Int32
+  direction : @math.ObservableVec3
+  mut angle : Double
+  mut exponent : Double
+  mut diffuse : @math.Color3
+  mut specular : @math.Color3
+  mut intensity : Double
+  mut range : Double
+}
+pub fn SpotLight::as_entity(Self) -> SceneEntity
+pub fn SpotLight::children(Self) -> Array[&SceneNode]
+pub fn SpotLight::light_type(Self) -> String
+pub fn SpotLight::name(Self) -> String
+pub fn SpotLight::parent(Self) -> &IWorldMatrixProvider?
+pub fn SpotLight::position(Self) -> @math.ObservableVec3
+pub fn SpotLight::rotation_quaternion(Self) -> @math.ObservableQuat
+pub fn SpotLight::scaling(Self) -> @math.ObservableVec3
+pub fn SpotLight::set_angle(Self, Double) -> Unit
+pub fn SpotLight::set_diffuse(Self, @math.Color3) -> Unit
+pub fn SpotLight::set_exponent(Self, Double) -> Unit
+pub fn SpotLight::set_intensity(Self, Double) -> Unit
+pub fn SpotLight::set_name(Self, String) -> Unit
+pub fn SpotLight::set_parent(Self, &IWorldMatrixProvider?) -> Unit
+pub fn SpotLight::set_range(Self, Double) -> Unit
+pub fn SpotLight::set_specular(Self, @math.Color3) -> Unit
+pub fn SpotLight::set_visible(Self, Bool) -> Unit
+pub fn SpotLight::visible(Self) -> Bool
+pub fn SpotLight::world_matrix(Self) -> FixedArray[Double]
+pub fn SpotLight::world_matrix_version(Self) -> Int32
+pub impl IParentable for SpotLight
+pub impl IWorldMatrixProvider for SpotLight
+pub impl SceneNode for SpotLight
 
 pub struct SurfaceContext {
   engine : EngineContext

@@ -2,20 +2,30 @@
 // src/material/standard/create-standard-material.ts
 
 ///|
-/// Standard material properties. S2 implements the solid-colour subset:
-/// diffuse + emissive colour, alpha, lighting switch and back-face culling.
-/// Every field is mutable, matching upstream's plain-data material.
+/// Standard material properties. S3 implements the lit solid/textured subset:
+/// diffuse / emissive / ambient / specular colours, alpha, alpha cutoff,
+/// diffuse texture, UV scale/offset and the lighting / culling switches. Every
+/// field is mutable, matching upstream's plain-data material.
 pub(all) struct StandardMaterialProps {
   mut diffuse_color : @math.Color3
   mut emissive_color : @math.Color3
   mut alpha : Double
   mut disable_lighting : Bool
   mut back_face_culling : Bool
+  mut specular_color : @math.Color3
+  mut specular_power : Double
+  mut ambient_color : @math.Color3
+  mut diffuse_texture : @texture.Texture2D?
+  mut diffuse_coord_index : Int32
+  mut uv_scale : (Double, Double)
+  mut uv_offset : (Double, Double)
+  mut alpha_cut_off : Double
 }
 
 ///|
-/// Create a StandardMaterial with Babylon defaults: white diffuse, no
-/// emissive, opaque, lighting enabled and back-face culling on.
+/// Create a StandardMaterial with Babylon defaults: white diffuse and specular,
+/// black emissive/ambient, opaque, lighting enabled, back-face culling on,
+/// specular power 64, identity UV transform and no diffuse texture.
 pub fn create_standard_material() -> StandardMaterialProps {
   {
     diffuse_color: { r: 1.0, g: 1.0, b: 1.0, },
@@ -23,5 +33,13 @@ pub fn create_standard_material() -> StandardMaterialProps {
     alpha: 1.0,
     disable_lighting: false,
     back_face_culling: true,
+    specular_color: { r: 1.0, g: 1.0, b: 1.0, },
+    specular_power: 64.0,
+    ambient_color: { r: 0.0, g: 0.0, b: 0.0, },
+    diffuse_texture: None,
+    diffuse_coord_index: 0,
+    uv_scale: (1.0, 1.0),
+    uv_offset: (0.0, 0.0),
+    alpha_cut_off: 0.0,
   }
 }

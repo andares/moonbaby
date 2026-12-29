@@ -4,7 +4,13 @@ package "andares/moonbaby/mesh"
 // Values
 pub fn create_box_data(options? : BoxOptions) -> BoxData
 
+pub fn create_ground_data(options? : GroundOptions) -> GroundData
+
+pub fn create_plane_data(options? : PlaneOptions) -> PlaneData
+
 pub fn create_sphere_data(options? : SphereOptions) -> SphereMeshData
+
+pub fn create_torus_data(options? : TorusOptions) -> TorusData
 
 // Errors
 
@@ -26,6 +32,41 @@ pub(all) struct BoxOptions {
 }
 pub fn BoxOptions::new(size? : Double, width? : Double, height? : Double, depth? : Double) -> Self
 
+pub(all) struct GroundData {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  uvs : FixedArray[Double]
+  indices : FixedArray[Int32]
+  vertex_count : Int32
+  index_count : Int32
+}
+
+pub(all) struct GroundOptions {
+  width : Double?
+  height : Double?
+  subdivisions : Int32?
+  min_height : Double?
+  max_height : Double?
+  uv_scale : (Double, Double)?
+}
+pub fn GroundOptions::new(width? : Double, height? : Double, subdivisions? : Int32, min_height? : Double, max_height? : Double, uv_scale? : (Double, Double)) -> Self
+
+pub(all) struct PlaneData {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  uvs : FixedArray[Double]
+  indices : FixedArray[Int32]
+  vertex_count : Int32
+  index_count : Int32
+}
+
+pub(all) struct PlaneOptions {
+  size : Double?
+  width : Double?
+  height : Double?
+}
+pub fn PlaneOptions::new(size? : Double, width? : Double, height? : Double) -> Self
+
 pub(all) struct SphereMeshData {
   positions : FixedArray[Double]
   normals : FixedArray[Double]
@@ -43,6 +84,22 @@ pub(all) struct SphereOptions {
   diameter_z : Double?
 }
 pub fn SphereOptions::new(segments? : Int32, diameter? : Double, diameter_x? : Double, diameter_y? : Double, diameter_z? : Double) -> Self
+
+pub(all) struct TorusData {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  uvs : FixedArray[Double]
+  indices : FixedArray[Int32]
+  vertex_count : Int32
+  index_count : Int32
+}
+
+pub(all) struct TorusOptions {
+  diameter : Double?
+  thickness : Double?
+  tessellation : Int32?
+}
+pub fn TorusOptions::new(diameter? : Double, thickness? : Double, tessellation? : Int32) -> Self
 
 // Type aliases
 

@@ -237,3 +237,95 @@ test "parented camera composes parent world matrix and refreshes on ancestor mot
     assert_true(close(cam.world_matrix()[i], local_of_cam[i]))
   }
 }
+
+///|
+test "set_camera_limits clamps the current pose and zeroes inertia" {
+  let camera = @core.create_arc_rotate_camera(0.5, 1.0, 10.0, {
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+  })
+  camera.set_inertial_radius_offset(0.5)
+  let dispose = @core.set_camera_limits(
+    camera,
+    @core.ArcRotateCameraLimits::new(
+      lower_alpha_limit=0.0,
+      upper_alpha_limit=1.0,
+      lower_beta_limit=0.2,
+      upper_beta_limit=2.0,
+      lower_radius_limit=2.0,
+      upper_radius_limit=5.0,
+    ),
+  )
+  assert_eq(camera.radius, 5.0)
+  assert_eq(camera.inertial_radius_offset, 0.0)
+  assert_eq(camera.lower_radius_limit, Some(2.0))
+  assert_eq(camera.upper_radius_limit, Some(5.0))
+  assert_eq(camera.lower_beta_limit, Some(0.2))
+  assert_eq(camera.upper_beta_limit, Some(2.0))
+  assert_eq(camera.lower_alpha_limit, Some(0.0))
+  assert_eq(camera.upper_alpha_limit, Some(1.0))
+
+  // Lower radius bound.
+  camera.set_radius(1.0)
+  assert_eq(camera.radius, 2.0)
+  // In-range pose is untouched and keeps its inertial offsets.
+  camera.set_radius(3.0)
+  camera.set_inertial_radius_offset(0.25)
+  let in_range = @core.set_camera_limits(
+    camera,
+    @core.ArcRotateCameraLimits::new(
+      lower_alpha_limit=0.0,
+      upper_alpha_limit=1.0,
+      lower_beta_limit=0.2,
+      upper_beta_limit=2.0,
+      lower_radius_limit=2.0,
+      upper_radius_limit=5.0,
+    ),
+  )
+  assert_eq(camera.radius, 3.0)
+  assert_eq(camera.inertial_radius_offset, 0.25)
+
+  // Lower beta bound.
+  camera.set_beta(0.1)
+  assert_eq(camera.beta, 0.2)
+  // Upper beta bound.
+  camera.set_beta(2.5)
+  assert_eq(camera.beta, 2.0)
+  // Lower alpha bound.
+  camera.set_alpha(-1.0)
+  assert_eq(camera.alpha, 0.0)
+  // Upper alpha bound.
+  camera.set_alpha(5.0)
+  assert_eq(camera.alpha, 1.0)
+
+  // Unbounded sides are skipped when only some limits are set.
+  let partial = @core.create_arc_rotate_camera(0.5, 1.0, 3.0, {
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+  })
+  let dispose_partial = @core.set_camera_limits(
+    partial,
+    @core.ArcRotateCameraLimits::new(),
+  )
+  partial.set_radius(100.0)
+  partial.set_beta(-5.0)
+  partial.set_alpha(9.0)
+  assert_eq(partial.radius, 100.0)
+  assert_eq(partial.beta, -5.0)
+  assert_eq(partial.alpha, 9.0)
+  dispose_partial()
+
+  // The disposer clears the limits so setters stop clamping.
+  dispose()
+  camera.set_radius(50.0)
+  assert_eq(camera.radius, 50.0)
+  assert_true(camera.lower_radius_limit is None)
+  assert_true(camera.upper_radius_limit is None)
+  assert_true(camera.lower_beta_limit is None)
+  assert_true(camera.upper_beta_limit is None)
+  assert_true(camera.lower_alpha_limit is None)
+  assert_true(camera.upper_alpha_limit is None)
+  in_range()
+}

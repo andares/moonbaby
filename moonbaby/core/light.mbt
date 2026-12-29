@@ -246,12 +246,264 @@ pub extend DirectionalLight with SceneNode::{
 }
 
 ///|
+/// A point light emitting in all directions from its node position with
+/// distance falloff (upstream `PointLight`).
+pub struct PointLight {
+  state : NodeState
+  id : Int32
+  mut diffuse : @math.Color3
+  mut specular : @math.Color3
+  mut intensity : Double
+  mut range : Double
+}
+
+///|
+/// Creates a point light at `position` with Babylon defaults: white diffuse
+/// and specular, `intensity` (default 1) and an unbounded `range`.
+pub fn create_point_light(
+  position : @math.Vec3,
+  intensity? : Double,
+) -> PointLight {
+  let state = NodeState::new("")
+  state.position.set(position.x, position.y, position.z)
+  {
+    state,
+    id: next_entity_id(),
+    diffuse: { r: 1.0, g: 1.0, b: 1.0, },
+    specular: { r: 1.0, g: 1.0, b: 1.0, },
+    intensity: intensity.unwrap_or(1.0),
+    range: 1.7976931348623157e308,
+  }
+}
+
+///|
+pub fn PointLight::light_type(_self : PointLight) -> String {
+  "point"
+}
+
+///|
+pub fn PointLight::set_intensity(self : PointLight, intensity : Double) -> Unit {
+  self.intensity = intensity
+}
+
+///|
+pub fn PointLight::set_diffuse(self : PointLight, color : @math.Color3) -> Unit {
+  self.diffuse = color
+}
+
+///|
+pub fn PointLight::set_specular(
+  self : PointLight,
+  color : @math.Color3,
+) -> Unit {
+  self.specular = color
+}
+
+///|
+pub fn PointLight::set_range(self : PointLight, range : Double) -> Unit {
+  self.range = range
+}
+
+///|
+pub impl IWorldMatrixProvider for PointLight with fn world_matrix(self) -> @math.Mat4 {
+  self.state.world_matrix()
+}
+
+///|
+pub impl IWorldMatrixProvider for PointLight with fn world_matrix_version(self) -> Int32 {
+  self.state.world_matrix_version()
+}
+
+///|
+pub impl IParentable for PointLight with fn parent(self) -> &IWorldMatrixProvider? {
+  self.state.parent()
+}
+
+///|
+pub impl IParentable for PointLight with fn set_parent(
+  self,
+  parent : &IWorldMatrixProvider?,
+) -> Unit {
+  self.state.set_parent(parent)
+}
+
+///|
+pub extend PointLight with IWorldMatrixProvider::{
+  world_matrix,
+  world_matrix_version,
+}
+
+///|
+pub extend PointLight with IParentable::{parent, set_parent}
+
+///|
+pub impl SceneNode for PointLight with fn node_state(self) -> NodeState {
+  self.state
+}
+
+///|
+pub impl SceneNode for PointLight with fn as_entity(self) -> SceneEntity {
+  SceneEntity::Light(Light::Point(self))
+}
+
+///|
+pub extend PointLight with SceneNode::{
+  name,
+  set_name,
+  children,
+  position,
+  rotation_quaternion,
+  scaling,
+  visible,
+  set_visible,
+  as_entity,
+}
+
+///|
+/// A spot light: a cone aimed along `direction` from its node position with
+/// distance falloff and cone angle/exponent shaping (upstream `SpotLight`).
+pub struct SpotLight {
+  state : NodeState
+  id : Int32
+  direction : @math.ObservableVec3
+  mut angle : Double
+  mut exponent : Double
+  mut diffuse : @math.Color3
+  mut specular : @math.Color3
+  mut intensity : Double
+  mut range : Double
+}
+
+///|
+/// Creates a spot light at `position` aimed along `direction` with the given
+/// full cone `angle` (radians) and `exponent`, plus optional `intensity`
+/// (default 1) and an unbounded `range`.
+pub fn create_spot_light(
+  position : @math.Vec3,
+  direction : @math.Vec3,
+  angle : Double,
+  exponent : Double,
+  intensity? : Double,
+) -> SpotLight {
+  let state = NodeState::new("")
+  state.position.set(position.x, position.y, position.z)
+  {
+    state,
+    id: next_entity_id(),
+    direction: @math.ObservableVec3::new(
+      direction.x,
+      direction.y,
+      direction.z,
+      fn() { () },
+    ),
+    angle,
+    exponent,
+    diffuse: { r: 1.0, g: 1.0, b: 1.0, },
+    specular: { r: 1.0, g: 1.0, b: 1.0, },
+    intensity: intensity.unwrap_or(1.0),
+    range: 1.7976931348623157e308,
+  }
+}
+
+///|
+pub fn SpotLight::light_type(_self : SpotLight) -> String {
+  "spot"
+}
+
+///|
+pub fn SpotLight::set_intensity(self : SpotLight, intensity : Double) -> Unit {
+  self.intensity = intensity
+}
+
+///|
+pub fn SpotLight::set_diffuse(self : SpotLight, color : @math.Color3) -> Unit {
+  self.diffuse = color
+}
+
+///|
+pub fn SpotLight::set_specular(self : SpotLight, color : @math.Color3) -> Unit {
+  self.specular = color
+}
+
+///|
+pub fn SpotLight::set_range(self : SpotLight, range : Double) -> Unit {
+  self.range = range
+}
+
+///|
+pub fn SpotLight::set_angle(self : SpotLight, angle : Double) -> Unit {
+  self.angle = angle
+}
+
+///|
+pub fn SpotLight::set_exponent(self : SpotLight, exponent : Double) -> Unit {
+  self.exponent = exponent
+}
+
+///|
+pub impl IWorldMatrixProvider for SpotLight with fn world_matrix(self) -> @math.Mat4 {
+  self.state.world_matrix()
+}
+
+///|
+pub impl IWorldMatrixProvider for SpotLight with fn world_matrix_version(self) -> Int32 {
+  self.state.world_matrix_version()
+}
+
+///|
+pub impl IParentable for SpotLight with fn parent(self) -> &IWorldMatrixProvider? {
+  self.state.parent()
+}
+
+///|
+pub impl IParentable for SpotLight with fn set_parent(
+  self,
+  parent : &IWorldMatrixProvider?,
+) -> Unit {
+  self.state.set_parent(parent)
+}
+
+///|
+pub extend SpotLight with IWorldMatrixProvider::{
+  world_matrix,
+  world_matrix_version,
+}
+
+///|
+pub extend SpotLight with IParentable::{parent, set_parent}
+
+///|
+pub impl SceneNode for SpotLight with fn node_state(self) -> NodeState {
+  self.state
+}
+
+///|
+pub impl SceneNode for SpotLight with fn as_entity(self) -> SceneEntity {
+  SceneEntity::Light(Light::Spot(self))
+}
+
+///|
+pub extend SpotLight with SceneNode::{
+  name,
+  set_name,
+  children,
+  position,
+  rotation_quaternion,
+  scaling,
+  visible,
+  set_visible,
+  as_entity,
+}
+
+///|
 /// A scene light. Upstream models lights as an open `LightBase` interface with
 /// one implementation per light type; moonbaby uses a closed union so the
 /// render path can read concrete data (see docs/divergences.md).
 pub(all) enum Light {
   Hemispheric(HemisphericLight)
   Directional(DirectionalLight)
+  Point(PointLight)
+  Spot(SpotLight)
 }
 
 ///|
@@ -259,6 +511,8 @@ pub fn Light::light_type(self : Light) -> String {
   match self {
     Hemispheric(light) => light.light_type()
     Directional(light) => light.light_type()
+    Point(light) => light.light_type()
+    Spot(light) => light.light_type()
   }
 }
 
@@ -267,6 +521,8 @@ pub fn Light::id(self : Light) -> Int32 {
   match self {
     Hemispheric(light) => light.id
     Directional(light) => light.id
+    Point(light) => light.id
+    Spot(light) => light.id
   }
 }
 
@@ -275,6 +531,8 @@ pub fn Light::state(self : Light) -> NodeState {
   match self {
     Hemispheric(light) => light.state
     Directional(light) => light.state
+    Point(light) => light.state
+    Spot(light) => light.state
   }
 }
 
@@ -289,7 +547,44 @@ pub fn Light::as_node(self : Light) -> &SceneNode {
       let node : &SceneNode = light
       node
     }
+    Point(light) => {
+      let node : &SceneNode = light
+      node
+    }
+    Spot(light) => {
+      let node : &SceneNode = light
+      node
+    }
   }
+}
+
+///|
+/// Maximum number of scene lights packed into the shared lights UBO. Upstream
+/// defaults to 16 and lets `set_max_lights` raise/lower it before pipelines
+/// are compiled.
+let max_lights_cell : Ref[Int32] = { val: 16, }
+
+///|
+/// The current scene-light cap (`MAX_LIGHTS` upstream).
+pub fn max_lights() -> Int32 {
+  max_lights_cell.val
+}
+
+///|
+/// Raise or lower the maximum number of scene lights in the shared lights UBO.
+/// Must be called before scene pipelines are compiled (existing pipelines and
+/// UBOs bake the cap into their WGSL/layout), matching upstream. Raises when
+/// `n` is not a positive integer.
+pub fn set_max_lights(n : Int32) -> Unit raise MoonbabyError {
+  if n < 1 {
+    raise MoonbabyError::gpu(
+      @gpu.GpuError::new(
+        @gpu.GpuErrorKind::Unsupported,
+        "setMaxLights: expected positive integer, got " + n.to_string(),
+      ),
+    )
+  }
+  max_lights_cell.val = n
 }
 
 ///|

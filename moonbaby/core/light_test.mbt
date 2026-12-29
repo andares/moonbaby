@@ -118,3 +118,125 @@ test "write_world_light_direction normalises through the light matrix" {
   assert_eq(slot[3], 9.0)
   assert_true(close(slot[5], 1.0))
 }
+
+///|
+test "point light mirrors upstream defaults and setters" {
+  let point = @core.create_point_light({ x: 1.0, y: 2.0, z: 3.0, })
+  assert_eq(point.light_type(), "point")
+  assert_eq(point.position().x(), 1.0)
+  assert_eq(point.position().y(), 2.0)
+  assert_eq(point.position().z(), 3.0)
+  assert_eq(point.intensity, 1.0)
+  assert_eq(point.diffuse.r, 1.0)
+  assert_eq(point.specular.b, 1.0)
+  assert_eq(point.range, 1.7976931348623157e308)
+  point.set_intensity(2.5)
+  point.set_diffuse({ r: 0.2, g: 0.4, b: 0.6, })
+  point.set_specular({ r: 0.7, g: 0.8, b: 0.9, })
+  point.set_range(12.0)
+  assert_eq(point.intensity, 2.5)
+  assert_eq(point.diffuse.g, 0.4)
+  assert_eq(point.specular.b, 0.9)
+  assert_eq(point.range, 12.0)
+  assert_eq(point.world_matrix()[12], 1.0)
+  assert_true(point.world_matrix_version() >= 0)
+  assert_true(point.parent() is None)
+  let dim = @core.create_point_light(
+    { x: 0.0, y: 0.0, z: 0.0, },
+    intensity=0.25,
+  )
+  assert_eq(dim.intensity, 0.25)
+  let light = @core.Light::Point(point)
+  assert_eq(light.light_type(), "point")
+  assert_eq(light.id(), point.id)
+  assert_eq(light.state().name(), "")
+  let node = light.as_node()
+  node.set_name("p")
+  assert_eq(point.name(), "p")
+  let other = @core.create_transform_node("parent")
+  let provider : &@core.IWorldMatrixProvider = other
+  point.set_parent(Some(provider))
+  assert_true(point.parent() is Some(_))
+  point.set_parent(None)
+  match point.as_entity() {
+    @core.SceneEntity::Light(@core.Light::Point(seen)) =>
+      assert_eq(seen.range, 12.0)
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "spot light mirrors upstream defaults and setters" {
+  let spot = @core.create_spot_light(
+    { x: 1.0, y: 2.0, z: 3.0, },
+    { x: 0.0, y: -1.0, z: 0.0, },
+    0.8,
+    6.0,
+  )
+  assert_eq(spot.light_type(), "spot")
+  assert_eq(spot.position().x(), 1.0)
+  assert_eq(spot.direction.y(), -1.0)
+  assert_eq(spot.angle, 0.8)
+  assert_eq(spot.exponent, 6.0)
+  assert_eq(spot.intensity, 1.0)
+  assert_eq(spot.diffuse.g, 1.0)
+  assert_eq(spot.specular.r, 1.0)
+  assert_eq(spot.range, 1.7976931348623157e308)
+  spot.set_intensity(1.5)
+  spot.set_diffuse({ r: 0.1, g: 0.2, b: 0.3, })
+  spot.set_specular({ r: 0.4, g: 0.5, b: 0.6, })
+  spot.set_range(20.0)
+  spot.set_angle(1.1)
+  spot.set_exponent(9.0)
+  assert_eq(spot.intensity, 1.5)
+  assert_eq(spot.diffuse.b, 0.3)
+  assert_eq(spot.specular.g, 0.5)
+  assert_eq(spot.range, 20.0)
+  assert_eq(spot.angle, 1.1)
+  assert_eq(spot.exponent, 9.0)
+  spot.direction.set(0.0, 0.0, -1.0)
+  assert_eq(spot.direction.z(), -1.0)
+  assert_eq(spot.world_matrix()[12], 1.0)
+  assert_true(spot.world_matrix_version() >= 0)
+  assert_true(spot.parent() is None)
+  let dim = @core.create_spot_light(
+    { x: 0.0, y: 0.0, z: 0.0, },
+    { x: 0.0, y: -1.0, z: 0.0, },
+    0.5,
+    2.0,
+    intensity=0.75,
+  )
+  assert_eq(dim.intensity, 0.75)
+  let light = @core.Light::Spot(spot)
+  assert_eq(light.light_type(), "spot")
+  assert_eq(light.id(), spot.id)
+  assert_eq(light.state().name(), "")
+  let node = light.as_node()
+  node.set_name("s")
+  assert_eq(spot.name(), "s")
+  let other = @core.create_transform_node("parent")
+  let provider : &@core.IWorldMatrixProvider = other
+  spot.set_parent(Some(provider))
+  assert_true(spot.parent() is Some(_))
+  spot.set_parent(None)
+  match spot.as_entity() {
+    @core.SceneEntity::Light(@core.Light::Spot(seen)) =>
+      assert_eq(seen.exponent, 9.0)
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "set_max_lights updates the cap and rejects non-positive values" {
+  assert_eq(@core.max_lights(), 16)
+  @core.set_max_lights(8)
+  assert_eq(@core.max_lights(), 8)
+  let mut raised = false
+  @core.set_max_lights(0) catch {
+    @core.MoonbabyError::Gpu(_) => raised = true
+    @core.MoonbabyError::LiteError(_, _) => ()
+  }
+  assert_true(raised)
+  @core.set_max_lights(16)
+  assert_eq(@core.max_lights(), 16)
+}

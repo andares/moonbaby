@@ -35,11 +35,11 @@
 tools/ci.sh                                  # 全部门：fmt/check/test/纯层/wasm-gc/覆盖率/parity/生成物/签名门/冒烟/check_demo
 moon check --target js                       # 类型检查（默认 js）
 moon test --target js --deny-warn            # 单元测试 + doc tests
-moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/material moonbaby/core   # 纯层测试
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/material moonbaby/texture moonbaby/core   # 纯层测试
 tools/check_pure_layers.sh                   # 纯层无 JS/DOM 泄漏门
 tools/check_coverage.sh                      # 100% 分支覆盖门（全部库包）
 tools/smoke_chrome.sh                        # 无头 Chrome 冒烟（demo/00-smoke，MOONBABY_SMOKE_OK 51,102,153,255）
-tools/check_demo.sh                          # 无头 Chrome 验 demo/01-clear（像素 + CDP 拖拽轨道相机）
+tools/check_demo.sh [demo]                   # 无头 Chrome 验 demo（默认全部：01-clear、02-lit-sphere；像素 + CDP 拖拽）
 tools/build_demo_site.sh && python3 -m http.server -d _site 8080   # 构建并预览 demo 站点（/00-smoke/、/01-clear/）
 tools/fetch_upstream.sh && moon run --target native tools/parity.mbtx   # 重新生成 docs/parity.md（含 divergences 校验）
 node tools/gen_error_messages.mjs && node --test tools/error_messages_generator_test.mjs   # 重新生成上游错误文案表
@@ -61,13 +61,15 @@ moonbaby/math/             纯 MoonBit math（Vec2/3/4, Mat4, Quat, Color, Aabb,
 moonbaby/gpu/              纯 MoonBit WebGPU 形状契约（句柄/描述符/枚举/flags/错误/能力/后端 trait/Surface）
 moonbaby/gpu/js/           JS 后端（js-only）：生成签名 schema/描述符转换/逐 overload 调用壳 + 手写资源表/owner/error scope/Promise 桥
 moonbaby/gpu/mock/         纯 MoonBit 录制型 mock（调用日志 + 注入返回/失败）
-moonbaby/mesh/             纯几何数据工厂（create_box_data / create_sphere_data；js+wasm-gc）
-moonbaby/material/         纯材质属性（Material 枚举、StandardMaterialProps；js+wasm-gc）
-moonbaby/core/             纯层核心渲染闭环（engine/scene/camera/light/transform/Mesh、frame graph、standard WGSL、截图、错误表）
-moonbaby/web/              js-only DOM 边界（create_engine/start_engine/stop_engine/resize_engine/set_engine_size/attach_control）
+moonbaby/mesh/             纯几何数据工厂（create_box_data / create_sphere_data / create_ground_data / create_plane_data / create_torus_data；js+wasm-gc）
+moonbaby/texture/          纯 2D 纹理（Texture2D、像素/外部图片纹理、采样器池、mipmap、acquire/release/clone；js+wasm-gc）
+moonbaby/material/         纯材质属性（Material 枚举、StandardMaterialProps 含 diffuse 纹理/specular/ambient/uv/alphaCutOff；js+wasm-gc）
+moonbaby/core/             纯层核心渲染闭环（engine/scene/camera/light/transform/Mesh、ground/plane/torus 工厂、frame graph、standard WGSL 含纹理/高光/点光/聚光、set_camera_limits、截图、错误表）
+moonbaby/web/              js-only DOM 边界（create_engine/start_engine/stop_engine/resize_engine/set_engine_size/attach_control 含平移/触控/options/create_texture_2d_from_external_image）
 moonkit/                   andares/moonkit（平级模块）：moon.mod、LICENSE、README.md、js/
 demo/00-smoke/             纯 MoonBit 冒烟页（契约 + gpu/js）
 demo/01-clear/             S2 第一个真实渲染 demo（球+方块光照、4x MSAA、轨道相机；含 README 与 screenshot.png）
+demo/02-lit-sphere/        S3 demo（纹理球+地面+圆环、高光、四种灯光、轨道/平移/捏合/limits；含 index.html 与 screenshot.png）
 docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / divergences.md / research-render-backends.md
 skills/moonbaby/SKILL.md   moonbaby skill（babylite skill 的配套）
 tools/                     ci / check_coverage / check_pure_layers / smoke_chrome / check_demo / build_demo_site / fetch_upstream /

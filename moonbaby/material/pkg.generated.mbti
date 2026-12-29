@@ -3,6 +3,7 @@ package "andares/moonbaby/material"
 
 import {
   "andares/moonbaby/math",
+  "andares/moonbaby/texture",
 }
 
 // Values
@@ -21,6 +22,14 @@ pub(all) struct StandardMaterialProps {
   mut alpha : Double
   mut disable_lighting : Bool
   mut back_face_culling : Bool
+  mut specular_color : @math.Color3
+  mut specular_power : Double
+  mut ambient_color : @math.Color3
+  mut diffuse_texture : @texture.Texture2D?
+  mut diffuse_coord_index : Int32
+  mut uv_scale : (Double, Double)
+  mut uv_offset : (Double, Double)
+  mut alpha_cut_off : Double
 }
 
 // Type aliases

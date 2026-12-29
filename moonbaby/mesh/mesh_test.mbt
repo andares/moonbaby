@@ -248,3 +248,130 @@ test "create_sphere_data clamps segments to the upstream minimum of 3" {
   assert_true(close(sum(clamped.positions), 1.5388417840003967, 1.0e-4))
   assert_eq(sum_int(clamped.indices), 9750)
 }
+
+///|
+test "create_ground_data matches upstream flat ground defaults" {
+  let ground = @mesh.create_ground_data()
+  assert_eq(ground.vertex_count, 4)
+  assert_eq(ground.index_count, 6)
+  assert_head(
+    ground.positions,
+    [-0.5, 0.0, 0.5, 0.5, 0.0, 0.5, -0.5, 0.0, -0.5, 0.5, 0.0, -0.5],
+    1.0e-6,
+  )
+  assert_head(
+    ground.normals,
+    [0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0],
+    1.0e-6,
+  )
+  assert_head(ground.uvs, [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0], 1.0e-6)
+  for i in 0..<6 {
+    assert_eq(ground.indices[i], [3, 1, 0, 2, 3, 0][i])
+  }
+  assert_true(close(sum(ground.positions), 0.0, 1.0e-6))
+  assert_eq(sum_int(ground.indices), 9)
+}
+
+///|
+test "create_ground_data honours width/height/subdivisions/uvScale" {
+  let ground = @mesh.create_ground_data(
+    options=@mesh.GroundOptions::new(
+      width=4.0,
+      height=2.0,
+      subdivisions=2,
+      uv_scale=(3.0, 2.0),
+    ),
+  )
+  assert_eq(ground.vertex_count, 9)
+  assert_eq(ground.index_count, 24)
+  assert_head(
+    ground.positions,
+    [-2.0, 0.0, 1.0, 0.0, 0.0, 1.0, 2.0, 0.0, 1.0, -2.0, 0.0, 0.0],
+    1.0e-6,
+  )
+  assert_head(
+    ground.uvs,
+    [0.0, 2.0, 1.5, 2.0, 3.0, 2.0, 0.0, 1.0, 1.5, 1.0, 3.0, 1.0],
+    1.0e-6,
+  )
+  for i in 0..<12 {
+    assert_eq(ground.indices[i], [4, 1, 0, 3, 4, 0, 5, 2, 1, 4, 5, 1][i])
+  }
+  assert_true(close(sum(ground.positions), 0.0, 1.0e-6))
+  assert_eq(sum_int(ground.indices), 96)
+  // A non-positive subdivision count clamps to 1 (upstream would divide by 0).
+  let clamped = @mesh.create_ground_data(
+    options=@mesh.GroundOptions::new(subdivisions=0),
+  )
+  assert_eq(clamped.vertex_count, 4)
+}
+
+///|
+test "create_plane_data matches upstream plane defaults and options" {
+  let plane = @mesh.create_plane_data()
+  assert_eq(plane.vertex_count, 4)
+  assert_eq(plane.index_count, 6)
+  assert_head(
+    plane.positions,
+    [-0.5, -0.5, 0.0, 0.5, -0.5, 0.0, 0.5, 0.5, 0.0, -0.5, 0.5, 0.0],
+    1.0e-6,
+  )
+  assert_head(
+    plane.normals,
+    [0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0],
+    1.0e-6,
+  )
+  assert_head(plane.uvs, [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0], 1.0e-6)
+  for i in 0..<6 {
+    assert_eq(plane.indices[i], [0, 1, 2, 0, 2, 3][i])
+  }
+  let sized = @mesh.create_plane_data(
+    options=@mesh.PlaneOptions::new(width=2.0, height=3.0),
+  )
+  assert_head(
+    sized.positions,
+    [-1.0, -1.5, 0.0, 1.0, -1.5, 0.0, 1.0, 1.5, 0.0, -1.0, 1.5, 0.0],
+    1.0e-6,
+  )
+  let square = @mesh.create_plane_data(
+    options=@mesh.PlaneOptions::new(size=2.0),
+  )
+  assert_head(
+    square.positions,
+    [-1.0, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0],
+    1.0e-6,
+  )
+  assert_eq(sum_int(sized.indices), 8)
+}
+
+///|
+test "create_torus_data matches upstream torus defaults and options" {
+  let torus = @mesh.create_torus_data()
+  assert_eq(torus.vertex_count, 289)
+  assert_eq(torus.index_count, 1734)
+  assert_true(close(sum(torus.positions), 8.25, 1.0e-4))
+  assert_true(close(sum(torus.normals), -1.0, 1.0e-4))
+  assert_true(close(sum(torus.uvs), 289.0, 1.0e-3))
+  assert_eq(sum_int(torus.indices), 249696)
+  let small = @mesh.create_torus_data(
+    options=@mesh.TorusOptions::new(diameter=2.0, thickness=0.5, tessellation=4),
+  )
+  assert_eq(small.vertex_count, 25)
+  assert_eq(small.index_count, 150)
+  assert_true(close(sum(small.positions), 4.75, 1.0e-4))
+  assert_true(close(sum(small.normals), -1.0, 1.0e-4))
+  assert_true(close(sum(small.uvs), 25.0, 1.0e-4))
+  assert_eq(sum_int(small.indices), 1800)
+  assert_head(
+    small.uvs,
+    [0.0, 1.0, 0.0, 0.75, 0.0, 0.5, 0.0, 0.25, 0.0, 0.0],
+    1.0e-6,
+  )
+  for i in 0..<12 {
+    assert_eq(small.indices[i], [0, 1, 5, 1, 6, 5, 1, 2, 6, 2, 7, 6][i])
+  }
+  let clamped = @mesh.create_torus_data(
+    options=@mesh.TorusOptions::new(tessellation=0),
+  )
+  assert_eq(clamped.vertex_count, 4)
+}

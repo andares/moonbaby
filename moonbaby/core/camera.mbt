@@ -29,6 +29,12 @@ pub struct ArcRotateCamera {
   mut inertial_radius_offset : Double
   mut inertial_panning_x : Double
   mut inertial_panning_y : Double
+  mut lower_alpha_limit : Double?
+  mut upper_alpha_limit : Double?
+  mut lower_beta_limit : Double?
+  mut upper_beta_limit : Double?
+  mut lower_radius_limit : Double?
+  mut upper_radius_limit : Double?
   dirty : DirtyFlag
   world_matrix : @math.Mat4
   mut world_matrix_version : Int32
@@ -75,6 +81,12 @@ pub fn create_arc_rotate_camera(
     inertial_radius_offset: 0.0,
     inertial_panning_x: 0.0,
     inertial_panning_y: 0.0,
+    lower_alpha_limit: None,
+    upper_alpha_limit: None,
+    lower_beta_limit: None,
+    upper_beta_limit: None,
+    lower_radius_limit: None,
+    upper_radius_limit: None,
     dirty,
     world_matrix: @math.create_identity_mat4(),
     world_matrix_version: 0,
@@ -91,17 +103,76 @@ pub fn ArcRotateCamera::set_name(
 }
 
 ///|
+
+///|
+/// Clamps the camera pose into its configured alpha/beta/radius limits in
+/// place, zeroing the matching inertial offset when a bound is hit so momentum
+/// cannot keep driving into the wall (upstream `clampCameraToLimits`).
+fn ArcRotateCamera::clamp_to_limits(self : ArcRotateCamera) -> Unit {
+  match self.lower_radius_limit {
+    Some(limit) =>
+      if self.radius < limit {
+        self.radius = limit
+        self.inertial_radius_offset = 0.0
+      }
+    None => ()
+  }
+  match self.upper_radius_limit {
+    Some(limit) =>
+      if self.radius > limit {
+        self.radius = limit
+        self.inertial_radius_offset = 0.0
+      }
+    None => ()
+  }
+  match self.lower_beta_limit {
+    Some(limit) =>
+      if self.beta < limit {
+        self.beta = limit
+        self.inertial_beta_offset = 0.0
+      }
+    None => ()
+  }
+  match self.upper_beta_limit {
+    Some(limit) =>
+      if self.beta > limit {
+        self.beta = limit
+        self.inertial_beta_offset = 0.0
+      }
+    None => ()
+  }
+  match self.lower_alpha_limit {
+    Some(limit) =>
+      if self.alpha < limit {
+        self.alpha = limit
+        self.inertial_alpha_offset = 0.0
+      }
+    None => ()
+  }
+  match self.upper_alpha_limit {
+    Some(limit) =>
+      if self.alpha > limit {
+        self.alpha = limit
+        self.inertial_alpha_offset = 0.0
+      }
+    None => ()
+  }
+}
+
+///|
 pub fn ArcRotateCamera::set_alpha(
   self : ArcRotateCamera,
   alpha : Double,
 ) -> Unit {
   self.alpha = alpha
+  self.clamp_to_limits()
   self.dirty.dirty = true
 }
 
 ///|
 pub fn ArcRotateCamera::set_beta(self : ArcRotateCamera, beta : Double) -> Unit {
   self.beta = beta
+  self.clamp_to_limits()
   self.dirty.dirty = true
 }
 
@@ -111,6 +182,7 @@ pub fn ArcRotateCamera::set_radius(
   radius : Double,
 ) -> Unit {
   self.radius = radius
+  self.clamp_to_limits()
   self.dirty.dirty = true
 }
 
@@ -432,4 +504,64 @@ pub fn get_view_projection_matrix(
 pub fn get_camera_position(camera : Camera) -> @math.Vec3 {
   let w = camera.world_matrix()
   { x: w[12], y: w[13], z: w[14], }
+}
+
+///|
+/// Orbit limits for `set_camera_limits`; `None` leaves that side unbounded
+/// (and clears a previously-set bound on that side).
+pub(all) struct ArcRotateCameraLimits {
+  lower_alpha_limit : Double?
+  upper_alpha_limit : Double?
+  lower_beta_limit : Double?
+  upper_beta_limit : Double?
+  lower_radius_limit : Double?
+  upper_radius_limit : Double?
+}
+
+///|
+/// Creates camera limits; every field is optional and `None` means unbounded.
+pub fn ArcRotateCameraLimits::new(
+  lower_alpha_limit? : Double,
+  upper_alpha_limit? : Double,
+  lower_beta_limit? : Double,
+  upper_beta_limit? : Double,
+  lower_radius_limit? : Double,
+  upper_radius_limit? : Double,
+) -> ArcRotateCameraLimits {
+  {
+    lower_alpha_limit,
+    upper_alpha_limit,
+    lower_beta_limit,
+    upper_beta_limit,
+    lower_radius_limit,
+    upper_radius_limit,
+  }
+}
+
+///|
+/// Configure orbit/zoom limits on an `ArcRotateCamera`: stores the provided
+/// bounds, clamps the current pose into range immediately (zeroing inertia at
+/// the hit bound) and makes the alpha/beta/radius setters self-clamp, matching
+/// upstream `setCameraLimits`. Returns a disposer that clears the limits.
+pub fn set_camera_limits(
+  camera : ArcRotateCamera,
+  limits : ArcRotateCameraLimits,
+  scene? : SceneContext,
+) -> () -> Unit {
+  let _ = scene
+  camera.lower_alpha_limit = limits.lower_alpha_limit
+  camera.upper_alpha_limit = limits.upper_alpha_limit
+  camera.lower_beta_limit = limits.lower_beta_limit
+  camera.upper_beta_limit = limits.upper_beta_limit
+  camera.lower_radius_limit = limits.lower_radius_limit
+  camera.upper_radius_limit = limits.upper_radius_limit
+  camera.clamp_to_limits()
+  fn() -> Unit {
+    camera.lower_alpha_limit = None
+    camera.upper_alpha_limit = None
+    camera.lower_beta_limit = None
+    camera.upper_beta_limit = None
+    camera.lower_radius_limit = None
+    camera.upper_radius_limit = None
+  }
 }

@@ -66,3 +66,98 @@ pub(all) struct SphereMeshData {
   vertex_count : Int32
   index_count : Int32
 }
+
+///|
+/// Options for `create_ground_data` (upstream `GroundOptions`). `min_height`
+/// and `max_height` belong to the heightmap loader (not ported in S3) and are
+/// kept for interface parity.
+pub(all) struct GroundOptions {
+  width : Double?
+  height : Double?
+  subdivisions : Int32?
+  min_height : Double?
+  max_height : Double?
+  uv_scale : (Double, Double)?
+}
+
+///|
+/// Creates ground options; every field is optional and `None` means "unset".
+pub fn GroundOptions::new(
+  width? : Double,
+  height? : Double,
+  subdivisions? : Int32,
+  min_height? : Double,
+  max_height? : Double,
+  uv_scale? : (Double, Double),
+) -> GroundOptions {
+  { width, height, subdivisions, min_height, max_height, uv_scale, }
+}
+
+///|
+/// CPU data for a ground grid (subdivision × subdivision quads in the XZ plane).
+pub(all) struct GroundData {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  uvs : FixedArray[Double]
+  indices : FixedArray[Int32]
+  vertex_count : Int32
+  index_count : Int32
+}
+
+///|
+/// Options for `create_plane_data` (upstream `PlaneOptions`).
+pub(all) struct PlaneOptions {
+  size : Double?
+  width : Double?
+  height : Double?
+}
+
+///|
+/// Creates plane options; every field is optional and `None` means "unset".
+pub fn PlaneOptions::new(
+  size? : Double,
+  width? : Double,
+  height? : Double,
+) -> PlaneOptions {
+  { size, width, height, }
+}
+
+///|
+/// CPU data for a plane (unit quad in the XY plane, normal -Z).
+pub(all) struct PlaneData {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  uvs : FixedArray[Double]
+  indices : FixedArray[Int32]
+  vertex_count : Int32
+  index_count : Int32
+}
+
+///|
+/// Options for `create_torus_data` (upstream `TorusOptions`).
+pub(all) struct TorusOptions {
+  diameter : Double?
+  thickness : Double?
+  tessellation : Int32?
+}
+
+///|
+/// Creates torus options; every field is optional and `None` means "unset".
+pub fn TorusOptions::new(
+  diameter? : Double,
+  thickness? : Double,
+  tessellation? : Int32,
+) -> TorusOptions {
+  { diameter, thickness, tessellation, }
+}
+
+///|
+/// CPU data for a torus.
+pub(all) struct TorusData {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  uvs : FixedArray[Double]
+  indices : FixedArray[Int32]
+  vertex_count : Int32
+  index_count : Int32
+}

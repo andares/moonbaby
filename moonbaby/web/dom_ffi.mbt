@@ -90,3 +90,14 @@ extern "js" fn js_weak_map_get(
   map : @js.JsValue,
   key : @core.SurfaceContext,
 ) -> @js.JsValue = "(m, k) => m.get(k)"
+
+///|
+/// Length of a JS array-like (`e.changedTouches` / `e.touches`); 0 when
+/// missing or nullish.
+extern "js" fn js_array_len(value : @js.JsValue) -> Int32 =
+  #|(v) => (v && typeof v.length === 'number') ? v.length : 0
+
+///|
+/// Reads element `index` of a JS array-like, or `null` when out of range.
+extern "js" fn js_array_at(value : @js.JsValue, index : Int32) -> @js.JsValue =
+  #|(v, i) => (v && i >= 0 && i < v.length) ? v[i] : null

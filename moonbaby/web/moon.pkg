@@ -2,13 +2,16 @@ import {
   "andares/moonbaby/core",
   "andares/moonbaby/gpu",
   "andares/moonbaby/gpu/js" @gpu_js,
+  "andares/moonbaby/texture",
   "andares/moonkit/js",
+  "moonbitlang/core/math" @cmath,
 }
 
 import {
   "andares/moonbaby/core",
   "andares/moonbaby/gpu/mock",
   "andares/moonbaby/material",
+  "andares/moonbaby/texture",
   "andares/moonkit/js",
 } for "test"
 

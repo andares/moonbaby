@@ -6,6 +6,7 @@
 pub struct MeshGpu {
   positions : @gpu.Buffer
   normals : @gpu.Buffer
+  uvs : @gpu.Buffer?
   indices : @gpu.Buffer
   vertex_count : Int32
   index_count : Int32
@@ -82,8 +83,9 @@ fn create_index_buffer(
 
 ///|
 /// Uploads geometry to GPU buffers and returns a Mesh. The caller must assign
-/// a material before the mesh is rendered; `uvs` is accepted for API parity
-/// but S2's shader does not sample textures yet.
+/// a material before the mesh is rendered. When `uvs` is non-empty it is
+/// uploaded as an extra `float32x2` vertex buffer at `@location(2)` for
+/// texture sampling.
 pub fn create_mesh_from_data(
   engine : EngineContext,
   name : String,
@@ -92,7 +94,6 @@ pub fn create_mesh_from_data(
   indices : FixedArray[Int32],
   uvs? : FixedArray[Double],
 ) -> Mesh {
-  let _ = uvs
   let device = engine.device
   let queue = device.queue()
   let positions_buffer = create_vertex_buffer(
@@ -107,6 +108,15 @@ pub fn create_mesh_from_data(
     normals,
     name + "-normals",
   )
+  let uvs_buffer = match uvs {
+    Some(values) =>
+      if values.length() > 0 {
+        Some(create_vertex_buffer(device, queue, values, name + "-uvs"))
+      } else {
+        None
+      }
+    None => None
+  }
   let indices_buffer = create_index_buffer(
     device,
     queue,
@@ -125,6 +135,7 @@ pub fn create_mesh_from_data(
     gpu: MeshGpu::{
       positions: positions_buffer,
       normals: normals_buffer,
+      uvs: uvs_buffer,
       indices: indices_buffer,
       vertex_count: positions.length() / 3,
       index_count: indices.length(),
@@ -171,6 +182,66 @@ pub fn create_sphere(
 }
 
 ///|
+/// Create a ground mesh (XZ grid). Caller must assign material.
+pub fn create_ground(
+  engine : EngineContext,
+  options? : @mesh.GroundOptions,
+) -> Mesh {
+  let data = match options {
+    Some(o) => @mesh.create_ground_data(options=o)
+    None => @mesh.create_ground_data()
+  }
+  create_mesh_from_data(
+    engine,
+    "ground",
+    data.positions,
+    data.normals,
+    data.indices,
+    uvs=data.uvs,
+  )
+}
+
+///|
+/// Create a plane mesh (XY quad, -Z normal). Caller must assign material.
+pub fn create_plane(
+  engine : EngineContext,
+  options? : @mesh.PlaneOptions,
+) -> Mesh {
+  let data = match options {
+    Some(o) => @mesh.create_plane_data(options=o)
+    None => @mesh.create_plane_data()
+  }
+  create_mesh_from_data(
+    engine,
+    "plane",
+    data.positions,
+    data.normals,
+    data.indices,
+    uvs=data.uvs,
+  )
+}
+
+///|
+/// Create a torus mesh. Caller must assign material.
+pub fn create_torus(
+  engine : EngineContext,
+  options? : @mesh.TorusOptions,
+) -> Mesh {
+  let data = match options {
+    Some(o) => @mesh.create_torus_data(options=o)
+    None => @mesh.create_torus_data()
+  }
+  create_mesh_from_data(
+    engine,
+    "torus",
+    data.positions,
+    data.normals,
+    data.indices,
+    uvs=data.uvs,
+  )
+}
+
+///|
 /// Assigns the mesh's material (upstream writes `mesh.material` directly).
 pub fn Mesh::set_material(self : Mesh, material : @material.Material) -> Unit {
   self.material = Some(material)
@@ -184,6 +255,10 @@ fn Mesh::release_gpu(self : Mesh) -> Unit {
     self.disposed = true
     self.gpu.positions.destroy()
     self.gpu.normals.destroy()
+    match self.gpu.uvs {
+      Some(buffer) => buffer.destroy()
+      None => ()
+    }
     self.gpu.indices.destroy()
   }
 }

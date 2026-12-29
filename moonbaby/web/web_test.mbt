@@ -31,6 +31,8 @@ extern "js" fn fake_install() -> Unit =
   #|        queue: {
   #|          submit() { state.submitted += 1; },
   #|          writeBuffer() {},
+  #|          writeTexture() { state.calls.push('writeTexture'); },
+  #|          copyExternalImageToTexture() { state.calls.push('copyExternalImageToTexture'); },
   #|          onSubmittedWorkDone() { return Promise.resolve(); },
   #|        },
   #|        createBuffer(d) {
@@ -56,6 +58,7 @@ extern "js" fn fake_install() -> Unit =
   #|        createPipelineLayout() { return {}; },
   #|        createBindGroup() { return {}; },
   #|        createRenderPipeline() { return { getBindGroupLayout() { return {}; } }; },
+  #|        createSampler() { return {}; },
   #|        createCommandEncoder() {
   #|          return {
   #|            beginRenderPass() {
@@ -175,10 +178,59 @@ extern "js" fn fake_dispatch(
 ) -> Bool =
   #|(c, ev, x, y, btn, dy) => {
   #|  const list = (c._listeners[ev] || []).slice();
-  #|  const e = { clientX: x, clientY: y, button: btn, deltaY: dy, pointerId: 7, _prevented: false,
+  #|  const e = { clientX: x, clientY: y, button: btn, deltaY: dy, pointerId: 7, pointerType: 'mouse', _prevented: false,
   #|    preventDefault() { this._prevented = true; } };
   #|  for (const cb of list) cb(e);
   #|  return e._prevented;
+  #|}
+
+///|
+extern "js" fn fake_dispatch_pointer(
+  canvas : @js.JsValue,
+  event : String,
+  client_x : Double,
+  client_y : Double,
+  button : Int32,
+  pointer_type : String,
+) -> Bool =
+  #|(c, ev, x, y, btn, pointerType) => {
+  #|  const list = (c._listeners[ev] || []).slice();
+  #|  const e = { clientX: x, clientY: y, button: btn, deltaY: 0, pointerId: 7, pointerType, _prevented: false,
+  #|    preventDefault() { this._prevented = true; } };
+  #|  for (const cb of list) cb(e);
+  #|  return e._prevented;
+  #|}
+
+///|
+extern "js" fn fake_dispatch_touch(
+  canvas : @js.JsValue,
+  event : String,
+  touch_list : String,
+) -> Bool =
+  #|(c, ev, spec) => {
+  #|  const list = (c._listeners[ev] || []).slice();
+  #|  const touches = (spec || '').split(';').filter(Boolean).map((part) => {
+  #|    const [id, x, y] = part.split(',').map(Number);
+  #|    return { identifier: id, clientX: x, clientY: y };
+  #|  });
+  #|  const e = { changedTouches: touches, touches, _prevented: false,
+  #|    preventDefault() { this._prevented = true; } };
+  #|  for (const cb of list) cb(e);
+  #|  return e._prevented;
+  #|}
+
+///|
+extern "js" fn fake_set_external_image(spec : String) -> @js.JsValue =
+  #|(spec) => {
+  #|  const [kind, w, h] = spec.split(',');
+  #|  const value = {};
+  #|  if (kind === 'display') { value.displayWidth = Number(w); value.displayHeight = Number(h); }
+  #|  else if (kind === 'video') { value.videoWidth = Number(w); value.videoHeight = Number(h); }
+  #|  else if (kind === 'natural') { value.naturalWidth = Number(w); value.naturalHeight = Number(h); }
+  #|  else if (kind === 'width') { value.width = Number(w); value.height = Number(h); }
+  #|  else if (kind === 'fraction') { value.width = 2.5; value.height = 2; }
+  #|  else { value.bogus = true; }
+  #|  return value;
   #|}
 
 ///|

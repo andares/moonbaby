@@ -18,10 +18,10 @@ echo "== pure layers (no JS/DOM leakage)"
 tools/check_pure_layers.sh
 
 echo "== moon check --deny-warn --target wasm-gc (pure packages)"
-moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/material moonbaby/core
+moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/material moonbaby/texture moonbaby/core
 
 echo "== moon test --target wasm-gc --deny-warn (pure packages)"
-moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/material moonbaby/core
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/material moonbaby/texture moonbaby/core
 
 echo "== coverage (100% branch, library packages)"
 tools/check_coverage.sh

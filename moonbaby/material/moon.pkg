@@ -1,3 +1,4 @@
 import {
   "andares/moonbaby/math",
+  "andares/moonbaby/texture",
 }

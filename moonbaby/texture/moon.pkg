@@ -1,0 +1,12 @@
+import {
+  "andares/moonbaby/gpu",
+}
+
+import {
+  "andares/moonbaby/gpu/mock",
+} for "test"
+
+import {
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/gpu/mock",
+} for "wbtest"

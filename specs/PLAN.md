@@ -15,7 +15,11 @@
   - 治理：`docs/divergences.md` 成为上游差异唯一登记处（AGENTS 硬规则 11），`tools/parity.mbtx` 校验并产出 `partial` 状态（110 `ported` + 58 `partial`）。
   - demo：`demo/01-clear` 通过 `tools/check_demo.sh`（DOM `MOONBABY_DEMO01_OK`、中心像素 ≠ 角像素、CDP 拖拽后帧 hash 变化）与 `tools/ci.sh` 全部门。
   - 补漏收口：完整 `IWorldMatrixProvider` / `IParentable` 父级体系、相机层级与审查残留修复（spec：`specs/根据上面的测评提供完整解决的方案-还有哪些漏的全部要补上.md`；证据见 `.agents/memory/FINISHED.md` 对应补漏记录与 change record）。
-- **下一步 S3**：按 `docs/plan-v2.md` §3 主题为「几何工厂 + Standard 材质 + 纹理基础」→ `demo/02-lit-sphere`；先写 `specs/S3-*.md`。S2 已提前完成 S3 的部分内容（`create_box` / `create_sphere` 工厂、Standard 材质的半球/方向漫反射光照、`create_default_camera`、全量 `decode_error` 文案表），写 S3 spec 前查 `docs/parity.md`（`ported` / `partial`）与 `docs/divergences.md`，避免重复实现或覆盖已登记的差异。S3 剩余重点：ground / plane / torus 工厂（`plan-v2` 原定 sphere/box/ground/torus/plane 中的其余三个 + 工厂其余部分）、Standard 材质纹理（`Texture2D` 基础、diffuse texture、sampler、specular 与剩余属性、纹理 dirty 机制）与 `Texture` 基础。
+- **S3 已完成**（2026-12-30 收口验收）：几何工厂补齐 + Standard 材质高光/纹理 + 纹理基础 + 相机/灯光补漏。spec：`specs/准备第三阶段的规划spec.md`；证据见 `.agents/memory/FINISHED.md` 与对应 change record。
+  - 包：`moonbaby/mesh`（新增 `create_ground_data` / `create_plane_data` / `create_torus_data` 与选项类型）、`moonbaby/texture`（新纯包：`Texture2D` / 像素与外部图片纹理 / 采样器池 / mipmap 生成 / 引用计数 `acquire_texture` / `release_texture` / `clone_texture_2d`）、`moonbaby/material`（`StandardMaterialProps` 扩展 specular / ambient / diffuse 纹理 / uv 变换 / alpha 裁剪）、`moonbaby/core`（`create_ground` / `create_plane` / `create_torus`、UV 顶点流、点光/聚光与 `set_max_lights`、`set_camera_limits`、自写 WGSL 扩展纹理采样 + Blinn-Phong 高光 + 环境光 + alpha 裁剪 + 点/聚光衰减、材质/纹理 build-time 重建）、`moonbaby/web`（`attach_control` 平移/触控捏合/`AttachControlOptions`、`create_texture_2d_from_external_image`）。
+  - demo 与验收：`demo/02-lit-sphere`（纹理球 + 地面 + 圆环、四种灯光、轨道相机 + 平移/捏合/limits），`tools/check_demo.sh` 支持多 demo（`tools/check_demo.sh [01-clear|02-lit-sphere]`）；README 补齐 demo 用法。
+  - 差异与清单：`docs/divergences.md` 新增 DIV-077–DIV-085（并更新既有行），`docs/parity.md` 125 `ported` + 68 `partial`。
+- **下一步 S4**：按 `docs/plan-v2.md` §3 主题为「PBR 核心 + WGSL 组合器 → `demo/03-pbr-sphere`」；先写 `specs/S4-*.md`，并查 `docs/parity.md` 与 `docs/divergences.md` 中 S3 留下的差异（如自写 standard WGSL 与上游 `standard-template` 逐字节对齐、`createDevice` / `createSurface` / `add_render_pass` 等延后项）。
 
 ## Open questions
 

@@ -1,0 +1,82 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby/texture"
+
+import {
+  "andares/moonbaby/gpu",
+}
+
+// Values
+pub fn acquire_texture(Texture2D) -> Unit
+
+pub fn clone_texture_2d(Texture2D, u_scale? : Double, v_scale? : Double, u_offset? : Double, v_offset? : Double, u_ang? : Double) -> Texture2D
+
+pub fn create_texture_2d_from_external_source(@gpu.Device, @gpu.ExternalImageSource, Int32, Int32, options? : ExternalImageTexture2DOptions) -> Texture2D raise TextureError
+
+pub fn create_texture_2d_from_pixels(@gpu.Device, Bytes?, Int32, Int32, options? : PixelsTexture2DOptions) -> Texture2D raise TextureError
+
+pub fn generate_mipmaps(@gpu.Device, @gpu.Texture, @gpu.TextureFormat) -> Unit
+
+pub fn get_or_create_sampler(@gpu.Device, descriptor? : @gpu.SamplerDescriptor) -> @gpu.Sampler
+
+pub fn mip_level_count(Int32, Int32) -> Int32
+
+pub fn release_texture(Texture2D) -> Bool
+
+// Errors
+pub suberror TextureError {
+  InvalidSize(String)
+  DataTooShort(String)
+}
+pub fn TextureError::message(Self) -> String
+
+// Types and methods
+pub(all) struct ExternalImageTexture2DOptions {
+  mip_maps : Bool?
+  address_mode_u : @gpu.AddressMode?
+  address_mode_v : @gpu.AddressMode?
+  min_filter : @gpu.FilterMode?
+  mag_filter : @gpu.FilterMode?
+  invert_y : Bool?
+  srgb : Bool?
+  premultiply_alpha : Bool?
+}
+pub fn ExternalImageTexture2DOptions::new(mip_maps? : Bool, address_mode_u? : @gpu.AddressMode, address_mode_v? : @gpu.AddressMode, min_filter? : @gpu.FilterMode, mag_filter? : @gpu.FilterMode, invert_y? : Bool, srgb? : Bool, premultiply_alpha? : Bool) -> Self
+
+pub(all) struct PixelsTexture2DOptions {
+  address_mode_u : @gpu.AddressMode?
+  address_mode_v : @gpu.AddressMode?
+  min_filter : @gpu.FilterMode?
+  mag_filter : @gpu.FilterMode?
+  srgb : Bool?
+}
+pub fn PixelsTexture2DOptions::new(address_mode_u? : @gpu.AddressMode, address_mode_v? : @gpu.AddressMode, min_filter? : @gpu.FilterMode, mag_filter? : @gpu.FilterMode, srgb? : Bool) -> Self
+
+pub struct Texture2D {
+  texture : @gpu.Texture
+  view : @gpu.TextureView
+  sampler : @gpu.Sampler
+  width : Int32
+  height : Int32
+  u_scale : Double?
+  v_scale : Double?
+  u_offset : Double?
+  v_offset : Double?
+  u_ang : Double?
+  invert_y : Bool?
+}
+
+pub(all) struct Texture2DOptions {
+  mip_maps : Bool?
+  address_mode_u : @gpu.AddressMode?
+  address_mode_v : @gpu.AddressMode?
+  min_filter : @gpu.FilterMode?
+  mag_filter : @gpu.FilterMode?
+  invert_y : Bool?
+  srgb : Bool?
+  premultiply_alpha : Bool?
+}
+pub fn Texture2DOptions::new(mip_maps? : Bool, address_mode_u? : @gpu.AddressMode, address_mode_v? : @gpu.AddressMode, min_filter? : @gpu.FilterMode, mag_filter? : @gpu.FilterMode, invert_y? : Bool, srgb? : Bool, premultiply_alpha? : Bool) -> Self
+
+// Type aliases
+
+// Traits

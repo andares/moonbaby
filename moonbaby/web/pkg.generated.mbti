@@ -3,15 +3,18 @@ package "andares/moonbaby/web"
 
 import {
   "andares/moonbaby/core",
+  "andares/moonbaby/texture",
   "andares/moonkit/js",
 }
 
 // Values
-pub fn attach_control(@core.ArcRotateCamera, @js.JsValue, scene? : @core.SceneContext) -> () -> Unit
+pub fn attach_control(@core.ArcRotateCamera, @js.JsValue, scene? : @core.SceneContext, options? : AttachControlOptions) -> () -> Unit
 
 pub fn bind_surface_canvas(@core.SurfaceContext, @js.JsValue) -> Unit
 
 pub fn create_engine(@js.JsValue, options? : @core.SurfaceOptions, on_done~ : (@core.EngineContext) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn create_texture_2d_from_external_image(@core.EngineContext, @js.JsValue, options? : @texture.ExternalImageTexture2DOptions, on_done~ : (@texture.Texture2D) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
 
 pub fn get_canvas_by_id(String) -> @js.JsValue?
 
@@ -26,6 +29,24 @@ pub fn stop_engine(@core.EngineContext) -> Unit
 // Errors
 
 // Types and methods
+pub(all) enum ArcRotatePointerAction {
+  Rotate
+  Pan
+}
+
+pub(all) struct ArcRotatePointerMappings {
+  primary_button : ArcRotatePointerAction?
+  secondary_button : ArcRotatePointerAction?
+}
+pub fn ArcRotatePointerMappings::new(primary_button? : ArcRotatePointerAction, secondary_button? : ArcRotatePointerAction) -> Self
+
+pub(all) struct AttachControlOptions {
+  pointer_mappings : ArcRotatePointerMappings?
+  should_handle_pointer_down : ((@js.JsValue) -> Bool)?
+  is_external_drag_active : (() -> Bool)?
+  is_external_pick_pending : (() -> Bool)?
+}
+pub fn AttachControlOptions::new(pointer_mappings? : ArcRotatePointerMappings, should_handle_pointer_down? : (@js.JsValue) -> Bool, is_external_drag_active? : () -> Bool, is_external_pick_pending? : () -> Bool) -> Self
 
 // Type aliases
 

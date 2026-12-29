@@ -1,18 +1,27 @@
 #!/usr/bin/env bash
-# Checks demo/01-clear in headless Chrome (WebGPU on SwiftShader) via the
-# DevTools protocol:
-#   1. #demo01-status reaches "MOONBABY_DEMO01_OK" (fails fast on FAIL text).
-#   2. #demo01-pixel (centre pixel) differs from #demo01-corner (top-left pixel),
+# Checks one or more demos in headless Chrome (WebGPU on SwiftShader) via the
+# DevTools protocol.
+#
+#   tools/check_demo.sh                 # every registered demo
+#   tools/check_demo.sh 01-clear        # one demo
+#   tools/check_demo.sh 01-clear 02-lit-sphere
+#
+# For each demo:
+#   1. #<prefix>-status reaches "MOONBABY_DEMO<N>_OK" (fails fast on FAIL text).
+#   2. #<prefix>-pixel (centre pixel) differs from #<prefix>-corner (top-left),
 #      proving geometry rendered rather than a bare clear pass.
-#   3. A real CDP mouse drag on the canvas changes #demo01-hash (the per-frame
-#      FNV-1a checksum read back from the swapchain), proving attach_control's
-#      orbit camera moved the rendered image.
+#   3. A real CDP mouse drag on the canvas changes #<prefix>-hash (the per-frame
+#      FNV-1a checksum read back from the swapchain), proving the orbit camera
+#      moved the rendered image.
+#   4. 02-lit-sphere additionally requires the centre pixel to be chromatic
+#      (the generated red/blue checker texture sampled by the lit sphere),
+#      proving the diffuse texture reached the shader.
 #
 # Environment:
 #   CHROME           browser binary (defaults to google-chrome/chromium on PATH)
 #   SMOKE_SITE       site directory (defaults to _site; built first unless SKIP_BUILD=1)
 #   SKIP_BUILD=1     reuse an existing _site
-#   DEMO_SCREENSHOT  optional path to save a full-page PNG of the rendered demo
+#   DEMO_SCREENSHOT  optional path to save a full-page PNG of the last demo
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -36,7 +45,13 @@ if [ -z "${SKIP_BUILD:-}" ]; then
   "$root/tools/build_demo_site.sh" "$site" >/dev/null
 fi
 
+demos=("$@")
+if [ "${#demos[@]}" -eq 0 ]; then
+  demos=(01-clear 02-lit-sphere)
+fi
+
 export CHECK_DEMO_SITE_DIR="$site" CHECK_DEMO_CHROME_BIN="$chrome" CHECK_DEMO_SCREENSHOT="${DEMO_SCREENSHOT:-}"
+export CHECK_DEMO_LIST="${demos[*]}"
 exec node - <<'JS'
 const http = require('node:http');
 const fs = require('node:fs');
@@ -47,11 +62,17 @@ const { spawn } = require('node:child_process');
 const site = process.env.CHECK_DEMO_SITE_DIR;
 const chromeBin = process.env.CHECK_DEMO_CHROME_BIN;
 const screenshotPath = process.env.CHECK_DEMO_SCREENSHOT;
+const demoList = (process.env.CHECK_DEMO_LIST || '').split(/\s+/).filter(Boolean);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.map': 'application/json',
+};
+
+const DEMOS = {
+  '01-clear': { prefix: 'demo01', ok: 'MOONBABY_DEMO01_OK', texture: false },
+  '02-lit-sphere': { prefix: 'demo02', ok: 'MOONBABY_DEMO02_OK', texture: true },
 };
 
 let chrome = null;
@@ -77,6 +98,9 @@ async function fail(message) {
 }
 
 async function main() {
+  for (const name of demoList) {
+    if (!DEMOS[name]) await fail(`unknown demo '${name}'`);
+  }
   server = http.createServer((req, res) => {
     let urlPath;
     try {
@@ -106,9 +130,9 @@ async function main() {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const pageUrl = `http://127.0.0.1:${server.address().port}/01-clear/`;
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'moonbaby-demo01-'));
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'moonbaby-demo-'));
   const dbgPort = 9800 + Math.floor(Math.random() * 400);
   chrome = spawn(chromeBin, [
     '--headless=new',
@@ -164,63 +188,74 @@ async function main() {
   await send('Page.enable');
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 960, height: 720, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: pageUrl });
 
   const evalText = async (expr) => {
     const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true });
     return r.result && r.result.result ? String(r.result.result.value ?? '') : '';
   };
-  const readDom = () => evalText(`(() => {
-    const t = (id) => { const el = document.getElementById(id); return el ? el.textContent : ''; };
-    return JSON.stringify({ status: t('demo01-status'), pixel: t('demo01-pixel'), corner: t('demo01-corner'), hash: t('demo01-hash') });
-  })()`).then((s) => { try { return JSON.parse(s); } catch (_) { return { status: 'NO_DOM', pixel: '', corner: '', hash: '' }; } });
 
-  // 1. Wait for MOONBABY_DEMO01_OK.
-  let state = { status: '', pixel: '', corner: '', hash: '' };
-  let ready = false;
-  for (let i = 0; i < 90; i++) {
-    state = await readDom();
-    if (state.status.startsWith('MOONBABY_DEMO01_FAIL')) await fail(state.status);
-    if (state.status.trim() === 'MOONBABY_DEMO01_OK') { ready = true; break; }
-    await sleep(400);
-  }
-  if (!ready) await fail(`timeout waiting for MOONBABY_DEMO01_OK (last status: ${state.status})`);
+  for (const name of demoList) {
+    const cfg = DEMOS[name];
+    const readDom = () => evalText(`(() => {
+      const t = (id) => { const el = document.getElementById(id); return el ? el.textContent : ''; };
+      return JSON.stringify({ status: t(${JSON.stringify(cfg.prefix + '-status')}), pixel: t(${JSON.stringify(cfg.prefix + '-pixel')}), corner: t(${JSON.stringify(cfg.prefix + '-corner')}), hash: t(${JSON.stringify(cfg.prefix + '-hash')}) });
+    })()`).then((s) => { try { return JSON.parse(s); } catch (_) { return { status: 'NO_DOM', pixel: '', corner: '', hash: '' }; } });
 
-  // 2. Centre pixel differs from corner pixel (geometry rendered, not only background).
-  if (!state.pixel || !state.corner || state.pixel === state.corner) {
-    await fail(`centre pixel (${state.pixel}) equals corner pixel (${state.corner})`);
-  }
-  console.log(`check_demo: geometry rendered (center=${state.pixel}, corner=${state.corner})`);
+    await send('Page.navigate', { url: `${baseUrl}/${name}/` });
 
-  // 3. Real CDP mouse drag on the canvas changes the frame hash.
-  const boxStr = await evalText(`(() => { const c = document.getElementById('gpu'); const r = c.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }); })()`);
-  const { x, y } = JSON.parse(boxStr);
-  const hashBefore = state.hash;
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, buttons: 1 });
-  for (let step = 1; step <= 12; step++) {
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + step * 18, y: y - step * 6, button: 'left', buttons: 1 });
-    await sleep(40);
-  }
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 216, y: y - 72, button: 'left', clickCount: 1, buttons: 0 });
+    // 1. Wait for the OK status.
+    let state = { status: '', pixel: '', corner: '', hash: '' };
+    let ready = false;
+    for (let i = 0; i < 90; i++) {
+      state = await readDom();
+      if (state.status.includes('_FAIL')) await fail(`${name}: ${state.status}`);
+      if (state.status.trim() === cfg.ok) { ready = true; break; }
+      await sleep(400);
+    }
+    if (!ready) await fail(`${name}: timeout waiting for ${cfg.ok} (last status: ${state.status})`);
 
-  let hashAfter = hashBefore;
-  let changed = false;
-  for (let i = 0; i < 60; i++) {
-    state = await readDom();
-    if (state.status.startsWith('MOONBABY_DEMO01_FAIL')) await fail(state.status);
-    hashAfter = state.hash;
-    if (hashAfter && hashAfter !== hashBefore) { changed = true; break; }
-    await sleep(300);
-  }
-  if (!changed) await fail(`frame hash did not change after orbit drag (still ${hashAfter})`);
-  console.log(`check_demo: orbit drag changed frame hash (${hashBefore} -> ${hashAfter})`);
+    // 2. Centre pixel differs from corner pixel.
+    if (!state.pixel || !state.corner || state.pixel === state.corner) {
+      await fail(`${name}: centre pixel (${state.pixel}) equals corner pixel (${state.corner})`);
+    }
+    // 2b. Textured scene: the centre pixel must be chromatic (texture sampled).
+    if (cfg.texture) {
+      const parts = state.pixel.split(',').map((v) => Number(v));
+      const spread = Math.max(parts[0], parts[1], parts[2]) - Math.min(parts[0], parts[1], parts[2]);
+      if (!(spread >= 20)) await fail(`${name}: centre pixel (${state.pixel}) is not chromatic; diffuse texture not sampled`);
+    }
+    console.log(`check_demo: ${name} geometry rendered (center=${state.pixel}, corner=${state.corner})`);
 
-  // Optional full-page screenshot for visual verification.
-  if (screenshotPath) {
-    const shot = await send('Page.captureScreenshot', { format: 'png' });
-    if (shot.result && shot.result.data) {
-      fs.writeFileSync(screenshotPath, Buffer.from(shot.result.data, 'base64'));
-      console.log(`check_demo: screenshot saved to ${screenshotPath}`);
+    // 3. Real CDP mouse drag on the canvas changes the frame hash.
+    const boxStr = await evalText(`(() => { const c = document.getElementById('gpu'); const r = c.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }); })()`);
+    const { x, y } = JSON.parse(boxStr);
+    const hashBefore = state.hash;
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, buttons: 1 });
+    for (let step = 1; step <= 12; step++) {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + step * 18, y: y - step * 6, button: 'left', buttons: 1 });
+      await sleep(40);
+    }
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 216, y: y - 72, button: 'left', clickCount: 1, buttons: 0 });
+
+    let hashAfter = hashBefore;
+    let changed = false;
+    for (let i = 0; i < 60; i++) {
+      state = await readDom();
+      if (state.status.includes('_FAIL')) await fail(`${name}: ${state.status}`);
+      hashAfter = state.hash;
+      if (hashAfter && hashAfter !== hashBefore) { changed = true; break; }
+      await sleep(300);
+    }
+    if (!changed) await fail(`${name}: frame hash did not change after orbit drag (still ${hashAfter})`);
+    console.log(`check_demo: ${name} orbit drag changed frame hash (${hashBefore} -> ${hashAfter})`);
+
+    // Optional full-page screenshot for visual verification (last demo wins).
+    if (screenshotPath) {
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      if (shot.result && shot.result.data) {
+        fs.writeFileSync(screenshotPath, Buffer.from(shot.result.data, 'base64'));
+        console.log(`check_demo: screenshot saved to ${screenshotPath}`);
+      }
     }
   }
 

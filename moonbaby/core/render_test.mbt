@@ -68,9 +68,9 @@ test "render_frame records one pass and draws the scene meshes" {
   assert_eq(surface.sc_rt.height, 4)
   assert_true(surface.sc_rt.built)
   let log = f.mock.log()
-  assert_true(log.contains("create_shader_module(label=standard-lit"))
-  assert_true(log.contains("create_shader_module(label=standard-unlit"))
+  assert_true(log.contains("create_shader_module(label=standard-lit-plain"))
   assert_true(log.contains("create_bind_group_layout(entries=2)|"))
+  assert_true(log.contains("create_bind_group_layout(entries=4)|"))
   assert_true(log.contains("create_pipeline_layout(layouts=2)|"))
   assert_true(log.contains("create_texture(8x4,bgra8unorm,usage=16)|"))
   assert_true(log.contains("create_texture(8x4,depth24plus,usage=16)|"))
@@ -87,11 +87,11 @@ test "render_frame records one pass and draws the scene meshes" {
   assert_true(log.contains("command_encoder_finish|"))
   assert_true(log.contains("queue_submit(count=1)|"))
   assert_true(f.engine.current_encoder is None)
-  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=80"), 1)
+  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=80"), 2)
   assert_eq(count_of(log, "queue_write_buffer(offset=0,data=1040"), 1)
   // 144 bytes: the box's index upload plus the per-mesh world UBO.
   assert_eq(count_of(log, "queue_write_buffer(offset=0,data=144"), 2)
-  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=32"), 1)
+  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=80"), 2)
 }
 
 ///|
@@ -143,8 +143,8 @@ test "pipeline cache reuses pipelines and keys them by material flags" {
   assert_eq(f.engine.draw_call_count, 3)
   let log = f.mock.log()
   assert_eq(count_of(log, "create_render_pipeline("), 2)
-  assert_true(log.contains("standard-lit-cull-bgra8unorm-4"))
-  assert_true(log.contains("standard-unlit-nocull-bgra8unorm-4"))
+  assert_true(log.contains("standard-lit-cull-plain-bgra8unorm-4"))
+  assert_true(log.contains("standard-unlit-nocull-plain-bgra8unorm-4"))
   @core.render_frame(f.engine, 16.0)
   assert_eq(count_of(f.mock.log(), "create_render_pipeline("), 2)
   assert_eq(f.engine.draw_call_count, 3)
@@ -161,7 +161,7 @@ test "single-sample surfaces render straight into the swapchain" {
   let log = f.mock.log()
   assert_eq(count_of(log, "create_texture(8x4,bgra8unorm"), 0)
   assert_eq(count_of(log, "create_texture(8x4,depth24plus"), 1)
-  assert_true(log.contains("standard-lit-cull-bgra8unorm-1"))
+  assert_true(log.contains("standard-lit-cull-plain-bgra8unorm-1"))
   assert_eq(f.engine.draw_call_count, 1)
 }
 
