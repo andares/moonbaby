@@ -9,6 +9,8 @@ import {
 // Values
 pub fn canvas_context(@andares/moonkit/js.JsValue) -> @gpu.Surface?
 
+pub fn external_image(@andares/moonkit/js.JsValue) -> @gpu.ExternalImageSource
+
 pub fn navigator_gpu() -> @gpu.Gpu?
 
 pub fn webgpu_interfaces() -> Array[WebgpuInterfaceInfo]
@@ -18,7 +20,12 @@ pub fn webgpu_interfaces() -> Array[WebgpuInterfaceInfo]
 // Types and methods
 pub struct JsBackend {
   resources : Map[Int32, @andares/moonkit/js.JsValue]
+  owners : Map[Int32, Int32]
   device_queues : Map[Int32, Int32]
+  error_scopes : Map[Int32, Array[Array[@gpu.GpuError]]]
+  uncaptured_handlers : Map[Int32, (@gpu.GpuError) -> Unit]
+  surface_devices : Map[Int32, Int32]
+  surface_textures : Map[Int32, Int32]
   next_id : @ref.Ref[Int32]
 }
 pub fn JsBackend::new() -> Self

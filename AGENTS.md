@@ -11,7 +11,7 @@
 
 `moonbaby` 是把 Babylon Lite（`@babylonjs/lite@1.48.0`，Apache-2.0）优雅的 WebGPU 使用体验带到 MoonBit 的库：原生重写（非绑定），对外 API 严格机械映射上游（snake_case），零 npm 运行时依赖。模块：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 规划 `moonbaby` + `@andares/moonkit`。
 
-当前进度 **S1 已完成**：`math/`（上游全部纯数学符号，js+wasm-gc）、`gpu/` 纯 MoonBit WebGPU 形状契约、`gpu/js` 浏览器后端（生成的 WebGPU 枚举/schema + 资源表/Promise/错误桥）、`gpu/mock` 录制型 mock、`demo/00-smoke` 已迁到契约 + `gpu/js`；三张清单与 CI 门全绿。方案：`docs/plan.md` + `docs/plan-v2.md`；spec：S0 `specs/moonbit-生态引入-babylon-lite-moonbaby-库方案调研.md`，S1 `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`（并入 `specs/S1-gpu-contract.md`）；S2–S9 每阶段先写 spec。
+当前进度 **S1 已完成**：`math/`（上游全部纯数学符号，js+wasm-gc，91 个 parity 符号 `ported`）、`gpu/` 纯 MoonBit WebGPU 形状契约（覆盖 WebGPU 公开方法/描述符/枚举/limits，含 render bundle、external texture、error scope、device lost、async pipeline、surface getConfiguration）、`gpu/js` 浏览器后端（生成的 WebGPU 枚举/schema + 资源表/owner 清理/Promise 与同步异常桥）、`gpu/mock` 录制型 mock（生命周期追踪）、`demo/00-smoke` 已迁到契约 + `gpu/js`；`tools/check_webgpu_surface.mjs` 作为 schema→契约完整性门，三张清单与 CI 门全绿。方案：`docs/plan.md` + `docs/plan-v2.md`；spec：S0 `specs/moonbit-生态引入-babylon-lite-moonbaby-库方案调研.md`，S1 `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`（并入 `specs/S1-gpu-contract.md`）；S2–S9 每阶段先写 spec。
 
 ## Hard rules (do not violate)
 
@@ -39,6 +39,7 @@ tools/smoke_chrome.sh                        # 无头 Chrome 冒烟（MOONBABY_S
 tools/build_demo_site.sh && python3 -m http.server -d _site 8080   # 构建并预览 demo 站点
 tools/fetch_upstream.sh && moon run --target native tools/parity.mbtx   # 重新生成 docs/parity.md
 tools/fetch_webgpu_types.sh && node tools/gen_gpu_binding.mjs           # 重新生成 WebGPU 枚举/schema
+node tools/check_webgpu_surface.mjs                                     # WebGPU schema → gpu 契约完整性门
 ```
 
 框架侧：`/ask-init check`、`/ask`、`/ask-spec`、`/ask-review`、`/ask-uat`。环境与上游版本基线见 `.agents/memory/ARCHITECTURE.md`。
@@ -59,7 +60,7 @@ demo/00-smoke/             纯 MoonBit 冒烟页（契约 + gpu/js；下一个�
 docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / research-render-backends.md
 skills/moonbaby/SKILL.md   moonbaby skill（babylite skill 的配套）
 tools/                     ci / check_coverage / check_pure_layers / smoke_chrome / build_demo_site / fetch_upstream /
-                           fetch_webgpu_types(dev-only) / parity.mbtx / parity-evidence.txt / gen_gpu_binding.mjs
+                           fetch_webgpu_types(dev-only) / parity.mbtx / parity-evidence.txt / gen_gpu_binding.mjs / check_webgpu_surface.mjs
 specs/                     PLAN.md + S0 spec + S1 spec（+ S1-gpu-contract 细则）
 .agents/                   框架材料：memory/（含必读 MBTDEV.md）、uat/、implementations/、framework/
 .github/workflows/ci.yml   CI 门（跑 tools/ci.sh）
@@ -98,7 +99,7 @@ specs/                     PLAN.md + S0 spec + S1 spec（+ S1-gpu-contract 细�
 | --- | --- | --- |
 | 调研/路线/里程碑/风险 | `docs/plan.md` · `docs/plan-v2.md` | `specs/PLAN.md`；拍板后写 `.agents/memory/ARCHITECTURE.md` |
 | 上游 API 实现 | 对应包（`math/` 或后续 `core/`…；`gpu/` 非上游公开 API） | `tools/parity-evidence.txt` + `docs/parity.md` 重新生成 + 测试（100% 分支）+ 阶段切换改 `specs/PLAN.md` |
-| gpu 契约/后端操作 | `gpu/`、`gpu/js`、`gpu/mock`（三角色同改） | 纯层门 + 三包 100% 覆盖；生成物重跑 `node tools/gen_gpu_binding.mjs` |
+| gpu 契约/后端操作 | `gpu/`、`gpu/js`、`gpu/mock`（三角色同改） | 纯层门 + 三包 100% 覆盖；生成物重跑 `node tools/gen_gpu_binding.mjs`；`node tools/check_webgpu_surface.mjs` 完整性门 |
 | 新增 `moonkit` 工具包 | `moonkit/<pkg>/` | `docs/toolkit.md` + 100% 覆盖 + 先查 core/x/async/moonbitstack |
 | 新增 demo | `demo/<nn-name>/`（嵌套模块 + `moon.work` 成员） | `docs/demos.md` 行（`tools/build_demo_site.sh` 自动收录） |
 | 工具/门 | `tools/` · `.github/workflows/ci.yml` | `tools/ci.sh` 串起来；README 英中开发命令同步 |

@@ -30,9 +30,9 @@ Division of labour:
 There is no 3D scene API yet (the first real render demo lands in S2). Packages that exist:
 
 - `andares/moonbaby/math` — pure MoonBit math mirroring upstream: `Vec2`/`Vec3`/`Vec4`/`Mat4`/`Quat`/`Color3`/`Color4`/`Aabb`/`Ray`/`SphericalCoordinates`/`PolarCoordinates`/`DecomposedTransform`/`ObservableVec3`/`ObservableQuat` and the upstream `*InPlace`/`*ToRef`/`*IntoBuffer` functions. js + wasm-gc.
-- `andares/moonbaby/gpu` — pure MoonBit WebGPU-shaped contract: handles (`Gpu`, `Adapter`, `Device`, `Queue`, `Buffer`, `Texture`, `TextureView`, `Sampler`, `ShaderModule`, `BindGroupLayout`, `BindGroup`, `PipelineLayout`, `RenderPipeline`, `ComputePipeline`, `CommandEncoder`, `RenderPassEncoder`, `ComputePassEncoder`, `CommandBuffer`, `QuerySet`, `Surface`), descriptors, enums/flags, `GpuError`, `GpuFeatures`/`GpuLimits`, async `on_done~`/`on_error?` callbacks, `Gpu::from_backend` / `Surface::from_backend`, and `pub(open) trait GpuBackend`.
-- `andares/moonbaby/gpu/js` — browser backend (js-only): `navigator_gpu() -> Gpu?`, `canvas_context(canvas) -> Surface?`, resource table, descriptor conversion, Promise/error bridge; generated WebGPU enum tables + interface schema (`tools/gen_gpu_binding.mjs`).
-- `andares/moonbaby/gpu/mock` — pure MoonBit recording mock (`MockBackend::new`, `gpu()`, `surface()`, `log()`, `call_count()`, outcome/feature/limit/message injection) for backend tests.
+- `andares/moonbaby/gpu` — pure MoonBit WebGPU-shaped contract covering the public WebGPU surface: handles (`Gpu`, `Adapter`, `Device`, `Queue`, `Buffer`, `Texture`, `TextureView`, `Sampler`, `ShaderModule`, `BindGroupLayout`, `BindGroup`, `PipelineLayout`, `RenderPipeline`, `ComputePipeline`, `CommandEncoder`, `RenderPassEncoder`, `ComputePassEncoder`, `CommandBuffer`, `RenderBundleEncoder`, `RenderBundle`, `QuerySet`, `ExternalTexture`, `Surface`), descriptors, enums/flags, `GpuError`, `GpuFeatures`/`GpuLimits`, async `on_done~`/`on_error?` callbacks, error scopes/lost/uncaptured errors, `Gpu::from_backend` / `Surface::from_backend`, and `pub(open) trait GpuBackend`.
+- `andares/moonbaby/gpu/js` — browser backend (js-only): `navigator_gpu() -> Gpu?`, `canvas_context(canvas) -> Surface?`, `external_image(source) -> ExternalImageSource`, owner-tracked resource table, descriptor conversion, Promise/sync-exception → `GpuError` bridge, error scopes/lost/uncaptured errors; generated WebGPU enum tables + interface schema (`tools/gen_gpu_binding.mjs`).
+- `andares/moonbaby/gpu/mock` — pure MoonBit recording mock (`MockBackend::new`, `gpu()`, `surface()`, `external_image_source()`, `log()`, `call_count()`, `released_count()`, outcome/feature/limit/message/error-scope/lost/wgsl injection, `trigger_uncaptured_error`) for backend tests.
 - `andares/moonkit/js` — JS bridge: `JsValue` (object/array/null/undefined/get/set/from_*/as_*/from_bytes), `bytes_of_array_buffer`, `JsPromise::{then, on_error}`.
 
 Stages S2–S9 (core scene, materials, loaders, animation, publish) are planned in `docs/plan-v2.md` §3.
@@ -45,6 +45,7 @@ moon test --target js
 moon test --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock   # pure layers
 tools/check_pure_layers.sh   # no JS/DOM leakage in pure layers
 tools/check_coverage.sh      # 100% branch coverage gate (all library packages)
+node tools/check_webgpu_surface.mjs   # pinned @webgpu/types → gpu contract completeness gate
 tools/smoke_chrome.sh        # headless Chrome (WebGPU/SwiftShader) DOM check
 tools/ci.sh                  # fmt, check, test, pure layers, wasm-gc, coverage, parity, generated files, smoke
 tools/build_demo_site.sh && python3 -m http.server -d _site 8080
@@ -64,7 +65,7 @@ Consumer setup (when the library lands): `moon add andares/moonbaby`, `preferred
 
 ## References
 
-- `docs/parity.md` — upstream API coverage table (generated).
+- `docs/parity.md` — upstream API coverage table (generated; covers upstream-facing packages such as `math`, excludes the internal `gpu` contract/backends).
 - `docs/demos.md` — demos; `docs/toolkit.md` — moonkit packages.
 - `PORTING.md` — API mapping rules (mechanical `snake_case`, provenance headers).
 - `.agents/memory/MBTDEV.md` — MoonBit project conventions.

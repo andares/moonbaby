@@ -20,6 +20,17 @@ pub fn Extent3D::new(
 }
 
 ///|
+pub(all) struct Origin2D {
+  x : Int32
+  y : Int32
+}
+
+///|
+pub fn Origin2D::new(x~ : Int32 = 0, y~ : Int32 = 0) -> Origin2D {
+  { x, y, }
+}
+
+///|
 pub(all) struct Origin3D {
   x : Int32
   y : Int32
@@ -59,11 +70,18 @@ pub fn Color::new(
 pub(all) struct RequestAdapterOptions {
   power_preference : PowerPreference?
   force_fallback_adapter : Bool
+  feature_level : String?
+  xr_compatible : Bool
 }
 
 ///|
 pub fn RequestAdapterOptions::default() -> RequestAdapterOptions {
-  { power_preference: None, force_fallback_adapter: false, }
+  {
+    power_preference: None,
+    force_fallback_adapter: false,
+    feature_level: None,
+    xr_compatible: false,
+  }
 }
 
 ///|
@@ -71,6 +89,7 @@ pub(all) struct RequestDeviceDescriptor {
   label : String
   required_features : GpuFeatures
   required_limits : GpuLimits
+  default_queue_label : String?
 }
 
 ///|
@@ -79,6 +98,7 @@ pub fn RequestDeviceDescriptor::default() -> RequestDeviceDescriptor {
     label: "",
     required_features: GpuFeatures::empty(),
     required_limits: GpuLimits::default(),
+    default_queue_label: None,
   }
 }
 
@@ -112,6 +132,7 @@ pub(all) struct TextureDescriptor {
   sample_count : Int32
   dimension : TextureDimension
   view_formats : Array[TextureFormat]
+  texture_binding_view_dimension : TextureViewDimension?
 }
 
 ///|
@@ -124,6 +145,7 @@ pub fn TextureDescriptor::new(
   sample_count~ : Int32 = 1,
   dimension~ : TextureDimension = TextureDimension::D2D,
   view_formats~ : Array[TextureFormat] = [],
+  texture_binding_view_dimension? : TextureViewDimension,
 ) -> TextureDescriptor {
   {
     label,
@@ -134,6 +156,7 @@ pub fn TextureDescriptor::new(
     sample_count,
     dimension,
     view_formats,
+    texture_binding_view_dimension,
   }
 }
 
@@ -147,6 +170,8 @@ pub(all) struct TextureViewDescriptor {
   mip_level_count : Int32?
   base_array_layer : Int32
   array_layer_count : Int32?
+  usage : Int32?
+  swizzle : String?
 }
 
 ///|
@@ -160,6 +185,8 @@ pub fn TextureViewDescriptor::default() -> TextureViewDescriptor {
     mip_level_count: None,
     base_array_layer: 0,
     array_layer_count: None,
+    usage: None,
+    swizzle: None,
   }
 }
 
@@ -175,6 +202,7 @@ pub(all) struct SamplerDescriptor {
   lod_min_clamp : Double
   lod_max_clamp : Double
   max_anisotropy : Int32
+  compare : CompareFunction?
 }
 
 ///|
@@ -190,23 +218,32 @@ pub fn SamplerDescriptor::default() -> SamplerDescriptor {
     lod_min_clamp: 0.0,
     lod_max_clamp: 32.0,
     max_anisotropy: 1,
+    compare: None,
   }
 }
 
 // --- shader modules / bind groups / pipelines ---
 
 ///|
+pub(all) struct ShaderModuleCompilationHint {
+  entry_point : String
+  layout : PipelineLayout?
+}
+
+///|
 pub(all) struct ShaderModuleDescriptor {
   label : String
   code : String
+  compilation_hints : Array[ShaderModuleCompilationHint]
 }
 
 ///|
 pub fn ShaderModuleDescriptor::new(
   code : String,
   label~ : String = "",
+  compilation_hints~ : Array[ShaderModuleCompilationHint] = [],
 ) -> ShaderModuleDescriptor {
-  { label, code, }
+  { label, code, compilation_hints, }
 }
 
 ///|
@@ -259,13 +296,24 @@ pub(all) struct StorageTextureBindingLayout {
 }
 
 ///|
+
+///|
+/// The single resource kind described by a bind group layout entry.
+/// WebGPU requires exactly one of these kinds per entry; the enum makes
+/// invalid combinations unrepresentable.
+pub(all) enum BindGroupLayoutEntryResource {
+  Buffer(BufferBindingLayout)
+  Sampler(SamplerBindingLayout)
+  Texture(TextureBindingLayout)
+  StorageTexture(StorageTextureBindingLayout)
+  ExternalTexture
+}
+
+///|
 pub(all) struct BindGroupLayoutEntry {
   binding : Int32
   visibility : Int32
-  buffer : BufferBindingLayout?
-  sampler : SamplerBindingLayout?
-  texture : TextureBindingLayout?
-  storage_texture : StorageTextureBindingLayout?
+  resource : BindGroupLayoutEntryResource
 }
 
 ///|
@@ -301,11 +349,19 @@ pub fn BufferBinding::new(
 }
 
 ///|
+/// The single resource bound by a bind group entry. WebGPU requires exactly
+/// one resource per entry; the enum makes invalid combinations unrepresentable.
+pub(all) enum BindingResource {
+  Buffer(BufferBinding)
+  Sampler(Sampler)
+  TextureView(TextureView)
+  ExternalTexture(ExternalTexture)
+}
+
+///|
 pub(all) struct BindGroupEntry {
   binding : Int32
-  buffer : BufferBinding?
-  sampler : Sampler?
-  texture_view : TextureView?
+  resource : BindingResource
 }
 
 ///|
@@ -319,14 +375,16 @@ pub(all) struct BindGroupDescriptor {
 pub(all) struct PipelineLayoutDescriptor {
   label : String
   bind_group_layouts : Array[BindGroupLayout]
+  immediate_size : Int32?
 }
 
 ///|
 pub fn PipelineLayoutDescriptor::new(
   bind_group_layouts : Array[BindGroupLayout],
   label~ : String = "",
+  immediate_size? : Int32,
 ) -> PipelineLayoutDescriptor {
-  { label, bind_group_layouts, }
+  { label, bind_group_layouts, immediate_size, }
 }
 
 ///|
@@ -387,10 +445,18 @@ pub(all) struct VertexBufferLayout {
 }
 
 ///|
+/// One pipeline-overridable shader constant value.
+pub(all) struct ConstantEntry {
+  key : String
+  value : Double
+}
+
+///|
 pub(all) struct VertexState {
   shader_module : ShaderModule
   entry_point : String
   buffers : Array[VertexBufferLayout]
+  constants : Array[ConstantEntry]
 }
 
 ///|
@@ -398,6 +464,7 @@ pub(all) struct FragmentState {
   shader_module : ShaderModule
   entry_point : String
   targets : Array[ColorTargetState?]
+  constants : Array[ConstantEntry]
 }
 
 ///|
@@ -501,6 +568,7 @@ pub(all) struct ComputePipelineDescriptor {
   layout : PipelineLayout?
   shader_module : ShaderModule
   entry_point : String
+  constants : Array[ConstantEntry]
 }
 
 // --- command encoding ---
@@ -522,6 +590,7 @@ pub(all) struct RenderPassColorAttachment {
   clear_value : Color
   load_op : LoadOp
   store_op : StoreOp
+  depth_slice : Int32?
 }
 
 ///|
@@ -538,20 +607,102 @@ pub(all) struct RenderPassDepthStencilAttachment {
 }
 
 ///|
+
+///|
+/// GPU timestamp write locations shared by render and compute passes.
+pub(all) struct PassTimestampWrites {
+  query_set : QuerySet
+  beginning_of_pass_write_index : Int32?
+  end_of_pass_write_index : Int32?
+}
+
+///|
 pub(all) struct RenderPassDescriptor {
   label : String
   color_attachments : Array[RenderPassColorAttachment]
   depth_stencil_attachment : RenderPassDepthStencilAttachment?
+  occlusion_query_set : QuerySet?
+  timestamp_writes : PassTimestampWrites?
+  max_draw_count : Int64?
 }
 
 ///|
 pub(all) struct ComputePassDescriptor {
   label : String
+  timestamp_writes : PassTimestampWrites?
 }
 
 ///|
 pub fn ComputePassDescriptor::default() -> ComputePassDescriptor {
+  { label: "", timestamp_writes: None, }
+}
+
+///|
+/// `GPUExternalTextureDescriptor`: imports an external image (video/frame) as a
+/// GPU external texture.
+pub(all) struct ExternalTextureDescriptor {
+  label : String
+  source : ExternalImageSource
+  color_space : ColorSpace?
+}
+
+///|
+/// `GPURenderBundleEncoderDescriptor`.
+pub(all) struct RenderBundleEncoderDescriptor {
+  label : String
+  color_formats : Array[TextureFormat]
+  depth_stencil_format : TextureFormat?
+  sample_count : Int32
+  depth_read_only : Bool
+  stencil_read_only : Bool
+}
+
+///|
+pub fn RenderBundleEncoderDescriptor::new(
+  color_formats : Array[TextureFormat],
+  label~ : String = "",
+  depth_stencil_format~ : TextureFormat? = None,
+  sample_count~ : Int32 = 1,
+  depth_read_only~ : Bool = false,
+  stencil_read_only~ : Bool = false,
+) -> RenderBundleEncoderDescriptor {
+  {
+    label,
+    color_formats,
+    depth_stencil_format,
+    sample_count,
+    depth_read_only,
+    stencil_read_only,
+  }
+}
+
+///|
+pub(all) struct RenderBundleDescriptor {
+  label : String
+}
+
+///|
+pub fn RenderBundleDescriptor::default() -> RenderBundleDescriptor {
   { label: "", }
+}
+
+///|
+/// `GPUCopyExternalImageSourceInfo`.
+pub(all) struct CopyExternalImageSourceInfo {
+  source : ExternalImageSource
+  origin : Origin2D?
+  flip_y : Bool
+}
+
+///|
+/// `GPUCopyExternalImageDestInfo`.
+pub(all) struct CopyExternalImageDestInfo {
+  texture : Texture
+  mip_level : Int32
+  origin : Origin3D
+  aspect : TextureAspect
+  color_space : ColorSpace?
+  premultiplied_alpha : Bool
 }
 
 ///|
@@ -594,6 +745,9 @@ pub(all) struct SurfaceConfiguration {
   format : TextureFormat
   usage : Int32
   alpha_mode : CanvasAlphaMode
+  view_formats : Array[TextureFormat]
+  color_space : ColorSpace?
+  tone_mapping : CanvasToneMappingMode?
 }
 
 ///|
@@ -602,6 +756,30 @@ pub fn SurfaceConfiguration::new(
   format : TextureFormat,
   usage~ : Int32 = TEXTURE_USAGE_RENDER_ATTACHMENT,
   alpha_mode~ : CanvasAlphaMode = CanvasAlphaMode::Premultiplied,
+  view_formats~ : Array[TextureFormat] = [],
+  color_space? : ColorSpace,
+  tone_mapping? : CanvasToneMappingMode,
 ) -> SurfaceConfiguration {
-  { device, format, usage, alpha_mode, }
+  {
+    device,
+    format,
+    usage,
+    alpha_mode,
+    view_formats,
+    color_space,
+    tone_mapping,
+  }
+}
+
+///|
+/// Backend-returned surface configuration. `device_id` is resolved to a
+/// contract `Device` handle by `Surface::get_configuration`.
+pub(all) struct SurfaceConfigurationInfo {
+  device_id : Int32
+  format : TextureFormat
+  usage : Int32
+  alpha_mode : CanvasAlphaMode
+  view_formats : Array[TextureFormat]
+  color_space : ColorSpace
+  tone_mapping : CanvasToneMappingMode?
 }

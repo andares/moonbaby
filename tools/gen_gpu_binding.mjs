@@ -43,11 +43,16 @@ const unions = new Map();
 // --- selected enums (TS type -> MoonBit enum name) --------------------------
 const enumSpecs = [
   ['GPUAddressMode', 'AddressMode'],
+  ['GPUAutoLayoutMode', 'AutoLayoutMode'],
+  ['GPUBufferMapState', 'BufferMapState'],
+  ['GPUCanvasToneMappingMode', 'CanvasToneMappingMode'],
   ['GPUBlendFactor', 'BlendFactor'],
   ['GPUBlendOperation', 'BlendOperation'],
   ['GPUBufferBindingType', 'BufferBindingType'],
   ['GPUCanvasAlphaMode', 'CanvasAlphaMode'],
   ['GPUCompareFunction', 'CompareFunction'],
+  ['GPUDeviceLostReason', 'DeviceLostReason'],
+  ['GPUErrorFilter', 'ErrorFilter'],
   ['GPUCompilationMessageType', 'CompilationMessageKind'],
   ['GPUCullMode', 'CullMode'],
   ['GPUFilterMode', 'FilterMode'],
@@ -55,6 +60,7 @@ const enumSpecs = [
   ['GPUIndexFormat', 'IndexFormat'],
   ['GPULoadOp', 'LoadOp'],
   ['GPUMipmapFilterMode', 'MipmapFilterMode'],
+  ['GPUPipelineErrorReason', 'PipelineErrorReason'],
   ['GPUPowerPreference', 'PowerPreference'],
   ['GPUPrimitiveTopology', 'PrimitiveTopology'],
   ['GPUQueryType', 'QueryType'],
@@ -109,6 +115,17 @@ function variantIdent(value) {
   let v = variantName(value);
   if (/^[0-9]/.test(v)) v = 'D' + v;
   return v;
+}
+
+const unmappedUnions = [...unions.keys()].filter(
+  (tsName) =>
+    tsName !== 'GPUFeatureName' &&
+    !enumSpecs.some(([known]) => known === tsName),
+);
+if (unmappedUnions.length > 0) {
+  throw new Error(
+    `unmapped WebGPU string unions (add to enumSpecs): ${unmappedUnions.join(', ')}`,
+  );
 }
 
 const enumBlocks = [];

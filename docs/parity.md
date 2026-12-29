@@ -23,13 +23,9 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 | skipped | 0 |
 | deferred | 2171 |
 
-Library packages scanned: 5
+Library packages scanned: 1
 
-- `andares/moonkit/js`
-- `andares/moonbaby/gpu`
 - `andares/moonbaby/math`
-- `andares/moonbaby/gpu/js`
-- `andares/moonbaby/gpu/mock`
 
 | Upstream symbol | Kind | moonbaby symbol | Status | Module | Evidence |
 | --- | --- | --- | --- | --- | --- |

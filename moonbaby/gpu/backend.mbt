@@ -31,6 +31,10 @@ pub(open) trait GpuBackend {
   fn preferred_canvas_format(Self) -> TextureFormat
 
   ///|
+  /// Enabled `wgslLanguageFeatures` names (`Gpu::wgsl_language_features`).
+  fn wgsl_language_features(Self) -> Array[String]
+
+  ///|
   fn adapter_request_device(
     Self,
     adapter : Int32,
@@ -44,6 +48,9 @@ pub(open) trait GpuBackend {
 
   ///|
   fn adapter_limits(Self, adapter : Int32) -> GpuLimits
+
+  ///|
+  fn adapter_info(Self, adapter : Int32) -> GpuAdapterInfo
 
   ///|
   /// Releases a non-destroyable handle (idempotent no-op for the second call).
@@ -130,7 +137,63 @@ pub(open) trait GpuBackend {
   ) -> Int32
 
   ///|
+  fn device_adapter_info(Self, device : Int32) -> GpuAdapterInfo
+
+  ///|
   fn device_destroy(Self, device : Int32) -> Unit
+
+  ///|
+  fn device_lost(Self, device : Int32, on_done : (DeviceLostInfo) -> Unit) -> Unit
+
+  ///|
+  fn device_set_uncaptured_error_handler(
+    Self,
+    device : Int32,
+    handler : (GpuError) -> Unit,
+  ) -> Unit
+
+  ///|
+  fn device_push_error_scope(Self, device : Int32, filter : ErrorFilter) -> Unit
+
+  ///|
+  fn device_pop_error_scope(
+    Self,
+    device : Int32,
+    on_done : (GpuError?) -> Unit,
+    on_error : (GpuError) -> Unit,
+  ) -> Unit
+
+  ///|
+  fn device_import_external_texture(
+    Self,
+    device : Int32,
+    descriptor : ExternalTextureDescriptor,
+  ) -> Int32
+
+  ///|
+  fn device_create_render_pipeline_async(
+    Self,
+    device : Int32,
+    descriptor : RenderPipelineDescriptor,
+    on_done : (Int32?) -> Unit,
+    on_error : (GpuError) -> Unit,
+  ) -> Unit
+
+  ///|
+  fn device_create_compute_pipeline_async(
+    Self,
+    device : Int32,
+    descriptor : ComputePipelineDescriptor,
+    on_done : (Int32?) -> Unit,
+    on_error : (GpuError) -> Unit,
+  ) -> Unit
+
+  ///|
+  fn device_create_render_bundle_encoder(
+    Self,
+    device : Int32,
+    descriptor : RenderBundleEncoderDescriptor,
+  ) -> Int32
 
   // --- queue ---
 
@@ -166,6 +229,15 @@ pub(open) trait GpuBackend {
     on_error : (GpuError) -> Unit,
   ) -> Unit
 
+  ///|
+  fn queue_copy_external_image_to_texture(
+    Self,
+    queue : Int32,
+    source : CopyExternalImageSourceInfo,
+    destination : CopyExternalImageDestInfo,
+    copy_size : Extent3D,
+  ) -> Unit
+
   // --- buffers ---
 
   ///|
@@ -193,6 +265,15 @@ pub(open) trait GpuBackend {
   ///|
   fn buffer_destroy(Self, buffer : Int32) -> Unit
 
+  ///|
+  fn buffer_map_state(Self, buffer : Int32) -> BufferMapState
+
+  ///|
+  fn buffer_size(Self, buffer : Int32) -> Int64
+
+  ///|
+  fn buffer_usage(Self, buffer : Int32) -> Int32
+
   // --- textures / samplers / shader modules ---
 
   ///|
@@ -206,6 +287,33 @@ pub(open) trait GpuBackend {
   fn texture_destroy(Self, texture : Int32) -> Unit
 
   ///|
+  fn texture_width(Self, texture : Int32) -> Int32
+
+  ///|
+  fn texture_height(Self, texture : Int32) -> Int32
+
+  ///|
+  fn texture_depth_or_array_layers(Self, texture : Int32) -> Int32
+
+  ///|
+  fn texture_mip_level_count(Self, texture : Int32) -> Int32
+
+  ///|
+  fn texture_sample_count(Self, texture : Int32) -> Int32
+
+  ///|
+  fn texture_dimension(Self, texture : Int32) -> TextureDimension
+
+  ///|
+  fn texture_format(Self, texture : Int32) -> TextureFormat
+
+  ///|
+  fn texture_usage(Self, texture : Int32) -> Int32
+
+  ///|
+  fn texture_binding_view_dimension(Self, texture : Int32) -> TextureViewDimension?
+
+  ///|
   fn shader_module_get_compilation_info(
     Self,
     shader_module : Int32,
@@ -217,6 +325,26 @@ pub(open) trait GpuBackend {
 
   ///|
   fn query_set_destroy(Self, query_set : Int32) -> Unit
+
+  ///|
+  fn query_set_type(Self, query_set : Int32) -> QueryType
+
+  ///|
+  fn query_set_count(Self, query_set : Int32) -> Int32
+
+  ///|
+  fn render_pipeline_get_bind_group_layout(
+    Self,
+    pipeline : Int32,
+    index : Int32,
+  ) -> Int32
+
+  ///|
+  fn compute_pipeline_get_bind_group_layout(
+    Self,
+    pipeline : Int32,
+    index : Int32,
+  ) -> Int32
 
   // --- command encoder ---
 
@@ -280,6 +408,26 @@ pub(open) trait GpuBackend {
     offset : Int64?,
     size : Int64?,
   ) -> Unit
+
+  ///|
+  fn command_encoder_resolve_query_set(
+    Self,
+    encoder : Int32,
+    query_set : Int32,
+    first_query : Int32,
+    query_count : Int32,
+    destination : Int32,
+    destination_offset : Int64,
+  ) -> Unit
+
+  ///|
+  fn command_encoder_push_debug_group(Self, encoder : Int32, label : String) -> Unit
+
+  ///|
+  fn command_encoder_pop_debug_group(Self, encoder : Int32) -> Unit
+
+  ///|
+  fn command_encoder_insert_debug_marker(Self, encoder : Int32, marker : String) -> Unit
 
   ///|
   fn command_encoder_finish(Self, encoder : Int32) -> Int32
@@ -362,6 +510,54 @@ pub(open) trait GpuBackend {
   ) -> Unit
 
   ///|
+  fn render_pass_set_blend_constant(Self, pass : Int32, color : Color) -> Unit
+
+  ///|
+  fn render_pass_set_stencil_reference(Self, pass : Int32, reference : Int32) -> Unit
+
+  ///|
+  fn render_pass_begin_occlusion_query(Self, pass : Int32, query_index : Int32) -> Unit
+
+  ///|
+  fn render_pass_end_occlusion_query(Self, pass : Int32) -> Unit
+
+  ///|
+  fn render_pass_execute_bundles(Self, pass : Int32, bundles : Array[Int32]) -> Unit
+
+  ///|
+  fn render_pass_draw_indirect(
+    Self,
+    pass : Int32,
+    indirect_buffer : Int32,
+    indirect_offset : Int64,
+  ) -> Unit
+
+  ///|
+  fn render_pass_draw_indexed_indirect(
+    Self,
+    pass : Int32,
+    indirect_buffer : Int32,
+    indirect_offset : Int64,
+  ) -> Unit
+
+  ///|
+  fn render_pass_set_immediates(
+    Self,
+    pass : Int32,
+    range_start : Int32,
+    data : Bytes,
+  ) -> Unit
+
+  ///|
+  fn render_pass_push_debug_group(Self, pass : Int32, label : String) -> Unit
+
+  ///|
+  fn render_pass_pop_debug_group(Self, pass : Int32) -> Unit
+
+  ///|
+  fn render_pass_insert_debug_marker(Self, pass : Int32, marker : String) -> Unit
+
+  ///|
   fn render_pass_end(Self, pass : Int32) -> Unit
 
   // --- compute pass ---
@@ -388,7 +584,135 @@ pub(open) trait GpuBackend {
   ) -> Unit
 
   ///|
+  fn compute_pass_dispatch_workgroups_indirect(
+    Self,
+    pass : Int32,
+    indirect_buffer : Int32,
+    indirect_offset : Int64,
+  ) -> Unit
+
+  ///|
+  fn compute_pass_set_immediates(
+    Self,
+    pass : Int32,
+    range_start : Int32,
+    data : Bytes,
+  ) -> Unit
+
+  ///|
+  fn compute_pass_push_debug_group(Self, pass : Int32, label : String) -> Unit
+
+  ///|
+  fn compute_pass_pop_debug_group(Self, pass : Int32) -> Unit
+
+  ///|
+  fn compute_pass_insert_debug_marker(Self, pass : Int32, marker : String) -> Unit
+
+  ///|
   fn compute_pass_end(Self, pass : Int32) -> Unit
+
+  // --- render bundle encoder ---
+
+  ///|
+  fn render_bundle_encoder_set_pipeline(Self, encoder : Int32, pipeline : Int32) -> Unit
+
+  ///|
+  fn render_bundle_encoder_set_bind_group(
+    Self,
+    encoder : Int32,
+    index : Int32,
+    bind_group : Int32?,
+    dynamic_offsets : Array[Int32]?,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_set_immediates(
+    Self,
+    encoder : Int32,
+    range_start : Int32,
+    data : Bytes,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_set_index_buffer(
+    Self,
+    encoder : Int32,
+    buffer : Int32,
+    index_format : IndexFormat,
+    offset : Int64?,
+    size : Int64?,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_set_vertex_buffer(
+    Self,
+    encoder : Int32,
+    slot : Int32,
+    buffer : Int32,
+    offset : Int64?,
+    size : Int64?,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_draw(
+    Self,
+    encoder : Int32,
+    vertex_count : Int32,
+    instance_count : Int32?,
+    first_vertex : Int32?,
+    first_instance : Int32?,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_draw_indexed(
+    Self,
+    encoder : Int32,
+    index_count : Int32,
+    instance_count : Int32?,
+    first_index : Int32?,
+    base_vertex : Int32?,
+    first_instance : Int32?,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_draw_indirect(
+    Self,
+    encoder : Int32,
+    indirect_buffer : Int32,
+    indirect_offset : Int64,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_draw_indexed_indirect(
+    Self,
+    encoder : Int32,
+    indirect_buffer : Int32,
+    indirect_offset : Int64,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_push_debug_group(
+    Self,
+    encoder : Int32,
+    label : String,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_pop_debug_group(Self, encoder : Int32) -> Unit
+
+  ///|
+  fn render_bundle_encoder_insert_debug_marker(
+    Self,
+    encoder : Int32,
+    marker : String,
+  ) -> Unit
+
+  ///|
+  fn render_bundle_encoder_finish(
+    Self,
+    encoder : Int32,
+    descriptor : RenderBundleDescriptor?,
+  ) -> Int32
 
   // --- surface ---
 
@@ -406,4 +730,7 @@ pub(open) trait GpuBackend {
 
   ///|
   fn surface_capabilities(Self, surface : Int32) -> SurfaceCapabilities
+
+  ///|
+  fn surface_get_configuration(Self, surface : Int32) -> SurfaceConfigurationInfo?
 }

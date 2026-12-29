@@ -38,6 +38,93 @@ pub fn all_address_modes() -> Array[AddressMode] {
 
 ///|
 #derive(Eq, Debug)
+pub(all) enum AutoLayoutMode {
+  Auto
+}
+
+///|
+pub fn AutoLayoutMode::to_string(self : AutoLayoutMode) -> String {
+  match self {
+    Auto => "auto"
+  }
+}
+
+///|
+pub fn AutoLayoutMode::of_string(s : String) -> AutoLayoutMode? {
+  match s {
+    "auto" => Some(Auto)
+    _ => None
+  }
+}
+
+///|
+pub fn all_auto_layout_modes() -> Array[AutoLayoutMode] {
+  [Auto]
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum BufferMapState {
+  Unmapped
+  Pending
+  Mapped
+}
+
+///|
+pub fn BufferMapState::to_string(self : BufferMapState) -> String {
+  match self {
+    Unmapped => "unmapped"
+    Pending => "pending"
+    Mapped => "mapped"
+  }
+}
+
+///|
+pub fn BufferMapState::of_string(s : String) -> BufferMapState? {
+  match s {
+    "unmapped" => Some(Unmapped)
+    "pending" => Some(Pending)
+    "mapped" => Some(Mapped)
+    _ => None
+  }
+}
+
+///|
+pub fn all_buffer_map_states() -> Array[BufferMapState] {
+  [Unmapped, Pending, Mapped]
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum CanvasToneMappingMode {
+  Standard
+  Extended
+}
+
+///|
+pub fn CanvasToneMappingMode::to_string(self : CanvasToneMappingMode) -> String {
+  match self {
+    Standard => "standard"
+    Extended => "extended"
+  }
+}
+
+///|
+pub fn CanvasToneMappingMode::of_string(s : String) -> CanvasToneMappingMode? {
+  match s {
+    "standard" => Some(Standard)
+    "extended" => Some(Extended)
+    _ => None
+  }
+}
+
+///|
+pub fn all_canvas_tone_mapping_modes() -> Array[CanvasToneMappingMode] {
+  [Standard, Extended]
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) enum BlendFactor {
   Zero
   One
@@ -276,6 +363,67 @@ pub fn all_compare_functions() -> Array[CompareFunction] {
 
 ///|
 #derive(Eq, Debug)
+pub(all) enum DeviceLostReason {
+  Unknown
+  Destroyed
+}
+
+///|
+pub fn DeviceLostReason::to_string(self : DeviceLostReason) -> String {
+  match self {
+    Unknown => "unknown"
+    Destroyed => "destroyed"
+  }
+}
+
+///|
+pub fn DeviceLostReason::of_string(s : String) -> DeviceLostReason? {
+  match s {
+    "unknown" => Some(Unknown)
+    "destroyed" => Some(Destroyed)
+    _ => None
+  }
+}
+
+///|
+pub fn all_device_lost_reasons() -> Array[DeviceLostReason] {
+  [Unknown, Destroyed]
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum ErrorFilter {
+  Validation
+  OutOfMemory
+  Internal
+}
+
+///|
+pub fn ErrorFilter::to_string(self : ErrorFilter) -> String {
+  match self {
+    Validation => "validation"
+    OutOfMemory => "out-of-memory"
+    Internal => "internal"
+  }
+}
+
+///|
+pub fn ErrorFilter::of_string(s : String) -> ErrorFilter? {
+  match s {
+    "validation" => Some(Validation)
+    "out-of-memory" => Some(OutOfMemory)
+    "internal" => Some(Internal)
+    _ => None
+  }
+}
+
+///|
+pub fn all_error_filters() -> Array[ErrorFilter] {
+  [Validation, OutOfMemory, Internal]
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) enum CompilationMessageKind {
   Error
   Warning
@@ -483,6 +631,35 @@ pub fn MipmapFilterMode::of_string(s : String) -> MipmapFilterMode? {
 ///|
 pub fn all_mipmap_filter_modes() -> Array[MipmapFilterMode] {
   [Nearest, Linear]
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum PipelineErrorReason {
+  Validation
+  Internal
+}
+
+///|
+pub fn PipelineErrorReason::to_string(self : PipelineErrorReason) -> String {
+  match self {
+    Validation => "validation"
+    Internal => "internal"
+  }
+}
+
+///|
+pub fn PipelineErrorReason::of_string(s : String) -> PipelineErrorReason? {
+  match s {
+    "validation" => Some(Validation)
+    "internal" => Some(Internal)
+    _ => None
+  }
+}
+
+///|
+pub fn all_pipeline_error_reasons() -> Array[PipelineErrorReason] {
+  [Validation, Internal]
 }
 
 ///|

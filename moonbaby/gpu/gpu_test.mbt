@@ -252,3 +252,165 @@ test "descriptor constructors and defaults" {
   let bs = @gpu.BlendState::default()
   assert_eq(bs.color.src_factor, @gpu.BlendFactor::One)
 }
+
+///|
+test "additional generated enums round-trip" {
+  let bad = "not-a-webgpu-value"
+  for v in @gpu.all_auto_layout_modes() {
+    assert_eq(@gpu.AutoLayoutMode::of_string(v.to_string()), Some(v))
+  }
+  assert_true(@gpu.AutoLayoutMode::of_string(bad) is None)
+  for v in @gpu.all_buffer_map_states() {
+    assert_eq(@gpu.BufferMapState::of_string(v.to_string()), Some(v))
+  }
+  assert_true(@gpu.BufferMapState::of_string(bad) is None)
+  for v in @gpu.all_canvas_tone_mapping_modes() {
+    assert_eq(@gpu.CanvasToneMappingMode::of_string(v.to_string()), Some(v))
+  }
+  assert_true(@gpu.CanvasToneMappingMode::of_string(bad) is None)
+  for v in @gpu.all_device_lost_reasons() {
+    assert_eq(@gpu.DeviceLostReason::of_string(v.to_string()), Some(v))
+  }
+  assert_true(@gpu.DeviceLostReason::of_string(bad) is None)
+  for v in @gpu.all_error_filters() {
+    assert_eq(@gpu.ErrorFilter::of_string(v.to_string()), Some(v))
+  }
+  assert_true(@gpu.ErrorFilter::of_string(bad) is None)
+  for v in @gpu.all_pipeline_error_reasons() {
+    assert_eq(@gpu.PipelineErrorReason::of_string(v.to_string()), Some(v))
+  }
+  assert_true(@gpu.PipelineErrorReason::of_string(bad) is None)
+}
+
+///|
+test "color space, released kind and resource kinds" {
+  assert_eq(@gpu.ColorSpace::Srgb.to_string(), "srgb")
+  assert_eq(@gpu.ColorSpace::DisplayP3.to_string(), "display-p3")
+  assert_eq(@gpu.ColorSpace::of_string("srgb"), Some(@gpu.ColorSpace::Srgb))
+  assert_eq(
+    @gpu.ColorSpace::of_string("display-p3"),
+    Some(@gpu.ColorSpace::DisplayP3),
+  )
+  assert_true(@gpu.ColorSpace::of_string("other") is None)
+  assert_eq(@gpu.GpuErrorKind::Released.to_string(), "released")
+  assert_eq(@gpu.ResourceKind::CommandEncoder.to_string(), "command_encoder")
+  assert_eq(
+    @gpu.ResourceKind::RenderPassEncoder.to_string(),
+    "render_pass_encoder",
+  )
+  assert_eq(
+    @gpu.ResourceKind::ComputePassEncoder.to_string(),
+    "compute_pass_encoder",
+  )
+  assert_eq(
+    @gpu.ResourceKind::RenderBundleEncoder.to_string(),
+    "render_bundle_encoder",
+  )
+  assert_eq(@gpu.ResourceKind::RenderBundle.to_string(), "render_bundle")
+  assert_eq(@gpu.ResourceKind::ExternalTexture.to_string(), "external_texture")
+  assert_eq(@gpu.ResourceKind::Surface.to_string(), "surface")
+}
+
+///|
+test "adapter info, device lost info and optional limits" {
+  let info = @gpu.GpuAdapterInfo::{
+    vendor: "v",
+    architecture: "a",
+    device: "d",
+    description: "desc",
+    subgroup_min_size: Some(8),
+    subgroup_max_size: Some(16),
+    is_fallback_adapter: true,
+  }
+  assert_eq(info.vendor, "v")
+  assert_eq(info.subgroup_min_size, Some(8))
+  assert_true(info.is_fallback_adapter)
+  let lost = @gpu.DeviceLostInfo::{
+    reason: @gpu.DeviceLostReason::Destroyed,
+    message: "gone",
+  }
+  assert_eq(lost.reason, @gpu.DeviceLostReason::Destroyed)
+  assert_eq(lost.message, "gone")
+  let limits = @gpu.GpuLimits::default()
+  assert_true(limits.max_storage_buffers_in_vertex_stage is None)
+  assert_true(limits.max_storage_buffers_in_fragment_stage is None)
+  assert_true(limits.max_storage_textures_in_vertex_stage is None)
+  assert_true(limits.max_storage_textures_in_fragment_stage is None)
+}
+
+///|
+test "extended descriptor fields and defaults" {
+  let o2 = @gpu.Origin2D::new(x=1, y=2)
+  assert_eq(o2.x, 1)
+  assert_eq(o2.y, 2)
+  let rao = @gpu.RequestAdapterOptions::default()
+  assert_true(rao.feature_level is None)
+  assert_false(rao.xr_compatible)
+  let rdd = @gpu.RequestDeviceDescriptor::default()
+  assert_true(rdd.default_queue_label is None)
+  let td = @gpu.TextureDescriptor::new(
+    @gpu.Extent3D::new(2, 2),
+    @gpu.TextureFormat::Rgba8Unorm,
+    @gpu.TEXTURE_USAGE_TEXTURE_BINDING,
+    texture_binding_view_dimension=@gpu.TextureViewDimension::D2DArray,
+  )
+  assert_eq(
+    td.texture_binding_view_dimension,
+    Some(@gpu.TextureViewDimension::D2DArray),
+  )
+  let tvd = @gpu.TextureViewDescriptor::default()
+  assert_true(tvd.usage is None)
+  assert_true(tvd.swizzle is None)
+  let sd = @gpu.SamplerDescriptor::default()
+  assert_true(sd.compare is None)
+  let sh = @gpu.ShaderModuleDescriptor::new("wgsl")
+  assert_eq(sh.compilation_hints.length(), 0)
+  let hint = @gpu.ShaderModuleCompilationHint::{
+    entry_point: "main",
+    layout: None,
+  }
+  assert_eq(hint.entry_point, "main")
+  let pl = @gpu.PipelineLayoutDescriptor::new([])
+  assert_true(pl.immediate_size is None)
+  let pl2 = @gpu.PipelineLayoutDescriptor::new([], immediate_size=16)
+  assert_eq(pl2.immediate_size, Some(16))
+  let ce = @gpu.ConstantEntry::{ key: "k", value: 2.0, }
+  assert_eq(ce.key, "k")
+  let cpd = @gpu.ComputePassDescriptor::default()
+  assert_true(cpd.timestamp_writes is None)
+  let rb = @gpu.RenderBundleEncoderDescriptor::new([
+    @gpu.TextureFormat::Rgba8Unorm,
+  ])
+  assert_eq(rb.sample_count, 1)
+  assert_true(rb.depth_stencil_format is None)
+  assert_false(rb.depth_read_only)
+  let rb2 = @gpu.RenderBundleEncoderDescriptor::new(
+    [],
+    label="b",
+    depth_stencil_format=Some(@gpu.TextureFormat::Depth24Plus),
+    sample_count=4,
+    depth_read_only=true,
+    stencil_read_only=true,
+  )
+  assert_eq(rb2.depth_stencil_format, Some(@gpu.TextureFormat::Depth24Plus))
+  assert_true(rb2.stencil_read_only)
+  let rbd = @gpu.RenderBundleDescriptor::default()
+  assert_eq(rbd.label, "")
+  let sc = @gpu.SurfaceConfigurationInfo::{
+    device_id: 3,
+    format: @gpu.TextureFormat::Bgra8Unorm,
+    usage: 16,
+    alpha_mode: @gpu.CanvasAlphaMode::Opaque,
+    view_formats: [],
+    color_space: @gpu.ColorSpace::Srgb,
+    tone_mapping: Some(@gpu.CanvasToneMappingMode::Extended),
+  }
+  assert_eq(sc.device_id, 3)
+  let ceb = @gpu.BufferBindingLayout::default()
+  ignore(ceb)
+  let br = @gpu.BindGroupLayoutEntryResource::Buffer(ceb)
+  match br {
+    Buffer(_) => assert_true(true)
+    _ => assert_true(false)
+  }
+}

@@ -212,7 +212,12 @@ async fn collect_mbti(dir : String, out : Array[String]) -> Unit {
         out.push(path)
       }
     } else if @fs.kind(path) is Directory {
-      if name != "_build" && name != ".repos" && name != "_site" {
+      if name != "_build" &&
+        name != ".repos" &&
+        name != "_site" &&
+        name != "gpu" {
+        // The gpu contract/backends are internal WebGPU-shaped APIs, not a
+        // port of the upstream public surface, so they stay out of parity.
         collect_mbti(path, out)
       }
     }
@@ -222,10 +227,8 @@ async fn collect_mbti(dir : String, out : Array[String]) -> Unit {
 ///|
 async fn main {
   let mbti_paths : Array[String] = []
-  for root in ["moonbaby", "moonkit"] {
-    if @fs.kind(root) is Directory {
-      collect_mbti(root, mbti_paths)
-    }
+  if @fs.kind("moonbaby") is Directory {
+    collect_mbti("moonbaby", mbti_paths)
   }
   mbti_paths.sort()
 

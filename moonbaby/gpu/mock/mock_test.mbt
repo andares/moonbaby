@@ -33,9 +33,13 @@ test "mock snapshot and S0 clear/readback call sequence" {
         clear_value: @gpu.Color::new(0.2, 0.4, 0.6),
         load_op: @gpu.LoadOp::Clear,
         store_op: @gpu.StoreOp::Store,
+        depth_slice: None,
       },
     ],
     depth_stencil_attachment: None,
+    occlusion_query_set: None,
+    timestamp_writes: None,
+    max_draw_count: None,
   })
   pass.end()
   device.queue().submit([encoder.finish()])
@@ -62,9 +66,13 @@ test "mock snapshot and S0 clear/readback call sequence" {
         clear_value: @gpu.Color::new(0.2, 0.4, 0.6),
         load_op: @gpu.LoadOp::Clear,
         store_op: @gpu.StoreOp::Store,
+        depth_slice: None,
       },
     ],
     depth_stencil_attachment: None,
+    occlusion_query_set: None,
+    timestamp_writes: None,
+    max_draw_count: None,
   })
   pass2.end()
   let copy_info_buf = @gpu.TexelCopyBufferInfo::{
@@ -150,6 +158,9 @@ test "mock accepts a depth-only render pass" {
       stencil_store_op: @gpu.StoreOp::Discard,
       stencil_read_only: true,
     }),
+    occlusion_query_set: None,
+    timestamp_writes: None,
+    max_draw_count: None,
   })
   pass.end()
   let _ = encoder.finish()
@@ -184,6 +195,8 @@ test "contract operations through mock cover the full API" {
     options=@gpu.RequestAdapterOptions::{
       power_preference: Some(@gpu.PowerPreference::HighPerformance),
       force_fallback_adapter: true,
+      feature_level: Some("core"),
+      xr_compatible: false,
     },
     on_done=fn(a) { adapter_ref.val = a },
   )
@@ -215,6 +228,7 @@ test "contract operations through mock cover the full API" {
         @gpu.FEATURE_TIMESTAMP_QUERY,
       ),
       required_limits: @gpu.GpuLimits::default(),
+      default_queue_label: Some("q"),
     },
     on_done=fn(d) { device_ref.val = d },
   )
@@ -261,6 +275,7 @@ test "contract operations through mock cover the full API" {
     lod_min_clamp: 0.0,
     lod_max_clamp: 8.0,
     max_anisotropy: 2,
+    compare: Some(@gpu.CompareFunction::Less),
   })
   let _default_sampler = device.create_sampler()
   let shader = device.create_shader_module(
@@ -271,10 +286,9 @@ test "contract operations through mock cover the full API" {
       @gpu.BindGroupLayoutEntry::{
         binding: 0,
         visibility: @gpu.SHADER_STAGE_VERTEX,
-        buffer: Some(@gpu.BufferBindingLayout::default()),
-        sampler: None,
-        texture: None,
-        storage_texture: None,
+        resource: @gpu.BindGroupLayoutEntryResource::Buffer(
+          @gpu.BufferBindingLayout::default(),
+        ),
       },
     ]),
   )
@@ -284,21 +298,15 @@ test "contract operations through mock cover the full API" {
     entries: [
       @gpu.BindGroupEntry::{
         binding: 0,
-        buffer: Some(@gpu.BufferBinding::new(buffer)),
-        sampler: None,
-        texture_view: None,
+        resource: @gpu.BindingResource::Buffer(@gpu.BufferBinding::new(buffer)),
       },
       @gpu.BindGroupEntry::{
         binding: 1,
-        buffer: None,
-        sampler: Some(sampler),
-        texture_view: None,
+        resource: @gpu.BindingResource::Sampler(sampler),
       },
       @gpu.BindGroupEntry::{
         binding: 2,
-        buffer: None,
-        sampler: None,
-        texture_view: Some(texture.create_view()),
+        resource: @gpu.BindingResource::TextureView(texture.create_view()),
       },
     ],
   })
@@ -312,6 +320,7 @@ test "contract operations through mock cover the full API" {
       shader_module: shader,
       entry_point: "vs",
       buffers: [],
+      constants: [],
     },
     primitive: @gpu.PrimitiveState::default(),
     depth_stencil: Some(
@@ -322,6 +331,7 @@ test "contract operations through mock cover the full API" {
       shader_module: shader,
       entry_point: "fs",
       targets: [],
+      constants: [],
     }),
   })
   let rp2 = device.create_render_pipeline(@gpu.RenderPipelineDescriptor::{
@@ -331,6 +341,7 @@ test "contract operations through mock cover the full API" {
       shader_module: shader,
       entry_point: "vs",
       buffers: [],
+      constants: [],
     },
     primitive: @gpu.PrimitiveState::default(),
     depth_stencil: None,
@@ -342,12 +353,14 @@ test "contract operations through mock cover the full API" {
     layout: Some(pl),
     shader_module: shader,
     entry_point: "cs",
+    constants: [],
   })
   let cp2 = device.create_compute_pipeline(@gpu.ComputePipelineDescriptor::{
     label: "cp2",
     layout: None,
     shader_module: shader,
     entry_point: "cs",
+    constants: [],
   })
   let qs = device.create_query_set(@gpu.QuerySetDescriptor::{
     label: "q",
@@ -412,6 +425,7 @@ test "contract operations through mock cover the full API" {
         clear_value: @gpu.Color::new(0.0, 0.0, 0.0),
         load_op: @gpu.LoadOp::Load,
         store_op: @gpu.StoreOp::Store,
+        depth_slice: None,
       },
     ],
     depth_stencil_attachment: Some(@gpu.RenderPassDepthStencilAttachment::{
@@ -425,6 +439,9 @@ test "contract operations through mock cover the full API" {
       stencil_store_op: @gpu.StoreOp::Discard,
       stencil_read_only: true,
     }),
+    occlusion_query_set: None,
+    timestamp_writes: None,
+    max_draw_count: None,
   })
   pass.set_pipeline(rp)
   pass.set_bind_group(0, Some(bg))
@@ -449,6 +466,7 @@ test "contract operations through mock cover the full API" {
   pass.end()
   let cpass = encoder.begin_compute_pass(descriptor=@gpu.ComputePassDescriptor::{
     label: "c",
+    timestamp_writes: None,
   })
   cpass.set_pipeline(cp)
   cpass.set_bind_group(0, Some(bg))
@@ -628,4 +646,408 @@ test "contract operations through mock cover the full API" {
   assert_true(log.contains("surface_capabilities|"))
   assert_true(log.contains("device_destroy|"))
   assert_true(mock.call_count() > 50)
+}
+
+///|
+test "contract extensions through mock" {
+  let mock = @mock.MockBackend::new()
+  mock.set_wgsl_language_features(["uniform_buffer_standard_layout"])
+  mock.set_lost_info(@gpu.DeviceLostInfo::{
+    reason: @gpu.DeviceLostReason::Unknown,
+    message: "custom lost",
+  })
+  let gpu = mock.gpu()
+  assert_eq(gpu.wgsl_language_features().length(), 1)
+  let adapter_ref : Ref[@gpu.Adapter?] = { val: None, }
+  gpu.request_adapter(on_done=fn(a) { adapter_ref.val = a })
+  let adapter = adapter_ref.val.unwrap()
+  assert_eq(adapter.info().vendor, "mock")
+  let device_ref : Ref[@gpu.Device?] = { val: None, }
+  adapter.request_device(on_done=fn(d) { device_ref.val = d })
+  let device = device_ref.val.unwrap()
+  assert_eq(device.adapter_info().vendor, "mock")
+  // device loss and uncaptured errors
+  let lost : Ref[@gpu.DeviceLostInfo?] = { val: None, }
+  device.lost(on_done=fn(info) { lost.val = Some(info) })
+  assert_eq(lost.val.unwrap().message, "custom lost")
+  let uncaptured : Ref[@gpu.GpuError?] = { val: None, }
+  device.on_uncaptured_error(fn(e) { uncaptured.val = Some(e) })
+  mock.trigger_uncaptured_error(
+    @gpu.GpuError::new(@gpu.GpuErrorKind::Validation, "uncaptured boom"),
+  )
+  assert_eq(uncaptured.val.unwrap().message, "uncaptured boom")
+  // error scopes: all injected outcomes
+  device.push_error_scope(@gpu.ErrorFilter::Validation)
+  let pop_ok : Ref[Bool] = { val: false, }
+  device.pop_error_scope(on_done=fn(e) { pop_ok.val = e is None })
+  assert_true(pop_ok.val)
+  mock.set_pop_error_scope(@mock.MockOutcome::Missing)
+  let pop_some : Ref[@gpu.GpuError?] = { val: None, }
+  device.pop_error_scope(on_done=fn(e) { pop_some.val = e })
+  assert_eq(pop_some.val.unwrap().kind, @gpu.GpuErrorKind::Validation)
+  mock.set_pop_error_scope(@mock.MockOutcome::Error("pop fail"))
+  let pop_err : Ref[@gpu.GpuError?] = { val: None, }
+  device.pop_error_scope(on_done=fn(_) {  }, on_error=fn(e) {
+    pop_err.val = Some(e)
+  })
+  assert_eq(pop_err.val.unwrap().message, "pop fail")
+  mock.set_pop_error_scope(@mock.MockOutcome::Ok)
+  // resources
+  let buffer = device.create_buffer(
+    @gpu.BufferDescriptor::new(64L, @gpu.BUFFER_USAGE_MAP_READ),
+  )
+  assert_eq(buffer.map_state(), @gpu.BufferMapState::Unmapped)
+  assert_eq(buffer.size(), 0L)
+  assert_eq(buffer.usage(), 0)
+  let texture = device.create_texture(
+    @gpu.TextureDescriptor::new(
+      @gpu.Extent3D::new(2, 2),
+      @gpu.TextureFormat::Rgba8Unorm,
+      @gpu.TEXTURE_USAGE_COPY_SRC,
+    ),
+  )
+  assert_eq(texture.width(), 0)
+  assert_eq(texture.height(), 0)
+  assert_eq(texture.depth_or_array_layers(), 0)
+  assert_eq(texture.mip_level_count(), 0)
+  assert_eq(texture.sample_count(), 0)
+  assert_eq(texture.dimension(), @gpu.TextureDimension::D2D)
+  assert_eq(texture.format(), @gpu.TextureFormat::Rgba8Unorm)
+  assert_eq(texture.usage(), 0)
+  assert_true(texture.texture_binding_view_dimension() is None)
+  let shader = device.create_shader_module(
+    @gpu.ShaderModuleDescriptor::new("x"),
+  )
+  let bgl = device.create_bind_group_layout(
+    @gpu.BindGroupLayoutDescriptor::new([]),
+  )
+  let pl = device.create_pipeline_layout(
+    @gpu.PipelineLayoutDescriptor::new([bgl], immediate_size=16),
+  )
+  let bg = device.create_bind_group(@gpu.BindGroupDescriptor::{
+    label: "bg",
+    layout: bgl,
+    entries: [],
+  })
+  let rp = device.create_render_pipeline(@gpu.RenderPipelineDescriptor::{
+    label: "rp",
+    layout: Some(pl),
+    vertex: @gpu.VertexState::{
+      shader_module: shader,
+      entry_point: "vs",
+      buffers: [],
+      constants: [],
+    },
+    primitive: @gpu.PrimitiveState::default(),
+    depth_stencil: None,
+    multisample: @gpu.MultisampleState::default(),
+    fragment: None,
+  })
+  let cp = device.create_compute_pipeline(@gpu.ComputePipelineDescriptor::{
+    label: "cp",
+    layout: Some(pl),
+    shader_module: shader,
+    entry_point: "cs",
+    constants: [],
+  })
+  let rp_layout = rp.get_bind_group_layout(0)
+  let cp_layout = cp.get_bind_group_layout(1)
+  assert_true(
+    mock.log().contains("render_pipeline_get_bind_group_layout(index=0)|"),
+  )
+  assert_true(
+    mock.log().contains("compute_pipeline_get_bind_group_layout(index=1)|"),
+  )
+  // async pipelines: Ok / Missing / Error
+  let render_async : Ref[@gpu.RenderPipeline?] = { val: None, }
+  device.create_render_pipeline_async(
+    @gpu.RenderPipelineDescriptor::{
+      label: "rpa",
+      layout: None,
+      vertex: @gpu.VertexState::{
+        shader_module: shader,
+        entry_point: "vs",
+        buffers: [],
+        constants: [],
+      },
+      primitive: @gpu.PrimitiveState::default(),
+      depth_stencil: None,
+      multisample: @gpu.MultisampleState::default(),
+      fragment: None,
+    },
+    on_done=fn(p) { render_async.val = p },
+  )
+  assert_true(render_async.val is Some(_))
+  mock.set_pipeline_outcome(@mock.MockOutcome::Missing)
+  let render_none : Ref[Bool] = { val: false, }
+  device.create_render_pipeline_async(
+    @gpu.RenderPipelineDescriptor::{
+      label: "rpa2",
+      layout: None,
+      vertex: @gpu.VertexState::{
+        shader_module: shader,
+        entry_point: "vs",
+        buffers: [],
+        constants: [],
+      },
+      primitive: @gpu.PrimitiveState::default(),
+      depth_stencil: None,
+      multisample: @gpu.MultisampleState::default(),
+      fragment: None,
+    },
+    on_done=fn(p) { render_none.val = p is None },
+  )
+  assert_true(render_none.val)
+  mock.set_pipeline_outcome(@mock.MockOutcome::Ok)
+  let compute_async : Ref[@gpu.ComputePipeline?] = { val: None, }
+  device.create_compute_pipeline_async(
+    @gpu.ComputePipelineDescriptor::{
+      label: "cpa",
+      layout: None,
+      shader_module: shader,
+      entry_point: "cs",
+      constants: [],
+    },
+    on_done=fn(p) { compute_async.val = p },
+  )
+  assert_true(compute_async.val is Some(_))
+  mock.set_pipeline_outcome(@mock.MockOutcome::Missing)
+  let compute_none : Ref[Bool] = { val: false, }
+  device.create_compute_pipeline_async(
+    @gpu.ComputePipelineDescriptor::{
+      label: "cpa2",
+      layout: None,
+      shader_module: shader,
+      entry_point: "cs",
+      constants: [],
+    },
+    on_done=fn(p) { compute_none.val = p is None },
+  )
+  assert_true(compute_none.val)
+  mock.set_pipeline_outcome(@mock.MockOutcome::Error("pipe fail"))
+  let pipe_err : Ref[@gpu.GpuError?] = { val: None, }
+  device.create_render_pipeline_async(
+    @gpu.RenderPipelineDescriptor::{
+      label: "rpa3",
+      layout: None,
+      vertex: @gpu.VertexState::{
+        shader_module: shader,
+        entry_point: "vs",
+        buffers: [],
+        constants: [],
+      },
+      primitive: @gpu.PrimitiveState::default(),
+      depth_stencil: None,
+      multisample: @gpu.MultisampleState::default(),
+      fragment: None,
+    },
+    on_done=fn(_) {  },
+    on_error=fn(e) { pipe_err.val = Some(e) },
+  )
+  assert_eq(pipe_err.val.unwrap().message, "pipe fail")
+  mock.set_pipeline_outcome(@mock.MockOutcome::Ok)
+  // external texture + copy + bind group external resource
+  let ext_src = mock.external_image_source()
+  let ext_tex = device.import_external_texture(@gpu.ExternalTextureDescriptor::{
+    label: "ext",
+    source: ext_src,
+    color_space: Some(@gpu.ColorSpace::Srgb),
+  })
+  let bg_ext = device.create_bind_group(@gpu.BindGroupDescriptor::{
+    label: "bg-ext",
+    layout: bgl,
+    entries: [
+      @gpu.BindGroupEntry::{
+        binding: 0,
+        resource: @gpu.BindingResource::ExternalTexture(ext_tex),
+      },
+    ],
+  })
+  let queue = device.queue()
+  queue.copy_external_image_to_texture(
+    @gpu.CopyExternalImageSourceInfo::{
+      source: ext_src,
+      origin: Some(@gpu.Origin2D::new(x=1, y=2)),
+      flip_y: false,
+    },
+    @gpu.CopyExternalImageDestInfo::{
+      texture,
+      mip_level: 0,
+      origin: @gpu.Origin3D::new(),
+      aspect: @gpu.TextureAspect::All,
+      color_space: Some(@gpu.ColorSpace::DisplayP3),
+      premultiplied_alpha: true,
+    },
+    @gpu.Extent3D::new(2, 2),
+  )
+  assert_true(
+    mock.log().contains("queue_copy_external_image_to_texture(source="),
+  )
+  // query set state + encoder additions
+  let qs = device.create_query_set(@gpu.QuerySetDescriptor::{
+    label: "q",
+    type_: @gpu.QueryType::Timestamp,
+    count: 4,
+  })
+  assert_eq(qs.type_(), @gpu.QueryType::Timestamp)
+  assert_eq(qs.count(), 0)
+  let encoder = device.create_command_encoder()
+  encoder.resolve_query_set(qs, 0, 2, buffer, 8L)
+  encoder.push_debug_group("g")
+  encoder.insert_debug_marker("m")
+  encoder.pop_debug_group()
+  // render bundle encoder all ops
+  let bundle_encoder = device.create_render_bundle_encoder(
+    @gpu.RenderBundleEncoderDescriptor::new(
+      [@gpu.TextureFormat::Rgba8Unorm],
+      label="bundle",
+      depth_stencil_format=Some(@gpu.TextureFormat::Depth24Plus),
+      sample_count=1,
+      depth_read_only=true,
+      stencil_read_only=false,
+    ),
+  )
+  bundle_encoder.set_pipeline(rp)
+  bundle_encoder.set_bind_group(0, Some(bg), dynamic_offsets=[0, 8])
+  bundle_encoder.set_bind_group(1, None)
+  bundle_encoder.set_immediates(0, b"\x01\x02")
+  bundle_encoder.set_index_buffer(buffer, @gpu.IndexFormat::Uint16)
+  bundle_encoder.set_index_buffer(
+    buffer,
+    @gpu.IndexFormat::Uint32,
+    offset=4L,
+    size=8L,
+  )
+  bundle_encoder.set_vertex_buffer(0, buffer)
+  bundle_encoder.set_vertex_buffer(1, buffer, offset=8L, size=16L)
+  bundle_encoder.draw(3)
+  bundle_encoder.draw(6, instance_count=2, first_vertex=1, first_instance=2)
+  bundle_encoder.draw_indexed(6)
+  bundle_encoder.draw_indexed(
+    6,
+    instance_count=1,
+    first_index=0,
+    base_vertex=0,
+    first_instance=0,
+  )
+  bundle_encoder.draw_indirect(buffer, 16L)
+  bundle_encoder.draw_indexed_indirect(buffer, 24L)
+  bundle_encoder.push_debug_group("bg")
+  bundle_encoder.insert_debug_marker("bm")
+  bundle_encoder.pop_debug_group()
+  let bundle = bundle_encoder.finish(
+    descriptor=@gpu.RenderBundleDescriptor::default(),
+  )
+  let bundle_encoder2 = device.create_render_bundle_encoder(
+    @gpu.RenderBundleEncoderDescriptor::new([]),
+  )
+  let _bundle2 = bundle_encoder2.finish()
+  // render pass additions with optional fields populated
+  let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
+    label: "extras",
+    color_attachments: [],
+    depth_stencil_attachment: None,
+    occlusion_query_set: Some(qs),
+    timestamp_writes: Some(@gpu.PassTimestampWrites::{
+      query_set: qs,
+      beginning_of_pass_write_index: Some(0),
+      end_of_pass_write_index: Some(1),
+    }),
+    max_draw_count: Some(100L),
+  })
+  pass.set_blend_constant(@gpu.Color::new(0.1, 0.2, 0.3, a=0.4))
+  pass.set_stencil_reference(7)
+  pass.begin_occlusion_query(0)
+  pass.end_occlusion_query()
+  pass.execute_bundles([bundle])
+  pass.draw_indirect(buffer, 16L)
+  pass.draw_indexed_indirect(buffer, 24L)
+  pass.set_immediates(0, b"\x03")
+  pass.push_debug_group("pg")
+  pass.insert_debug_marker("pm")
+  pass.pop_debug_group()
+  pass.end()
+  // compute pass additions
+  let cpass = encoder.begin_compute_pass(descriptor=@gpu.ComputePassDescriptor::{
+    label: "compute-extras",
+    timestamp_writes: Some(@gpu.PassTimestampWrites::{
+      query_set: qs,
+      beginning_of_pass_write_index: None,
+      end_of_pass_write_index: Some(1),
+    }),
+  })
+  cpass.dispatch_workgroups_indirect(buffer, 16L)
+  cpass.set_immediates(0, b"\x04")
+  cpass.push_debug_group("cg")
+  cpass.insert_debug_marker("cm")
+  cpass.pop_debug_group()
+  cpass.end()
+  let _cmd = encoder.finish()
+  encoder.release()
+  // surface state
+  let surface = mock.surface()
+  assert_true(surface.get_configuration() is None)
+  surface.configure(
+    @gpu.SurfaceConfiguration::new(
+      device,
+      @gpu.TextureFormat::Bgra8Unorm,
+      view_formats=[@gpu.TextureFormat::Rgba8Unorm],
+      color_space=@gpu.ColorSpace::DisplayP3,
+      tone_mapping=@gpu.CanvasToneMappingMode::Extended,
+    ),
+  )
+  let cfg = surface.get_configuration().unwrap()
+  assert_eq(cfg.format, @gpu.TextureFormat::Bgra8Unorm)
+  assert_eq(cfg.color_space, Some(@gpu.ColorSpace::DisplayP3))
+  assert_eq(cfg.tone_mapping, Some(@gpu.CanvasToneMappingMode::Extended))
+  assert_eq(cfg.view_formats.length(), 1)
+  surface.configure(
+    @gpu.SurfaceConfiguration::new(device, @gpu.TextureFormat::Rgba8Unorm),
+  )
+  assert_eq(
+    surface.get_configuration().unwrap().color_space,
+    Some(@gpu.ColorSpace::Srgb),
+  )
+  surface.unconfigure()
+  assert_true(surface.get_configuration() is None)
+  surface.configure(
+    @gpu.SurfaceConfiguration::new(device, @gpu.TextureFormat::Bgra8Unorm),
+  )
+  surface.release()
+  assert_true(surface.get_configuration() is None)
+  let surface2 = mock.surface()
+  surface2.release()
+  // teardown and released tracking
+  ext_src.release()
+  ext_tex.release()
+  bg_ext.release()
+  bundle.release()
+  rp_layout.release()
+  cp_layout.release()
+  let before = mock.released_count()
+  device.destroy()
+  assert_true(mock.released_count() == before + 1)
+  let log = mock.log()
+  assert_true(log.contains("wgsl_language_features|"))
+  assert_true(log.contains("device_lost|"))
+  assert_true(log.contains("device_push_error_scope(filter=validation)|"))
+  assert_true(log.contains("device_pop_error_scope|"))
+  assert_true(log.contains("import_external_texture(label=ext,source="))
+  assert_true(log.contains("render_bundle_encoder|") == false)
+  assert_true(
+    log.contains("create_render_bundle_encoder(label=bundle,colors=1)|"),
+  )
+  assert_true(log.contains("bundle_encoder_set_pipeline|"))
+  assert_true(
+    log.contains(
+      "bundle_encoder_draw(vertices=6,instances=2,first=1,first_instance=2)|",
+    ),
+  )
+  assert_true(log.contains("bundle_encoder_finish|"))
+  assert_true(log.contains("resolve_query_set(query="))
+  assert_true(log.contains("encoder_push_debug_group(label=g)|"))
+  assert_true(log.contains("render_pass_set_blend_constant(0.1,0.2,0.3,0.4)|"))
+  assert_true(log.contains("render_pass_draw_indirect(buffer="))
+  assert_true(log.contains("compute_pass_dispatch_workgroups_indirect(buffer="))
+  assert_true(log.contains("surface_get_configuration|"))
 }

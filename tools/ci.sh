@@ -55,6 +55,9 @@ tools/fetch_webgpu_types.sh
 node tools/gen_gpu_binding.mjs
 git diff --exit-code -- moonbaby/gpu/generated_webgpu_enums.mbt moonbaby/gpu/js/generated_webgpu_schema.mbt
 
+echo "== WebGPU surface completeness"
+node tools/check_webgpu_surface.mjs
+
 echo "== headless Chrome WebGPU smoke"
 tools/smoke_chrome.sh
 

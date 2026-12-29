@@ -43,13 +43,122 @@ fn opt_i64_value(v : Int64?) -> Int64 {
 }
 
 ///|
+fn names_from_csv(text : String) -> Array[String] {
+  let out : Array[String] = []
+  if text != "" {
+    for part in text.split(",") {
+      out.push(part.to_owned())
+    }
+  }
+  out
+}
+
+///|
 fn features_from_js(value : @mjs.JsValue) -> @gpu.GpuFeatures {
-  let text = js_collect_names(value)
   let mut bits = 0L
-  for part in text.split(",") {
-    bits = bits | @gpu.feature_bits_of_name(part.to_owned())
+  for part in names_from_csv(js_collect_names(value)) {
+    bits = bits | @gpu.feature_bits_of_name(part)
   }
   @gpu.GpuFeatures::from_bits(bits)
+}
+
+///|
+fn opt_int_prop(obj : @mjs.JsValue, key : String) -> Int32? {
+  let v = js_prop(obj, key)
+  if v.is_nullish() {
+    None
+  } else {
+    Some(v.as_int())
+  }
+}
+
+///|
+fn adapter_info_from_js(v : @mjs.JsValue) -> @gpu.GpuAdapterInfo {
+  @gpu.GpuAdapterInfo::{
+    vendor: js_prop(v, "vendor").as_string(),
+    architecture: js_prop(v, "architecture").as_string(),
+    device: js_prop(v, "device").as_string(),
+    description: js_prop(v, "description").as_string(),
+    subgroup_min_size: opt_int_prop(v, "subgroupMinSize"),
+    subgroup_max_size: opt_int_prop(v, "subgroupMaxSize"),
+    is_fallback_adapter: js_prop(v, "isFallbackAdapter").as_bool(),
+  }
+}
+
+///|
+fn device_lost_info_from_js(v : @mjs.JsValue) -> @gpu.DeviceLostInfo {
+  let raw_reason = js_prop(v, "reason").as_string()
+  let reason = match @gpu.DeviceLostReason::of_string(raw_reason) {
+    Some(r) => r
+    None => @gpu.DeviceLostReason::Unknown
+  }
+  @gpu.DeviceLostInfo::{ reason, message: js_prop(v, "message").as_string(), }
+}
+
+///|
+fn texture_formats_from_js(v : @mjs.JsValue) -> Array[@gpu.TextureFormat] {
+  let out : Array[@gpu.TextureFormat] = []
+  let count = js_seq_len(v)
+  for i in 0..<count {
+    let raw = js_seq_get(v, i).as_string()
+    match @gpu.TextureFormat::of_string(raw) {
+      Some(f) => out.push(f)
+      None => ()
+    }
+  }
+  out
+}
+
+///|
+fn surface_config_info_from_js(
+  v : @mjs.JsValue,
+  device_id : Int32,
+) -> @gpu.SurfaceConfigurationInfo? {
+  if v.is_nullish() {
+    None
+  } else {
+    let format = match
+      @gpu.TextureFormat::of_string(js_prop(v, "format").as_string()) {
+      Some(f) => f
+      None => @gpu.TextureFormat::Bgra8Unorm
+    }
+    let alpha_mode = match
+      @gpu.CanvasAlphaMode::of_string(js_prop(v, "alphaMode").as_string()) {
+      Some(m) => m
+      None => @gpu.CanvasAlphaMode::Premultiplied
+    }
+    let color_space = match
+      @gpu.ColorSpace::of_string(js_prop(v, "colorSpace").as_string()) {
+      Some(cs) => cs
+      None => @gpu.ColorSpace::Srgb
+    }
+    let tone_mapping = match
+      @gpu.CanvasToneMappingMode::of_string(
+        js_prop(js_prop(v, "toneMapping"), "mode").as_string(),
+      ) {
+      Some(tm) => Some(tm)
+      None => None
+    }
+    Some(@gpu.SurfaceConfigurationInfo::{
+      device_id,
+      format,
+      usage: js_prop(v, "usage").as_int(),
+      alpha_mode,
+      view_formats: texture_formats_from_js(js_prop(v, "viewFormats")),
+      color_space,
+      tone_mapping,
+    })
+  }
+}
+
+///|
+fn read_opt_limit(obj : @mjs.JsValue, key : String) -> Int64? {
+  let v = js_prop(obj, key)
+  if v.is_nullish() {
+    None
+  } else {
+    Some(v.as_double().to_int64())
+  }
 }
 
 ///|
@@ -168,5 +277,17 @@ fn limits_from_js(v : @mjs.JsValue) -> @gpu.GpuLimits {
       v, "maxComputeWorkgroupsPerDimension",
     ),
     max_immediate_size: read_limit(v, "maxImmediateSize"),
+    max_storage_buffers_in_vertex_stage: read_opt_limit(
+      v, "maxStorageBuffersInVertexStage",
+    ),
+    max_storage_buffers_in_fragment_stage: read_opt_limit(
+      v, "maxStorageBuffersInFragmentStage",
+    ),
+    max_storage_textures_in_vertex_stage: read_opt_limit(
+      v, "maxStorageTexturesInVertexStage",
+    ),
+    max_storage_textures_in_fragment_stage: read_opt_limit(
+      v, "maxStorageTexturesInFragmentStage",
+    ),
   }
 }

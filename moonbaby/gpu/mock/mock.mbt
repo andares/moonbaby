@@ -28,6 +28,13 @@ pub struct MockBackend {
   features : Ref[@gpu.GpuFeatures]
   limits : Ref[@gpu.GpuLimits]
   messages : Ref[Array[@gpu.CompilationMessage]]
+  released : Map[Int32, Bool]
+  pipeline_outcome : Ref[MockOutcome]
+  error_scope_outcome : Ref[MockOutcome]
+  lost_info : Ref[@gpu.DeviceLostInfo]
+  uncaptured_handlers : Map[Int32, (@gpu.GpuError) -> Unit]
+  surface_config : Ref[@gpu.SurfaceConfigurationInfo?]
+  wgsl_features : Ref[Array[String]]
 }
 
 ///|
@@ -46,6 +53,18 @@ pub fn MockBackend::new() -> MockBackend {
     },
     limits: { val: @gpu.GpuLimits::default(), },
     messages: { val: [], },
+    released: Map([]),
+    pipeline_outcome: { val: MockOutcome::Ok, },
+    error_scope_outcome: { val: MockOutcome::Ok, },
+    lost_info: {
+      val: @gpu.DeviceLostInfo::{
+        reason: @gpu.DeviceLostReason::Destroyed,
+        message: "device lost",
+      },
+    },
+    uncaptured_handlers: Map([]),
+    surface_config: { val: None, },
+    wgsl_features: { val: [], },
   }
 }
 
@@ -59,6 +78,64 @@ fn MockBackend::alloc(self : MockBackend) -> Int32 {
   let id = self.next_id.val
   self.next_id.val = id + 1
   id
+}
+
+///|
+fn MockBackend::mark_released(self : MockBackend, id : Int32) -> Unit {
+  self.released.set(id, true)
+}
+
+///|
+/// Number of handles the mock has observed released/destroyed/finished.
+pub fn MockBackend::released_count(self : MockBackend) -> Int32 {
+  self.released.length()
+}
+
+///|
+/// Sets the injectable outcome for `createRenderPipelineAsync` /
+/// `createComputePipelineAsync`.
+pub fn MockBackend::set_pipeline_outcome(
+  self : MockBackend,
+  outcome : MockOutcome,
+) -> Unit {
+  self.pipeline_outcome.val = outcome
+}
+
+///|
+/// Sets the injectable outcome for `popErrorScope`: `Ok` -> no error,
+/// `Missing` -> a captured validation error, `Error(msg)` -> rejection.
+pub fn MockBackend::set_pop_error_scope(
+  self : MockBackend,
+  outcome : MockOutcome,
+) -> Unit {
+  self.error_scope_outcome.val = outcome
+}
+
+///|
+/// Sets the info reported through `device.lost`.
+pub fn MockBackend::set_lost_info(
+  self : MockBackend,
+  info : @gpu.DeviceLostInfo,
+) -> Unit {
+  self.lost_info.val = info
+}
+
+///|
+/// Sets the names returned by `wgslLanguageFeatures()`.
+pub fn MockBackend::set_wgsl_language_features(
+  self : MockBackend,
+  names : Array[String],
+) -> Unit {
+  self.wgsl_features.val = names
+}
+
+///|
+/// Invokes every registered uncaptured-error handler.
+pub fn MockBackend::trigger_uncaptured_error(
+  self : MockBackend,
+  error : @gpu.GpuError,
+) -> Unit {
+  self.uncaptured_handlers.each(fn(_device, handler) { handler(error) })
 }
 
 ///|
@@ -87,6 +164,14 @@ pub fn MockBackend::gpu(self : MockBackend) -> @gpu.Gpu {
 /// Create a contract `Surface` handle backed by this mock.
 pub fn MockBackend::surface(self : MockBackend) -> @gpu.Surface {
   @gpu.Surface::from_backend(self as &@gpu.GpuBackend, self.alloc())
+}
+
+///|
+/// Create a contract `ExternalImageSource` handle backed by this mock.
+pub fn MockBackend::external_image_source(
+  self : MockBackend,
+) -> @gpu.ExternalImageSource {
+  @gpu.ExternalImageSource::from_backend(self as &@gpu.GpuBackend, self.alloc())
 }
 
 ///|
@@ -174,6 +259,59 @@ fn MockBackend::outcome_error(
 }
 
 ///|
+fn mock_opt_i64(v : Int64?) -> String {
+  match v {
+    Some(x) => x.to_string()
+    None => "none"
+  }
+}
+
+///|
+fn mock_opt_i32(v : Int32?) -> String {
+  match v {
+    Some(x) => x.to_string()
+    None => "none"
+  }
+}
+
+///|
+fn mock_bound(group : Int32?) -> String {
+  match group {
+    Some(_) => "yes"
+    None => "no"
+  }
+}
+
+///|
+fn mock_offsets(offsets : Array[Int32]?) -> String {
+  match offsets {
+    Some(list) => list.length().to_string()
+    None => "none"
+  }
+}
+
+///|
+fn mock_color_space(cs : @gpu.ColorSpace?) -> @gpu.ColorSpace {
+  match cs {
+    Some(c) => c
+    None => @gpu.ColorSpace::Srgb
+  }
+}
+
+///|
+fn MockBackend::resolve_pipeline_outcome(
+  self : MockBackend,
+  on_done : (Int32?) -> Unit,
+  on_error : (@gpu.GpuError) -> Unit,
+) -> Unit {
+  match self.pipeline_outcome.val {
+    Ok => on_done(Some(self.alloc()))
+    Missing => on_done(None)
+    Error(msg) => on_error(@gpu.GpuError::new(@gpu.GpuErrorKind::Unknown, msg))
+  }
+}
+
+///|
 impl @gpu.GpuBackend for MockBackend with fn backend_name(_self) {
   "mock"
 }
@@ -206,6 +344,12 @@ impl @gpu.GpuBackend for MockBackend with fn request_adapter(
 impl @gpu.GpuBackend for MockBackend with fn preferred_canvas_format(self) {
   self.record("preferred_canvas_format")
   @gpu.TextureFormat::Bgra8Unorm
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn wgsl_language_features(self) {
+  self.record("wgsl_language_features")
+  self.wgsl_features.val
 }
 
 ///|
@@ -247,10 +391,28 @@ impl @gpu.GpuBackend for MockBackend with fn adapter_limits(self, _adapter) {
 }
 
 ///|
+impl @gpu.GpuBackend for MockBackend with fn adapter_info(self, _adapter) {
+  self.record("adapter_info")
+  @gpu.GpuAdapterInfo::{
+    vendor: "mock",
+    architecture: "mock",
+    device: "mock",
+    description: "",
+    subgroup_min_size: None,
+    subgroup_max_size: None,
+    is_fallback_adapter: false,
+  }
+}
+
+///|
 impl @gpu.GpuBackend for MockBackend with fn resource_release(self, kind, id) {
   self.record(
     "resource_release(kind=" + kind.to_string() + ",id=" + id.to_string() + ")",
   )
+  self.mark_released(id)
+  if kind == @gpu.ResourceKind::Surface {
+    self.surface_config.val = None
+  }
 }
 
 ///|
@@ -475,8 +637,130 @@ impl @gpu.GpuBackend for MockBackend with fn device_create_query_set(
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn device_destroy(self, _device) {
+impl @gpu.GpuBackend for MockBackend with fn device_destroy(self, device) {
   self.record("device_destroy")
+  self.mark_released(device)
+  self.surface_config.val = None
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn device_adapter_info(self, _device) {
+  self.record("device_adapter_info")
+  @gpu.GpuAdapterInfo::{
+    vendor: "mock",
+    architecture: "mock",
+    device: "mock",
+    description: "",
+    subgroup_min_size: None,
+    subgroup_max_size: None,
+    is_fallback_adapter: false,
+  }
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn device_lost(self, _device, on_done) {
+  self.record("device_lost")
+  on_done(self.lost_info.val)
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn device_set_uncaptured_error_handler(
+  self,
+  device,
+  handler,
+) {
+  self.record("device_set_uncaptured_error_handler")
+  self.uncaptured_handlers.set(device, handler)
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn device_push_error_scope(
+  self,
+  _device,
+  filter,
+) {
+  self.record("device_push_error_scope(filter=" + filter.to_string() + ")")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn device_pop_error_scope(
+  self,
+  _device,
+  on_done,
+  on_error,
+) {
+  self.record("device_pop_error_scope")
+  match self.error_scope_outcome.val {
+    Ok => on_done(None)
+    Missing =>
+      on_done(
+        Some(
+          @gpu.GpuError::new(
+            @gpu.GpuErrorKind::Validation,
+            "injected error scope error",
+          ),
+        ),
+      )
+    Error(msg) => on_error(@gpu.GpuError::new(@gpu.GpuErrorKind::Unknown, msg))
+  }
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn device_import_external_texture(
+  self,
+  _device,
+  descriptor,
+) {
+  let id = self.alloc()
+  self.record(
+    "import_external_texture(label=" +
+    descriptor.label +
+    ",source=" +
+    descriptor.source.id.to_string() +
+    ")",
+  )
+  id
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn device_create_render_pipeline_async(
+  self,
+  _device,
+  descriptor,
+  on_done,
+  on_error,
+) {
+  self.record("create_render_pipeline_async(label=" + descriptor.label + ")")
+  self.resolve_pipeline_outcome(on_done, on_error)
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn device_create_compute_pipeline_async(
+  self,
+  _device,
+  descriptor,
+  on_done,
+  on_error,
+) {
+  self.record("create_compute_pipeline_async(label=" + descriptor.label + ")")
+  self.resolve_pipeline_outcome(on_done, on_error)
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn device_create_render_bundle_encoder(
+  self,
+  _device,
+  descriptor,
+) {
+  let id = self.alloc()
+  self.record(
+    "create_render_bundle_encoder(label=" +
+    descriptor.label +
+    ",colors=" +
+    descriptor.color_formats.length().to_string() +
+    ")",
+  )
+  id
 }
 
 ///|
@@ -555,6 +839,29 @@ impl @gpu.GpuBackend for MockBackend with fn queue_on_submitted_work_done(
 }
 
 ///|
+impl @gpu.GpuBackend for MockBackend with fn queue_copy_external_image_to_texture(
+  self,
+  _queue,
+  source,
+  destination,
+  copy_size,
+) {
+  self.record(
+    "queue_copy_external_image_to_texture(source=" +
+    source.source.id.to_string() +
+    ",flip=" +
+    source.flip_y.to_string() +
+    ",dest=" +
+    destination.texture.id.to_string() +
+    ",size=" +
+    copy_size.width.to_string() +
+    "x" +
+    copy_size.height.to_string() +
+    ")",
+  )
+}
+
+///|
 impl @gpu.GpuBackend for MockBackend with fn buffer_map_async(
   self,
   _buffer,
@@ -613,8 +920,27 @@ impl @gpu.GpuBackend for MockBackend with fn buffer_unmap(self, _buffer) {
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn buffer_destroy(self, _buffer) {
+impl @gpu.GpuBackend for MockBackend with fn buffer_destroy(self, buffer) {
   self.record("buffer_destroy")
+  self.mark_released(buffer)
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn buffer_map_state(self, _buffer) {
+  self.record("buffer_map_state")
+  @gpu.BufferMapState::Unmapped
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn buffer_size(self, _buffer) {
+  self.record("buffer_size")
+  0L
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn buffer_usage(self, _buffer) {
+  self.record("buffer_usage")
+  0
 }
 
 ///|
@@ -639,8 +965,75 @@ impl @gpu.GpuBackend for MockBackend with fn texture_create_view(
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn texture_destroy(self, _texture) {
+impl @gpu.GpuBackend for MockBackend with fn texture_destroy(self, texture) {
   self.record("texture_destroy")
+  self.mark_released(texture)
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn texture_width(self, _texture) {
+  self.record("texture_width")
+  0
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn texture_height(self, _texture) {
+  self.record("texture_height")
+  0
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn texture_depth_or_array_layers(
+  self,
+  _texture,
+) {
+  self.record("texture_depth_or_array_layers")
+  0
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn texture_mip_level_count(
+  self,
+  _texture,
+) {
+  self.record("texture_mip_level_count")
+  0
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn texture_sample_count(
+  self,
+  _texture,
+) {
+  self.record("texture_sample_count")
+  0
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn texture_dimension(self, _texture) {
+  self.record("texture_dimension")
+  @gpu.TextureDimension::D2D
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn texture_format(self, _texture) {
+  self.record("texture_format")
+  @gpu.TextureFormat::Rgba8Unorm
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn texture_usage(self, _texture) {
+  self.record("texture_usage")
+  0
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn texture_binding_view_dimension(
+  self,
+  _texture,
+) {
+  self.record("texture_binding_view_dimension")
+  None
 }
 
 ///|
@@ -657,8 +1050,47 @@ impl @gpu.GpuBackend for MockBackend with fn shader_module_get_compilation_info(
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn query_set_destroy(self, _query_set) {
+impl @gpu.GpuBackend for MockBackend with fn query_set_destroy(self, query_set) {
   self.record("query_set_destroy")
+  self.mark_released(query_set)
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn query_set_type(self, _query_set) {
+  self.record("query_set_type")
+  @gpu.QueryType::Timestamp
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn query_set_count(self, _query_set) {
+  self.record("query_set_count")
+  0
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pipeline_get_bind_group_layout(
+  self,
+  _pipeline,
+  index,
+) {
+  let id = self.alloc()
+  self.record(
+    "render_pipeline_get_bind_group_layout(index=" + index.to_string() + ")",
+  )
+  id
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn compute_pipeline_get_bind_group_layout(
+  self,
+  _pipeline,
+  index,
+) {
+  let id = self.alloc()
+  self.record(
+    "compute_pipeline_get_bind_group_layout(index=" + index.to_string() + ")",
+  )
+  id
 }
 
 ///|
@@ -798,11 +1230,63 @@ impl @gpu.GpuBackend for MockBackend with fn command_encoder_clear_buffer(
 ///|
 impl @gpu.GpuBackend for MockBackend with fn command_encoder_finish(
   self,
-  _encoder,
+  encoder,
 ) {
   let id = self.alloc()
   self.record("command_encoder_finish")
+  self.mark_released(encoder)
   id
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn command_encoder_resolve_query_set(
+  self,
+  _encoder,
+  query_set,
+  first_query,
+  query_count,
+  destination,
+  destination_offset,
+) {
+  self.record(
+    "resolve_query_set(query=" +
+    query_set.to_string() +
+    ",first=" +
+    first_query.to_string() +
+    ",count=" +
+    query_count.to_string() +
+    ",dest=" +
+    destination.to_string() +
+    ",offset=" +
+    destination_offset.to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn command_encoder_push_debug_group(
+  self,
+  _encoder,
+  label,
+) {
+  self.record("encoder_push_debug_group(label=" + label + ")")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn command_encoder_pop_debug_group(
+  self,
+  _encoder,
+) {
+  self.record("encoder_pop_debug_group")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn command_encoder_insert_debug_marker(
+  self,
+  _encoder,
+  marker,
+) {
+  self.record("encoder_insert_debug_marker(marker=" + marker + ")")
 }
 
 ///|
@@ -996,8 +1480,143 @@ impl @gpu.GpuBackend for MockBackend with fn render_pass_set_scissor_rect(
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn render_pass_end(self, _pass) {
+impl @gpu.GpuBackend for MockBackend with fn render_pass_set_blend_constant(
+  self,
+  _pass,
+  color,
+) {
+  self.record(
+    "render_pass_set_blend_constant(" +
+    color.r.to_string() +
+    "," +
+    color.g.to_string() +
+    "," +
+    color.b.to_string() +
+    "," +
+    color.a.to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_set_stencil_reference(
+  self,
+  _pass,
+  reference,
+) {
+  self.record(
+    "render_pass_set_stencil_reference(" + reference.to_string() + ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_begin_occlusion_query(
+  self,
+  _pass,
+  query_index,
+) {
+  self.record(
+    "render_pass_begin_occlusion_query(" + query_index.to_string() + ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_end_occlusion_query(
+  self,
+  _pass,
+) {
+  self.record("render_pass_end_occlusion_query")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_execute_bundles(
+  self,
+  _pass,
+  bundles,
+) {
+  self.record(
+    "render_pass_execute_bundles(count=" + bundles.length().to_string() + ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_draw_indirect(
+  self,
+  _pass,
+  indirect_buffer,
+  indirect_offset,
+) {
+  self.record(
+    "render_pass_draw_indirect(buffer=" +
+    indirect_buffer.to_string() +
+    ",offset=" +
+    indirect_offset.to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_draw_indexed_indirect(
+  self,
+  _pass,
+  indirect_buffer,
+  indirect_offset,
+) {
+  self.record(
+    "render_pass_draw_indexed_indirect(buffer=" +
+    indirect_buffer.to_string() +
+    ",offset=" +
+    indirect_offset.to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_set_immediates(
+  self,
+  _pass,
+  range_start,
+  data,
+) {
+  self.record(
+    "render_pass_set_immediates(start=" +
+    range_start.to_string() +
+    ",len=" +
+    data.length().to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_push_debug_group(
+  self,
+  _pass,
+  label,
+) {
+  self.record("render_pass_push_debug_group(label=" + label + ")")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_pop_debug_group(
+  self,
+  _pass,
+) {
+  self.record("render_pass_pop_debug_group")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_insert_debug_marker(
+  self,
+  _pass,
+  marker,
+) {
+  self.record("render_pass_insert_debug_marker(marker=" + marker + ")")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_pass_end(self, pass) {
   self.record("render_pass_end")
+  self.mark_released(pass)
 }
 
 ///|
@@ -1060,8 +1679,67 @@ impl @gpu.GpuBackend for MockBackend with fn compute_pass_dispatch_workgroups(
 }
 
 ///|
-impl @gpu.GpuBackend for MockBackend with fn compute_pass_end(self, _pass) {
+impl @gpu.GpuBackend for MockBackend with fn compute_pass_dispatch_workgroups_indirect(
+  self,
+  _pass,
+  indirect_buffer,
+  indirect_offset,
+) {
+  self.record(
+    "compute_pass_dispatch_workgroups_indirect(buffer=" +
+    indirect_buffer.to_string() +
+    ",offset=" +
+    indirect_offset.to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn compute_pass_set_immediates(
+  self,
+  _pass,
+  range_start,
+  data,
+) {
+  self.record(
+    "compute_pass_set_immediates(start=" +
+    range_start.to_string() +
+    ",len=" +
+    data.length().to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn compute_pass_push_debug_group(
+  self,
+  _pass,
+  label,
+) {
+  self.record("compute_pass_push_debug_group(label=" + label + ")")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn compute_pass_pop_debug_group(
+  self,
+  _pass,
+) {
+  self.record("compute_pass_pop_debug_group")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn compute_pass_insert_debug_marker(
+  self,
+  _pass,
+  marker,
+) {
+  self.record("compute_pass_insert_debug_marker(marker=" + marker + ")")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn compute_pass_end(self, pass) {
   self.record("compute_pass_end")
+  self.mark_released(pass)
 }
 
 ///|
@@ -1079,11 +1757,21 @@ impl @gpu.GpuBackend for MockBackend with fn surface_configure(
     config.alpha_mode.to_string() +
     ")",
   )
+  self.surface_config.val = Some(@gpu.SurfaceConfigurationInfo::{
+    device_id: config.device.id,
+    format: config.format,
+    usage: config.usage,
+    alpha_mode: config.alpha_mode,
+    view_formats: config.view_formats,
+    color_space: mock_color_space(config.color_space),
+    tone_mapping: config.tone_mapping,
+  })
 }
 
 ///|
 impl @gpu.GpuBackend for MockBackend with fn surface_unconfigure(self, _surface) {
   self.record("surface_unconfigure")
+  self.surface_config.val = None
 }
 
 ///|
@@ -1113,4 +1801,216 @@ impl @gpu.GpuBackend for MockBackend with fn surface_capabilities(
       @gpu.CanvasAlphaMode::Premultiplied,
     ],
   }
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn surface_get_configuration(
+  self,
+  _surface,
+) {
+  self.record("surface_get_configuration")
+  self.surface_config.val
+}
+
+// --- render bundle encoder ---
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_set_pipeline(
+  self,
+  _encoder,
+  _pipeline,
+) {
+  self.record("bundle_encoder_set_pipeline")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_set_bind_group(
+  self,
+  _encoder,
+  index,
+  bind_group,
+  dynamic_offsets,
+) {
+  self.record(
+    "bundle_encoder_set_bind_group(index=" +
+    index.to_string() +
+    ",bound=" +
+    mock_bound(bind_group) +
+    ",offsets=" +
+    mock_offsets(dynamic_offsets) +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_set_immediates(
+  self,
+  _encoder,
+  range_start,
+  data,
+) {
+  self.record(
+    "bundle_encoder_set_immediates(start=" +
+    range_start.to_string() +
+    ",len=" +
+    data.length().to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_set_index_buffer(
+  self,
+  _encoder,
+  _buffer,
+  index_format,
+  offset,
+  size,
+) {
+  self.record(
+    "bundle_encoder_set_index_buffer(format=" +
+    index_format.to_string() +
+    ",offset=" +
+    mock_opt_i64(offset) +
+    ",size=" +
+    mock_opt_i64(size) +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_set_vertex_buffer(
+  self,
+  _encoder,
+  slot,
+  _buffer,
+  offset,
+  size,
+) {
+  self.record(
+    "bundle_encoder_set_vertex_buffer(slot=" +
+    slot.to_string() +
+    ",offset=" +
+    mock_opt_i64(offset) +
+    ",size=" +
+    mock_opt_i64(size) +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_draw(
+  self,
+  _encoder,
+  vertex_count,
+  instance_count,
+  first_vertex,
+  first_instance,
+) {
+  self.record(
+    "bundle_encoder_draw(vertices=" +
+    vertex_count.to_string() +
+    ",instances=" +
+    mock_opt_i32(instance_count) +
+    ",first=" +
+    mock_opt_i32(first_vertex) +
+    ",first_instance=" +
+    mock_opt_i32(first_instance) +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_draw_indexed(
+  self,
+  _encoder,
+  index_count,
+  instance_count,
+  first_index,
+  base_vertex,
+  first_instance,
+) {
+  self.record(
+    "bundle_encoder_draw_indexed(indices=" +
+    index_count.to_string() +
+    ",instances=" +
+    mock_opt_i32(instance_count) +
+    ",first_index=" +
+    mock_opt_i32(first_index) +
+    ",base=" +
+    mock_opt_i32(base_vertex) +
+    ",first_instance=" +
+    mock_opt_i32(first_instance) +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_draw_indirect(
+  self,
+  _encoder,
+  indirect_buffer,
+  indirect_offset,
+) {
+  self.record(
+    "bundle_encoder_draw_indirect(buffer=" +
+    indirect_buffer.to_string() +
+    ",offset=" +
+    indirect_offset.to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_draw_indexed_indirect(
+  self,
+  _encoder,
+  indirect_buffer,
+  indirect_offset,
+) {
+  self.record(
+    "bundle_encoder_draw_indexed_indirect(buffer=" +
+    indirect_buffer.to_string() +
+    ",offset=" +
+    indirect_offset.to_string() +
+    ")",
+  )
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_push_debug_group(
+  self,
+  _encoder,
+  label,
+) {
+  self.record("bundle_encoder_push_debug_group(label=" + label + ")")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_pop_debug_group(
+  self,
+  _encoder,
+) {
+  self.record("bundle_encoder_pop_debug_group")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_insert_debug_marker(
+  self,
+  _encoder,
+  marker,
+) {
+  self.record("bundle_encoder_insert_debug_marker(marker=" + marker + ")")
+}
+
+///|
+impl @gpu.GpuBackend for MockBackend with fn render_bundle_encoder_finish(
+  self,
+  encoder,
+  _descriptor,
+) {
+  let id = self.alloc()
+  self.record("render_bundle_encoder_finish")
+  self.mark_released(encoder)
+  id
 }

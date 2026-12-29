@@ -7,21 +7,40 @@
 extern "js" fn raw_navigator_gpu() -> @mjs.JsValue = "() => (typeof navigator !== 'undefined' && navigator.gpu) ? navigator.gpu : null"
 
 ///|
-/// `canvas.getContext("webgpu")`, or `null` when unavailable.
-extern "js" fn raw_canvas_context(canvas : @mjs.JsValue) -> @mjs.JsValue = "(c) => { if (!c || typeof c.getContext !== 'function') return null; const ctx = c.getContext('webgpu'); return ctx === undefined ? null : ctx; }"
 
 ///|
-/// Reads a property, tolerating nullish receivers (released resources).
-extern "js" fn js_prop(obj : @mjs.JsValue, key : String) -> @mjs.JsValue = "(o, k) => (o === undefined || o === null) ? undefined : o[k]"
+/// `canvas.getContext("webgpu")`, or `null` when unavailable or when
+/// `getContext` throws.
+extern "js" fn raw_canvas_context(canvas : @mjs.JsValue) -> @mjs.JsValue = "(c) => { if (!c || typeof c.getContext !== 'function') return null; try { const ctx = c.getContext('webgpu'); return ctx === undefined ? null : ctx; } catch (_) { return null; } }"
+
+///|
+/// Reads a property, tolerating nullish receivers (released resources) and
+/// property-getter exceptions.
+extern "js" fn js_prop(obj : @mjs.JsValue, key : String) -> @mjs.JsValue = "(o, k) => { if (o === undefined || o === null) return undefined; try { return o[k]; } catch (e) { globalThis.__moonbabyGpuError = e; return undefined; } }"
 
 ///|
 /// Calls `obj[name](...args)`. Returns `null` for a `undefined` result;
 /// tolerates nullish receivers and missing methods (released resources).
+/// Synchronous JS exceptions are captured so the backend can map them to
+/// contract `GpuError` values instead of letting them escape.
 extern "js" fn js_invoke(
   obj : @mjs.JsValue,
   name : String,
   args : FixedArray[@mjs.JsValue],
-) -> @mjs.JsValue = "(o, n, a) => { if (o === undefined || o === null || typeof o[n] !== 'function') return undefined; const r = o[n](...a); return r === undefined ? null : r; }"
+) -> @mjs.JsValue = "(o, n, a) => { if (o === undefined || o === null || typeof o[n] !== 'function') return undefined; try { const r = o[n](...a); return r === undefined ? null : r; } catch (e) { globalThis.__moonbabyGpuError = e; return undefined; } }"
+
+///|
+/// Returns and clears the most recent synchronous JS exception captured by
+/// `js_invoke` / `js_prop` / `js_get_mapped_range` / `raw_canvas_context`,
+/// or `null` when there is none.
+extern "js" fn js_take_pending_error() -> @mjs.JsValue = "() => { const e = globalThis.__moonbabyGpuError; globalThis.__moonbabyGpuError = null; return e === undefined ? null : e; }"
+
+///|
+/// Attaches an `uncapturederror` listener to a WebGPU device.
+extern "js" fn js_on_uncaptured_error(
+  device : @mjs.JsValue,
+  cb : (@mjs.JsValue) -> Unit,
+) -> Unit = "(d, cb) => { if (d && typeof d.addEventListener === 'function') { d.addEventListener('uncapturederror', (ev) => cb(ev && ev.error ? ev.error : ev)); } }"
 
 ///|
 /// Attaches success/error handlers to a WebGPU promise. A missing promise
@@ -59,4 +78,4 @@ extern "js" fn js_get_mapped_range(
   offset : Int64,
   has_size : Bool,
   size : Int64,
-) -> Bytes = "(b, hasOff, off, hasSz, sz) => { if (!b || typeof b.getMappedRange !== 'function') return new Uint8Array(0); let r; if (hasOff && hasSz) r = b.getMappedRange(off, sz); else if (hasOff) r = b.getMappedRange(off); else if (hasSz) r = b.getMappedRange(0, sz); else r = b.getMappedRange(); return new Uint8Array(r); }"
+) -> Bytes = "(b, hasOff, off, hasSz, sz) => { if (!b || typeof b.getMappedRange !== 'function') return new Uint8Array(0); try { let r; if (hasOff && hasSz) r = b.getMappedRange(off, sz); else if (hasOff) r = b.getMappedRange(off); else if (hasSz) r = b.getMappedRange(0, sz); else r = b.getMappedRange(); return new Uint8Array(r); } catch (e) { globalThis.__moonbabyGpuError = e; return new Uint8Array(0); } }"

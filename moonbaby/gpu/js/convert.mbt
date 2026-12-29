@@ -42,7 +42,13 @@ fn js_request_adapter_options(
       @mjs.JsValue::from_string(e.to_string())
     }),
   )
+  set_if_some(
+    o,
+    "featureLevel",
+    map_opt(options.feature_level, @mjs.JsValue::from_string),
+  )
   set_bool(o, "forceFallbackAdapter", options.force_fallback_adapter)
+  set_bool(o, "xrCompatible", options.xr_compatible)
   o
 }
 
@@ -149,6 +155,26 @@ fn js_limits(limits : @gpu.GpuLimits) -> @mjs.JsValue {
     limits.max_compute_workgroups_per_dimension,
   )
   set_i64(o, "maxImmediateSize", limits.max_immediate_size)
+  set_if_some(
+    o,
+    "maxStorageBuffersInVertexStage",
+    map_opt(limits.max_storage_buffers_in_vertex_stage, int64_to_js),
+  )
+  set_if_some(
+    o,
+    "maxStorageBuffersInFragmentStage",
+    map_opt(limits.max_storage_buffers_in_fragment_stage, int64_to_js),
+  )
+  set_if_some(
+    o,
+    "maxStorageTexturesInVertexStage",
+    map_opt(limits.max_storage_textures_in_vertex_stage, int64_to_js),
+  )
+  set_if_some(
+    o,
+    "maxStorageTexturesInFragmentStage",
+    map_opt(limits.max_storage_textures_in_fragment_stage, int64_to_js),
+  )
   o
 }
 
@@ -167,6 +193,15 @@ fn js_request_device_descriptor(
     ),
   )
   set_val(o, "requiredLimits", js_limits(d.required_limits))
+  set_if_some(
+    o,
+    "defaultQueue",
+    map_opt(d.default_queue_label, fn(label : String) {
+      let q = @mjs.JsValue::object()
+      set_str(q, "label", label)
+      q
+    }),
+  )
   o
 }
 
@@ -214,6 +249,15 @@ fn js_texture_descriptor(d : @gpu.TextureDescriptor) -> @mjs.JsValue {
       @mjs.JsValue::from_string(f.to_string())
     }),
   )
+  set_if_some(
+    o,
+    "textureBindingViewDimension",
+    map_opt(d.texture_binding_view_dimension, fn(
+      v : @gpu.TextureViewDimension,
+    ) {
+      @mjs.JsValue::from_string(v.to_string())
+    }),
+  )
   o
 }
 
@@ -248,6 +292,8 @@ fn js_texture_view_descriptor(d : @gpu.TextureViewDescriptor) -> @mjs.JsValue {
     "arrayLayerCount",
     map_opt(d.array_layer_count, @mjs.JsValue::from_int),
   )
+  set_if_some(o, "usage", map_opt(d.usage, @mjs.JsValue::from_int))
+  set_if_some(o, "swizzle", map_opt(d.swizzle, @mjs.JsValue::from_string))
   o
 }
 
@@ -264,14 +310,44 @@ fn js_sampler_descriptor(d : @gpu.SamplerDescriptor) -> @mjs.JsValue {
   set_f64(o, "lodMinClamp", d.lod_min_clamp)
   set_f64(o, "lodMaxClamp", d.lod_max_clamp)
   set_i32(o, "maxAnisotropy", d.max_anisotropy)
+  set_if_some(
+    o,
+    "compare",
+    map_opt(d.compare, fn(c : @gpu.CompareFunction) {
+      @mjs.JsValue::from_string(c.to_string())
+    }),
+  )
   o
 }
 
 ///|
-fn js_shader_module_descriptor(d : @gpu.ShaderModuleDescriptor) -> @mjs.JsValue {
+fn js_compilation_hint(
+  self : JsBackend,
+  h : @gpu.ShaderModuleCompilationHint,
+) -> @mjs.JsValue {
+  let o = @mjs.JsValue::object()
+  set_str(o, "entryPoint", h.entry_point)
+  set_if_some(
+    o,
+    "layout",
+    map_opt(h.layout, fn(l : @gpu.PipelineLayout) { self.lookup(l.id) }),
+  )
+  o
+}
+
+///|
+fn js_shader_module_descriptor(
+  self : JsBackend,
+  d : @gpu.ShaderModuleDescriptor,
+) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
   set_str(o, "label", d.label)
   set_str(o, "code", d.code)
+  set_val(
+    o,
+    "compilationHints",
+    js_array_of(d.compilation_hints, fn(h) { js_compilation_hint(self, h) }),
+  )
   o
 }
 
@@ -316,14 +392,14 @@ fn js_bind_group_layout_entry(e : @gpu.BindGroupLayoutEntry) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
   set_i32(o, "binding", e.binding)
   set_i32(o, "visibility", e.visibility)
-  set_if_some(o, "buffer", map_opt(e.buffer, js_buffer_binding_layout))
-  set_if_some(o, "sampler", map_opt(e.sampler, js_sampler_binding_layout))
-  set_if_some(o, "texture", map_opt(e.texture, js_texture_binding_layout))
-  set_if_some(
-    o,
-    "storageTexture",
-    map_opt(e.storage_texture, js_storage_texture_binding_layout),
-  )
+  match e.resource {
+    Buffer(layout) => set_val(o, "buffer", js_buffer_binding_layout(layout))
+    Sampler(layout) => set_val(o, "sampler", js_sampler_binding_layout(layout))
+    Texture(layout) => set_val(o, "texture", js_texture_binding_layout(layout))
+    StorageTexture(layout) =>
+      set_val(o, "storageTexture", js_storage_texture_binding_layout(layout))
+    ExternalTexture => set_val(o, "externalTexture", @mjs.JsValue::object())
+  }
   o
 }
 
@@ -356,17 +432,11 @@ fn js_bind_group_entry(
 ) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
   set_i32(o, "binding", e.binding)
-  match e.buffer {
-    Some(binding) => set_val(o, "resource", js_buffer_binding(self, binding))
-    None => ()
-  }
-  match e.sampler {
-    Some(sampler) => set_val(o, "resource", self.lookup(sampler.id))
-    None => ()
-  }
-  match e.texture_view {
-    Some(view) => set_val(o, "resource", self.lookup(view.id))
-    None => ()
+  match e.resource {
+    Buffer(binding) => set_val(o, "resource", js_buffer_binding(self, binding))
+    Sampler(sampler) => set_val(o, "resource", self.lookup(sampler.id))
+    TextureView(view) => set_val(o, "resource", self.lookup(view.id))
+    ExternalTexture(texture) => set_val(o, "resource", self.lookup(texture.id))
   }
   o
 }
@@ -400,6 +470,11 @@ fn js_pipeline_layout_descriptor(
     js_array_of(d.bind_group_layouts, fn(l : @gpu.BindGroupLayout) {
       self.lookup(l.id)
     }),
+  )
+  set_if_some(
+    o,
+    "immediateSize",
+    map_opt(d.immediate_size, @mjs.JsValue::from_int),
   )
   o
 }
@@ -449,19 +524,48 @@ fn js_vertex_buffer_layout(l : @gpu.VertexBufferLayout) -> @mjs.JsValue {
 }
 
 ///|
-fn js_vertex_state(self : JsBackend, v : @gpu.VertexState) -> @mjs.JsValue {
+fn js_constants(constants : Array[@gpu.ConstantEntry]) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
-  set_val(o, "module", self.lookup(v.shader_module.id))
-  set_str(o, "entryPoint", v.entry_point)
+  for c in constants {
+    set_f64(o, c.key, c.value)
+  }
+  o
+}
+
+///|
+fn js_programmable_stage(
+  self : JsBackend,
+  shader_module : @gpu.ShaderModule,
+  entry_point : String,
+  constants : Array[@gpu.ConstantEntry],
+) -> @mjs.JsValue {
+  let o = @mjs.JsValue::object()
+  set_val(o, "module", self.lookup(shader_module.id))
+  set_str(o, "entryPoint", entry_point)
+  set_val(o, "constants", js_constants(constants))
+  o
+}
+
+///|
+fn js_vertex_state(self : JsBackend, v : @gpu.VertexState) -> @mjs.JsValue {
+  let o = js_programmable_stage(
+    self,
+    v.shader_module,
+    v.entry_point,
+    v.constants,
+  )
   set_val(o, "buffers", js_array_of(v.buffers, js_vertex_buffer_layout))
   o
 }
 
 ///|
 fn js_fragment_state(self : JsBackend, f : @gpu.FragmentState) -> @mjs.JsValue {
-  let o = @mjs.JsValue::object()
-  set_val(o, "module", self.lookup(f.shader_module.id))
-  set_str(o, "entryPoint", f.entry_point)
+  let o = js_programmable_stage(
+    self,
+    f.shader_module,
+    f.entry_point,
+    f.constants,
+  )
   set_val(
     o,
     "targets",
@@ -567,10 +671,11 @@ fn js_compute_pipeline_descriptor(
     "layout",
     map_opt(d.layout, fn(l : @gpu.PipelineLayout) { self.lookup(l.id) }),
   )
-  let compute = @mjs.JsValue::object()
-  set_val(compute, "module", self.lookup(d.shader_module.id))
-  set_str(compute, "entryPoint", d.entry_point)
-  set_val(o, "compute", compute)
+  set_val(
+    o,
+    "compute",
+    js_programmable_stage(self, d.shader_module, d.entry_point, d.constants),
+  )
   o
 }
 
@@ -598,6 +703,7 @@ fn js_render_pass_color_attachment(
   set_val(o, "clearValue", js_color(a.clear_value))
   set_str(o, "loadOp", a.load_op.to_string())
   set_str(o, "storeOp", a.store_op.to_string())
+  set_if_some(o, "depthSlice", map_opt(a.depth_slice, @mjs.JsValue::from_int))
   o
 }
 
@@ -616,6 +722,26 @@ fn js_render_pass_depth_stencil_attachment(
   set_str(o, "stencilLoadOp", a.stencil_load_op.to_string())
   set_str(o, "stencilStoreOp", a.stencil_store_op.to_string())
   set_bool(o, "stencilReadOnly", a.stencil_read_only)
+  o
+}
+
+///|
+fn js_pass_timestamp_writes(
+  self : JsBackend,
+  tw : @gpu.PassTimestampWrites,
+) -> @mjs.JsValue {
+  let o = @mjs.JsValue::object()
+  set_val(o, "querySet", self.lookup(tw.query_set.id))
+  set_if_some(
+    o,
+    "beginningOfPassWriteIndex",
+    map_opt(tw.beginning_of_pass_write_index, @mjs.JsValue::from_int),
+  )
+  set_if_some(
+    o,
+    "endOfPassWriteIndex",
+    map_opt(tw.end_of_pass_write_index, @mjs.JsValue::from_int),
+  )
   o
 }
 
@@ -640,13 +766,32 @@ fn js_render_pass_descriptor(
       js_render_pass_depth_stencil_attachment(self, a)
     }),
   )
+  set_if_some(
+    o,
+    "occlusionQuerySet",
+    map_opt(d.occlusion_query_set, fn(q : @gpu.QuerySet) { self.lookup(q.id) }),
+  )
+  set_if_some(
+    o,
+    "timestampWrites",
+    map_opt(d.timestamp_writes, fn(tw) { js_pass_timestamp_writes(self, tw) }),
+  )
+  set_if_some(o, "maxDrawCount", map_opt(d.max_draw_count, int64_to_js))
   o
 }
 
 ///|
-fn js_compute_pass_descriptor(d : @gpu.ComputePassDescriptor) -> @mjs.JsValue {
+fn js_compute_pass_descriptor(
+  self : JsBackend,
+  d : @gpu.ComputePassDescriptor,
+) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
   set_str(o, "label", d.label)
+  set_if_some(
+    o,
+    "timestampWrites",
+    map_opt(d.timestamp_writes, fn(tw) { js_pass_timestamp_writes(self, tw) }),
+  )
   o
 }
 
@@ -703,5 +848,117 @@ fn js_surface_configuration(
   set_str(o, "format", c.format.to_string())
   set_i32(o, "usage", c.usage)
   set_str(o, "alphaMode", c.alpha_mode.to_string())
+  set_val(
+    o,
+    "viewFormats",
+    js_array_of(c.view_formats, fn(f : @gpu.TextureFormat) {
+      @mjs.JsValue::from_string(f.to_string())
+    }),
+  )
+  set_if_some(
+    o,
+    "colorSpace",
+    map_opt(c.color_space, fn(cs) { @mjs.JsValue::from_string(cs.to_string()) }),
+  )
+  set_if_some(
+    o,
+    "toneMapping",
+    map_opt(c.tone_mapping, fn(mode) {
+      let tm = @mjs.JsValue::object()
+      set_str(tm, "mode", mode.to_string())
+      tm
+    }),
+  )
+  o
+}
+
+///|
+fn js_external_texture_descriptor(
+  self : JsBackend,
+  d : @gpu.ExternalTextureDescriptor,
+) -> @mjs.JsValue {
+  let o = @mjs.JsValue::object()
+  set_str(o, "label", d.label)
+  set_val(o, "source", self.lookup(d.source.id))
+  set_if_some(
+    o,
+    "colorSpace",
+    map_opt(d.color_space, fn(cs) { @mjs.JsValue::from_string(cs.to_string()) }),
+  )
+  o
+}
+
+///|
+fn js_render_bundle_encoder_descriptor(
+  d : @gpu.RenderBundleEncoderDescriptor,
+) -> @mjs.JsValue {
+  let o = @mjs.JsValue::object()
+  set_str(o, "label", d.label)
+  set_val(
+    o,
+    "colorFormats",
+    js_array_of(d.color_formats, fn(f : @gpu.TextureFormat) {
+      @mjs.JsValue::from_string(f.to_string())
+    }),
+  )
+  set_if_some(
+    o,
+    "depthStencilFormat",
+    map_opt(d.depth_stencil_format, fn(f : @gpu.TextureFormat) {
+      @mjs.JsValue::from_string(f.to_string())
+    }),
+  )
+  set_i32(o, "sampleCount", d.sample_count)
+  set_bool(o, "depthReadOnly", d.depth_read_only)
+  set_bool(o, "stencilReadOnly", d.stencil_read_only)
+  o
+}
+
+///|
+fn js_render_bundle_descriptor(d : @gpu.RenderBundleDescriptor) -> @mjs.JsValue {
+  let o = @mjs.JsValue::object()
+  set_str(o, "label", d.label)
+  o
+}
+
+///|
+fn js_copy_external_image_source_info(
+  self : JsBackend,
+  info : @gpu.CopyExternalImageSourceInfo,
+) -> @mjs.JsValue {
+  let o = @mjs.JsValue::object()
+  set_val(o, "source", self.lookup(info.source.id))
+  set_if_some(
+    o,
+    "origin",
+    map_opt(info.origin, fn(origin : @gpu.Origin2D) {
+      let p = @mjs.JsValue::object()
+      set_i32(p, "x", origin.x)
+      set_i32(p, "y", origin.y)
+      p
+    }),
+  )
+  set_bool(o, "flipY", info.flip_y)
+  o
+}
+
+///|
+fn js_copy_external_image_dest_info(
+  self : JsBackend,
+  info : @gpu.CopyExternalImageDestInfo,
+) -> @mjs.JsValue {
+  let o = @mjs.JsValue::object()
+  set_val(o, "texture", self.lookup(info.texture.id))
+  set_i32(o, "mipLevel", info.mip_level)
+  set_val(o, "origin", js_origin3d(info.origin))
+  set_str(o, "aspect", info.aspect.to_string())
+  set_if_some(
+    o,
+    "colorSpace",
+    map_opt(info.color_space, fn(cs) {
+      @mjs.JsValue::from_string(cs.to_string())
+    }),
+  )
+  set_bool(o, "premultipliedAlpha", info.premultiplied_alpha)
   o
 }

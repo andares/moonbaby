@@ -47,9 +47,13 @@ fn clear_pass(
         clear_value: @gpu.Color::new(CLEAR_R, CLEAR_G, CLEAR_B, a=CLEAR_A),
         load_op: @gpu.LoadOp::Clear,
         store_op: @gpu.StoreOp::Store,
+        depth_slice: None,
       },
     ],
     depth_stencil_attachment: None,
+    occlusion_query_set: None,
+    timestamp_writes: None,
+    max_draw_count: None,
   })
   pass.end()
 }

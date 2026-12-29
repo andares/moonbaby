@@ -110,19 +110,29 @@ pub const TEXTURE_USAGE_TRANSIENT_ATTACHMENT : Int32 = 0x20
 
 pub fn all_address_modes() -> Array[AddressMode]
 
+pub fn all_auto_layout_modes() -> Array[AutoLayoutMode]
+
 pub fn all_blend_factors() -> Array[BlendFactor]
 
 pub fn all_blend_operations() -> Array[BlendOperation]
 
 pub fn all_buffer_binding_types() -> Array[BufferBindingType]
 
+pub fn all_buffer_map_states() -> Array[BufferMapState]
+
 pub fn all_canvas_alpha_modes() -> Array[CanvasAlphaMode]
+
+pub fn all_canvas_tone_mapping_modes() -> Array[CanvasToneMappingMode]
 
 pub fn all_compare_functions() -> Array[CompareFunction]
 
 pub fn all_compilation_message_kinds() -> Array[CompilationMessageKind]
 
 pub fn all_cull_modes() -> Array[CullMode]
+
+pub fn all_device_lost_reasons() -> Array[DeviceLostReason]
+
+pub fn all_error_filters() -> Array[ErrorFilter]
 
 pub fn all_feature_names() -> Array[String]
 
@@ -135,6 +145,8 @@ pub fn all_index_formats() -> Array[IndexFormat]
 pub fn all_load_ops() -> Array[LoadOp]
 
 pub fn all_mipmap_filter_modes() -> Array[MipmapFilterMode]
+
+pub fn all_pipeline_error_reasons() -> Array[PipelineErrorReason]
 
 pub fn all_power_preferences() -> Array[PowerPreference]
 
@@ -176,6 +188,7 @@ pub struct Adapter {
   id : Int32
 }
 pub fn Adapter::features(Self) -> GpuFeatures
+pub fn Adapter::info(Self) -> GpuAdapterInfo
 pub fn Adapter::limits(Self) -> GpuLimits
 pub fn Adapter::release(Self) -> Unit
 pub fn Adapter::request_device(Self, descriptor? : RequestDeviceDescriptor, on_done~ : (Device?) -> Unit, on_error? : (GpuError) -> Unit) -> Unit
@@ -188,6 +201,13 @@ pub(all) enum AddressMode {
 }
 pub fn AddressMode::of_string(String) -> Self?
 pub fn AddressMode::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AutoLayoutMode {
+  Auto
+}
+pub fn AutoLayoutMode::of_string(String) -> Self?
+pub fn AutoLayoutMode::to_string(Self) -> String
 
 pub struct BindGroup {
   backend : &GpuBackend
@@ -203,9 +223,7 @@ pub(all) struct BindGroupDescriptor {
 
 pub(all) struct BindGroupEntry {
   binding : Int32
-  buffer : BufferBinding?
-  sampler : Sampler?
-  texture_view : TextureView?
+  resource : BindingResource
 }
 
 pub struct BindGroupLayout {
@@ -223,10 +241,22 @@ pub fn BindGroupLayoutDescriptor::new(Array[BindGroupLayoutEntry], label? : Stri
 pub(all) struct BindGroupLayoutEntry {
   binding : Int32
   visibility : Int32
-  buffer : BufferBindingLayout?
-  sampler : SamplerBindingLayout?
-  texture : TextureBindingLayout?
-  storage_texture : StorageTextureBindingLayout?
+  resource : BindGroupLayoutEntryResource
+}
+
+pub(all) enum BindGroupLayoutEntryResource {
+  Buffer(BufferBindingLayout)
+  Sampler(SamplerBindingLayout)
+  Texture(TextureBindingLayout)
+  StorageTexture(StorageTextureBindingLayout)
+  ExternalTexture
+}
+
+pub(all) enum BindingResource {
+  Buffer(BufferBinding)
+  Sampler(Sampler)
+  TextureView(TextureView)
+  ExternalTexture(ExternalTexture)
 }
 
 pub(all) struct BlendComponent {
@@ -284,7 +314,10 @@ pub fn Buffer::destroy(Self) -> Unit
 pub fn Buffer::get_mapped_range(Self, offset? : Int64, size? : Int64) -> Bytes
 pub fn Buffer::map_async(Self, Int32, on_done~ : () -> Unit, on_error? : (GpuError) -> Unit, offset? : Int64, size? : Int64) -> Unit
 pub fn Buffer::map_async_read(Self, on_done~ : () -> Unit, on_error? : (GpuError) -> Unit) -> Unit
+pub fn Buffer::map_state(Self) -> BufferMapState
+pub fn Buffer::size(Self) -> Int64
 pub fn Buffer::unmap(Self) -> Unit
+pub fn Buffer::usage(Self) -> Int32
 
 pub(all) struct BufferBinding {
   buffer : Buffer
@@ -318,12 +351,29 @@ pub(all) struct BufferDescriptor {
 pub fn BufferDescriptor::new(Int64, Int32, label? : String, mapped_at_creation? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum BufferMapState {
+  Unmapped
+  Pending
+  Mapped
+}
+pub fn BufferMapState::of_string(String) -> Self?
+pub fn BufferMapState::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum CanvasAlphaMode {
   Opaque
   Premultiplied
 }
 pub fn CanvasAlphaMode::of_string(String) -> Self?
 pub fn CanvasAlphaMode::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CanvasToneMappingMode {
+  Standard
+  Extended
+}
+pub fn CanvasToneMappingMode::of_string(String) -> Self?
+pub fn CanvasToneMappingMode::to_string(Self) -> String
 
 pub(all) struct Color {
   r : Double
@@ -332,6 +382,14 @@ pub(all) struct Color {
   a : Double
 }
 pub fn Color::new(Double, Double, Double, a? : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColorSpace {
+  Srgb
+  DisplayP3
+}
+pub fn ColorSpace::of_string(String) -> Self?
+pub fn ColorSpace::to_string(Self) -> String
 
 pub(all) struct ColorTargetState {
   format : TextureFormat
@@ -358,6 +416,11 @@ pub fn CommandEncoder::copy_buffer_to_texture(Self, TexelCopyBufferInfo, TexelCo
 pub fn CommandEncoder::copy_texture_to_buffer(Self, TexelCopyTextureInfo, TexelCopyBufferInfo, Extent3D) -> Unit
 pub fn CommandEncoder::copy_texture_to_texture(Self, TexelCopyTextureInfo, TexelCopyTextureInfo, Extent3D) -> Unit
 pub fn CommandEncoder::finish(Self) -> CommandBuffer
+pub fn CommandEncoder::insert_debug_marker(Self, String) -> Unit
+pub fn CommandEncoder::pop_debug_group(Self) -> Unit
+pub fn CommandEncoder::push_debug_group(Self, String) -> Unit
+pub fn CommandEncoder::release(Self) -> Unit
+pub fn CommandEncoder::resolve_query_set(Self, QuerySet, Int32, Int32, Buffer, Int64) -> Unit
 
 pub(all) struct CommandEncoderDescriptor {
   label : String
@@ -399,6 +462,7 @@ pub fn CompilationMessageKind::to_string(Self) -> String
 
 pub(all) struct ComputePassDescriptor {
   label : String
+  timestamp_writes : PassTimestampWrites?
 }
 pub fn ComputePassDescriptor::default() -> Self
 
@@ -407,14 +471,21 @@ pub struct ComputePassEncoder {
   id : Int32
 }
 pub fn ComputePassEncoder::dispatch_workgroups(Self, Int32, y? : Int32, z? : Int32) -> Unit
+pub fn ComputePassEncoder::dispatch_workgroups_indirect(Self, Buffer, Int64) -> Unit
 pub fn ComputePassEncoder::end(Self) -> Unit
+pub fn ComputePassEncoder::insert_debug_marker(Self, String) -> Unit
+pub fn ComputePassEncoder::pop_debug_group(Self) -> Unit
+pub fn ComputePassEncoder::push_debug_group(Self, String) -> Unit
+pub fn ComputePassEncoder::release(Self) -> Unit
 pub fn ComputePassEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offsets? : Array[Int32]) -> Unit
+pub fn ComputePassEncoder::set_immediates(Self, Int32, Bytes) -> Unit
 pub fn ComputePassEncoder::set_pipeline(Self, ComputePipeline) -> Unit
 
 pub struct ComputePipeline {
   backend : &GpuBackend
   id : Int32
 }
+pub fn ComputePipeline::get_bind_group_layout(Self, Int32) -> BindGroupLayout
 pub fn ComputePipeline::release(Self) -> Unit
 
 pub(all) struct ComputePipelineDescriptor {
@@ -422,6 +493,27 @@ pub(all) struct ComputePipelineDescriptor {
   layout : PipelineLayout?
   shader_module : ShaderModule
   entry_point : String
+  constants : Array[ConstantEntry]
+}
+
+pub(all) struct ConstantEntry {
+  key : String
+  value : Double
+}
+
+pub(all) struct CopyExternalImageDestInfo {
+  texture : Texture
+  mip_level : Int32
+  origin : Origin3D
+  aspect : TextureAspect
+  color_space : ColorSpace?
+  premultiplied_alpha : Bool
+}
+
+pub(all) struct CopyExternalImageSourceInfo {
+  source : ExternalImageSource
+  origin : Origin2D?
+  flip_y : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -451,21 +543,53 @@ pub struct Device {
   backend : &GpuBackend
   id : Int32
 }
+pub fn Device::adapter_info(Self) -> GpuAdapterInfo
 pub fn Device::create_bind_group(Self, BindGroupDescriptor) -> BindGroup
 pub fn Device::create_bind_group_layout(Self, BindGroupLayoutDescriptor) -> BindGroupLayout
 pub fn Device::create_buffer(Self, BufferDescriptor) -> Buffer
 pub fn Device::create_command_encoder(Self, descriptor? : CommandEncoderDescriptor) -> CommandEncoder
 pub fn Device::create_compute_pipeline(Self, ComputePipelineDescriptor) -> ComputePipeline
+pub fn Device::create_compute_pipeline_async(Self, ComputePipelineDescriptor, on_done~ : (ComputePipeline?) -> Unit, on_error? : (GpuError) -> Unit) -> Unit
 pub fn Device::create_pipeline_layout(Self, PipelineLayoutDescriptor) -> PipelineLayout
 pub fn Device::create_query_set(Self, QuerySetDescriptor) -> QuerySet
+pub fn Device::create_render_bundle_encoder(Self, RenderBundleEncoderDescriptor) -> RenderBundleEncoder
 pub fn Device::create_render_pipeline(Self, RenderPipelineDescriptor) -> RenderPipeline
+pub fn Device::create_render_pipeline_async(Self, RenderPipelineDescriptor, on_done~ : (RenderPipeline?) -> Unit, on_error? : (GpuError) -> Unit) -> Unit
 pub fn Device::create_sampler(Self, descriptor? : SamplerDescriptor) -> Sampler
 pub fn Device::create_shader_module(Self, ShaderModuleDescriptor) -> ShaderModule
 pub fn Device::create_texture(Self, TextureDescriptor) -> Texture
 pub fn Device::destroy(Self) -> Unit
 pub fn Device::features(Self) -> GpuFeatures
+pub fn Device::import_external_texture(Self, ExternalTextureDescriptor) -> ExternalTexture
 pub fn Device::limits(Self) -> GpuLimits
+pub fn Device::lost(Self, on_done~ : (DeviceLostInfo) -> Unit) -> Unit
+pub fn Device::on_uncaptured_error(Self, (GpuError) -> Unit) -> Unit
+pub fn Device::pop_error_scope(Self, on_done~ : (GpuError?) -> Unit, on_error? : (GpuError) -> Unit) -> Unit
+pub fn Device::push_error_scope(Self, ErrorFilter) -> Unit
 pub fn Device::queue(Self) -> Queue
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DeviceLostInfo {
+  reason : DeviceLostReason
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DeviceLostReason {
+  Unknown
+  Destroyed
+}
+pub fn DeviceLostReason::of_string(String) -> Self?
+pub fn DeviceLostReason::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ErrorFilter {
+  Validation
+  OutOfMemory
+  Internal
+}
+pub fn ErrorFilter::of_string(String) -> Self?
+pub fn ErrorFilter::to_string(Self) -> String
 
 pub(all) struct Extent3D {
   width : Int32
@@ -473,6 +597,25 @@ pub(all) struct Extent3D {
   depth_or_array_layers : Int32
 }
 pub fn Extent3D::new(Int32, Int32, depth_or_array_layers? : Int32) -> Self
+
+pub struct ExternalImageSource {
+  backend : &GpuBackend
+  id : Int32
+}
+pub fn ExternalImageSource::from_backend(&GpuBackend, Int32) -> Self
+pub fn ExternalImageSource::release(Self) -> Unit
+
+pub struct ExternalTexture {
+  backend : &GpuBackend
+  id : Int32
+}
+pub fn ExternalTexture::release(Self) -> Unit
+
+pub(all) struct ExternalTextureDescriptor {
+  label : String
+  source : ExternalImageSource
+  color_space : ColorSpace?
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FilterMode {
@@ -486,6 +629,7 @@ pub(all) struct FragmentState {
   shader_module : ShaderModule
   entry_point : String
   targets : Array[ColorTargetState?]
+  constants : Array[ConstantEntry]
 }
 
 #derive(Eq, @debug.Debug)
@@ -503,6 +647,18 @@ pub fn Gpu::backend_name(Self) -> String
 pub fn Gpu::from_backend(&GpuBackend) -> Self
 pub fn Gpu::preferred_canvas_format(Self) -> TextureFormat
 pub fn Gpu::request_adapter(Self, options? : RequestAdapterOptions, on_done~ : (Adapter?) -> Unit, on_error? : (GpuError) -> Unit) -> Unit
+pub fn Gpu::wgsl_language_features(Self) -> Array[String]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GpuAdapterInfo {
+  vendor : String
+  architecture : String
+  device : String
+  description : String
+  subgroup_min_size : Int32?
+  subgroup_max_size : Int32?
+  is_fallback_adapter : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct GpuError {
@@ -520,6 +676,7 @@ pub(all) enum GpuErrorKind {
   DeviceLost
   Pipeline
   Unsupported
+  Released
   Unknown
 }
 pub fn GpuErrorKind::to_string(Self) -> String
@@ -568,6 +725,10 @@ pub(all) struct GpuLimits {
   max_compute_workgroup_size_z : Int64
   max_compute_workgroups_per_dimension : Int64
   max_immediate_size : Int64
+  max_storage_buffers_in_vertex_stage : Int64?
+  max_storage_buffers_in_fragment_stage : Int64?
+  max_storage_textures_in_vertex_stage : Int64?
+  max_storage_textures_in_fragment_stage : Int64?
 }
 pub fn GpuLimits::default() -> Self
 
@@ -602,12 +763,32 @@ pub(all) struct MultisampleState {
 }
 pub fn MultisampleState::default() -> Self
 
+pub(all) struct Origin2D {
+  x : Int32
+  y : Int32
+}
+pub fn Origin2D::new(x? : Int32, y? : Int32) -> Self
+
 pub(all) struct Origin3D {
   x : Int32
   y : Int32
   z : Int32
 }
 pub fn Origin3D::new(x? : Int32, y? : Int32, z? : Int32) -> Self
+
+pub(all) struct PassTimestampWrites {
+  query_set : QuerySet
+  beginning_of_pass_write_index : Int32?
+  end_of_pass_write_index : Int32?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PipelineErrorReason {
+  Validation
+  Internal
+}
+pub fn PipelineErrorReason::of_string(String) -> Self?
+pub fn PipelineErrorReason::to_string(Self) -> String
 
 pub struct PipelineLayout {
   backend : &GpuBackend
@@ -618,8 +799,9 @@ pub fn PipelineLayout::release(Self) -> Unit
 pub(all) struct PipelineLayoutDescriptor {
   label : String
   bind_group_layouts : Array[BindGroupLayout]
+  immediate_size : Int32?
 }
-pub fn PipelineLayoutDescriptor::new(Array[BindGroupLayout], label? : String) -> Self
+pub fn PipelineLayoutDescriptor::new(Array[BindGroupLayout], label? : String, immediate_size? : Int32) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PowerPreference {
@@ -653,7 +835,9 @@ pub struct QuerySet {
   backend : &GpuBackend
   id : Int32
 }
+pub fn QuerySet::count(Self) -> Int32
 pub fn QuerySet::destroy(Self) -> Unit
+pub fn QuerySet::type_(Self) -> QueryType
 
 pub(all) struct QuerySetDescriptor {
   label : String
@@ -673,10 +857,51 @@ pub struct Queue {
   backend : &GpuBackend
   id : Int32
 }
+pub fn Queue::copy_external_image_to_texture(Self, CopyExternalImageSourceInfo, CopyExternalImageDestInfo, Extent3D) -> Unit
 pub fn Queue::on_submitted_work_done(Self, on_done~ : () -> Unit, on_error? : (GpuError) -> Unit) -> Unit
 pub fn Queue::submit(Self, Array[CommandBuffer]) -> Unit
 pub fn Queue::write_buffer(Self, Buffer, Int64, Bytes, data_offset? : Int64, size? : Int64) -> Unit
 pub fn Queue::write_texture(Self, TexelCopyTextureInfo, Bytes, TexelCopyBufferLayout, Extent3D) -> Unit
+
+pub struct RenderBundle {
+  backend : &GpuBackend
+  id : Int32
+}
+pub fn RenderBundle::release(Self) -> Unit
+
+pub(all) struct RenderBundleDescriptor {
+  label : String
+}
+pub fn RenderBundleDescriptor::default() -> Self
+
+pub struct RenderBundleEncoder {
+  backend : &GpuBackend
+  id : Int32
+}
+pub fn RenderBundleEncoder::draw(Self, Int32, instance_count? : Int32, first_vertex? : Int32, first_instance? : Int32) -> Unit
+pub fn RenderBundleEncoder::draw_indexed(Self, Int32, instance_count? : Int32, first_index? : Int32, base_vertex? : Int32, first_instance? : Int32) -> Unit
+pub fn RenderBundleEncoder::draw_indexed_indirect(Self, Buffer, Int64) -> Unit
+pub fn RenderBundleEncoder::draw_indirect(Self, Buffer, Int64) -> Unit
+pub fn RenderBundleEncoder::finish(Self, descriptor? : RenderBundleDescriptor) -> RenderBundle
+pub fn RenderBundleEncoder::insert_debug_marker(Self, String) -> Unit
+pub fn RenderBundleEncoder::pop_debug_group(Self) -> Unit
+pub fn RenderBundleEncoder::push_debug_group(Self, String) -> Unit
+pub fn RenderBundleEncoder::release(Self) -> Unit
+pub fn RenderBundleEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offsets? : Array[Int32]) -> Unit
+pub fn RenderBundleEncoder::set_immediates(Self, Int32, Bytes) -> Unit
+pub fn RenderBundleEncoder::set_index_buffer(Self, Buffer, IndexFormat, offset? : Int64, size? : Int64) -> Unit
+pub fn RenderBundleEncoder::set_pipeline(Self, RenderPipeline) -> Unit
+pub fn RenderBundleEncoder::set_vertex_buffer(Self, Int32, Buffer, offset? : Int64, size? : Int64) -> Unit
+
+pub(all) struct RenderBundleEncoderDescriptor {
+  label : String
+  color_formats : Array[TextureFormat]
+  depth_stencil_format : TextureFormat?
+  sample_count : Int32
+  depth_read_only : Bool
+  stencil_read_only : Bool
+}
+pub fn RenderBundleEncoderDescriptor::new(Array[TextureFormat], label? : String, depth_stencil_format? : TextureFormat?, sample_count? : Int32, depth_read_only? : Bool, stencil_read_only? : Bool) -> Self
 
 pub(all) struct RenderPassColorAttachment {
   view : TextureView
@@ -684,6 +909,7 @@ pub(all) struct RenderPassColorAttachment {
   clear_value : Color
   load_op : LoadOp
   store_op : StoreOp
+  depth_slice : Int32?
 }
 
 pub(all) struct RenderPassDepthStencilAttachment {
@@ -702,19 +928,34 @@ pub(all) struct RenderPassDescriptor {
   label : String
   color_attachments : Array[RenderPassColorAttachment]
   depth_stencil_attachment : RenderPassDepthStencilAttachment?
+  occlusion_query_set : QuerySet?
+  timestamp_writes : PassTimestampWrites?
+  max_draw_count : Int64?
 }
 
 pub struct RenderPassEncoder {
   backend : &GpuBackend
   id : Int32
 }
+pub fn RenderPassEncoder::begin_occlusion_query(Self, Int32) -> Unit
 pub fn RenderPassEncoder::draw(Self, Int32, instance_count? : Int32, first_vertex? : Int32, first_instance? : Int32) -> Unit
 pub fn RenderPassEncoder::draw_indexed(Self, Int32, instance_count? : Int32, first_index? : Int32, base_vertex? : Int32, first_instance? : Int32) -> Unit
+pub fn RenderPassEncoder::draw_indexed_indirect(Self, Buffer, Int64) -> Unit
+pub fn RenderPassEncoder::draw_indirect(Self, Buffer, Int64) -> Unit
 pub fn RenderPassEncoder::end(Self) -> Unit
+pub fn RenderPassEncoder::end_occlusion_query(Self) -> Unit
+pub fn RenderPassEncoder::execute_bundles(Self, Array[RenderBundle]) -> Unit
+pub fn RenderPassEncoder::insert_debug_marker(Self, String) -> Unit
+pub fn RenderPassEncoder::pop_debug_group(Self) -> Unit
+pub fn RenderPassEncoder::push_debug_group(Self, String) -> Unit
+pub fn RenderPassEncoder::release(Self) -> Unit
 pub fn RenderPassEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offsets? : Array[Int32]) -> Unit
+pub fn RenderPassEncoder::set_blend_constant(Self, Color) -> Unit
+pub fn RenderPassEncoder::set_immediates(Self, Int32, Bytes) -> Unit
 pub fn RenderPassEncoder::set_index_buffer(Self, Buffer, IndexFormat, offset? : Int64, size? : Int64) -> Unit
 pub fn RenderPassEncoder::set_pipeline(Self, RenderPipeline) -> Unit
 pub fn RenderPassEncoder::set_scissor_rect(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn RenderPassEncoder::set_stencil_reference(Self, Int32) -> Unit
 pub fn RenderPassEncoder::set_vertex_buffer(Self, Int32, Buffer, offset? : Int64, size? : Int64) -> Unit
 pub fn RenderPassEncoder::set_viewport(Self, Double, Double, Double, Double, Double, Double) -> Unit
 
@@ -722,6 +963,7 @@ pub struct RenderPipeline {
   backend : &GpuBackend
   id : Int32
 }
+pub fn RenderPipeline::get_bind_group_layout(Self, Int32) -> BindGroupLayout
 pub fn RenderPipeline::release(Self) -> Unit
 
 pub(all) struct RenderPipelineDescriptor {
@@ -737,6 +979,8 @@ pub(all) struct RenderPipelineDescriptor {
 pub(all) struct RequestAdapterOptions {
   power_preference : PowerPreference?
   force_fallback_adapter : Bool
+  feature_level : String?
+  xr_compatible : Bool
 }
 pub fn RequestAdapterOptions::default() -> Self
 
@@ -744,6 +988,7 @@ pub(all) struct RequestDeviceDescriptor {
   label : String
   required_features : GpuFeatures
   required_limits : GpuLimits
+  default_queue_label : String?
 }
 pub fn RequestDeviceDescriptor::default() -> Self
 
@@ -759,6 +1004,14 @@ pub(all) enum ResourceKind {
   RenderPipeline
   ComputePipeline
   CommandBuffer
+  CommandEncoder
+  RenderPassEncoder
+  ComputePassEncoder
+  RenderBundleEncoder
+  RenderBundle
+  ExternalTexture
+  ExternalImageSource
+  Surface
 }
 pub fn ResourceKind::to_string(Self) -> String
 
@@ -793,6 +1046,7 @@ pub(all) struct SamplerDescriptor {
   lod_min_clamp : Double
   lod_max_clamp : Double
   max_anisotropy : Int32
+  compare : CompareFunction?
 }
 pub fn SamplerDescriptor::default() -> Self
 
@@ -803,11 +1057,17 @@ pub struct ShaderModule {
 pub fn ShaderModule::get_compilation_info(Self, on_done~ : (Array[CompilationMessage]) -> Unit, on_error? : (GpuError) -> Unit) -> Unit
 pub fn ShaderModule::release(Self) -> Unit
 
+pub(all) struct ShaderModuleCompilationHint {
+  entry_point : String
+  layout : PipelineLayout?
+}
+
 pub(all) struct ShaderModuleDescriptor {
   label : String
   code : String
+  compilation_hints : Array[ShaderModuleCompilationHint]
 }
-pub fn ShaderModuleDescriptor::new(String, label? : String) -> Self
+pub fn ShaderModuleDescriptor::new(String, label? : String, compilation_hints? : Array[ShaderModuleCompilationHint]) -> Self
 
 pub(all) struct StencilFaceState {
   compare : CompareFunction
@@ -861,8 +1121,10 @@ pub struct Surface {
 pub fn Surface::capabilities(Self) -> SurfaceCapabilities
 pub fn Surface::configure(Self, SurfaceConfiguration) -> Unit
 pub fn Surface::from_backend(&GpuBackend, Int32) -> Self
+pub fn Surface::get_configuration(Self) -> SurfaceConfiguration?
 pub fn Surface::get_current_texture(Self) -> Texture
 pub fn Surface::present(Self) -> Unit
+pub fn Surface::release(Self) -> Unit
 pub fn Surface::unconfigure(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
@@ -875,8 +1137,21 @@ pub(all) struct SurfaceConfiguration {
   format : TextureFormat
   usage : Int32
   alpha_mode : CanvasAlphaMode
+  view_formats : Array[TextureFormat]
+  color_space : ColorSpace?
+  tone_mapping : CanvasToneMappingMode?
 }
-pub fn SurfaceConfiguration::new(Device, TextureFormat, usage? : Int32, alpha_mode? : CanvasAlphaMode) -> Self
+pub fn SurfaceConfiguration::new(Device, TextureFormat, usage? : Int32, alpha_mode? : CanvasAlphaMode, view_formats? : Array[TextureFormat], color_space? : ColorSpace, tone_mapping? : CanvasToneMappingMode) -> Self
+
+pub(all) struct SurfaceConfigurationInfo {
+  device_id : Int32
+  format : TextureFormat
+  usage : Int32
+  alpha_mode : CanvasAlphaMode
+  view_formats : Array[TextureFormat]
+  color_space : ColorSpace
+  tone_mapping : CanvasToneMappingMode?
+}
 
 pub(all) struct TexelCopyBufferInfo {
   buffer : Buffer
@@ -903,7 +1178,16 @@ pub struct Texture {
   id : Int32
 }
 pub fn Texture::create_view(Self, descriptor? : TextureViewDescriptor) -> TextureView
+pub fn Texture::depth_or_array_layers(Self) -> Int32
 pub fn Texture::destroy(Self) -> Unit
+pub fn Texture::dimension(Self) -> TextureDimension
+pub fn Texture::format(Self) -> TextureFormat
+pub fn Texture::height(Self) -> Int32
+pub fn Texture::mip_level_count(Self) -> Int32
+pub fn Texture::sample_count(Self) -> Int32
+pub fn Texture::texture_binding_view_dimension(Self) -> TextureViewDimension?
+pub fn Texture::usage(Self) -> Int32
+pub fn Texture::width(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TextureAspect {
@@ -930,8 +1214,9 @@ pub(all) struct TextureDescriptor {
   sample_count : Int32
   dimension : TextureDimension
   view_formats : Array[TextureFormat]
+  texture_binding_view_dimension : TextureViewDimension?
 }
-pub fn TextureDescriptor::new(Extent3D, TextureFormat, Int32, label? : String, mip_level_count? : Int32, sample_count? : Int32, dimension? : TextureDimension, view_formats? : Array[TextureFormat]) -> Self
+pub fn TextureDescriptor::new(Extent3D, TextureFormat, Int32, label? : String, mip_level_count? : Int32, sample_count? : Int32, dimension? : TextureDimension, view_formats? : Array[TextureFormat], texture_binding_view_dimension? : TextureViewDimension) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TextureDimension {
@@ -1075,6 +1360,8 @@ pub(all) struct TextureViewDescriptor {
   mip_level_count : Int32?
   base_array_layer : Int32
   array_layer_count : Int32?
+  usage : Int32?
+  swizzle : String?
 }
 pub fn TextureViewDescriptor::default() -> Self
 
@@ -1154,6 +1441,7 @@ pub(all) struct VertexState {
   shader_module : ShaderModule
   entry_point : String
   buffers : Array[VertexBufferLayout]
+  constants : Array[ConstantEntry]
 }
 
 #derive(Eq, @debug.Debug)
@@ -1171,9 +1459,11 @@ pub(open) trait GpuBackend {
   fn backend_name(Self) -> String
   fn request_adapter(Self, RequestAdapterOptions, (Int32?) -> Unit, (GpuError) -> Unit) -> Unit
   fn preferred_canvas_format(Self) -> TextureFormat
+  fn wgsl_language_features(Self) -> Array[String]
   fn adapter_request_device(Self, Int32, RequestDeviceDescriptor?, (Int32?) -> Unit, (GpuError) -> Unit) -> Unit
   fn adapter_features(Self, Int32) -> GpuFeatures
   fn adapter_limits(Self, Int32) -> GpuLimits
+  fn adapter_info(Self, Int32) -> GpuAdapterInfo
   fn resource_release(Self, ResourceKind, Int32) -> Unit
   fn device_queue(Self, Int32) -> Int32
   fn device_features(Self, Int32) -> GpuFeatures
@@ -1189,19 +1479,45 @@ pub(open) trait GpuBackend {
   fn device_create_compute_pipeline(Self, Int32, ComputePipelineDescriptor) -> Int32
   fn device_create_command_encoder(Self, Int32, CommandEncoderDescriptor?) -> Int32
   fn device_create_query_set(Self, Int32, QuerySetDescriptor) -> Int32
+  fn device_adapter_info(Self, Int32) -> GpuAdapterInfo
   fn device_destroy(Self, Int32) -> Unit
+  fn device_lost(Self, Int32, (DeviceLostInfo) -> Unit) -> Unit
+  fn device_set_uncaptured_error_handler(Self, Int32, (GpuError) -> Unit) -> Unit
+  fn device_push_error_scope(Self, Int32, ErrorFilter) -> Unit
+  fn device_pop_error_scope(Self, Int32, (GpuError?) -> Unit, (GpuError) -> Unit) -> Unit
+  fn device_import_external_texture(Self, Int32, ExternalTextureDescriptor) -> Int32
+  fn device_create_render_pipeline_async(Self, Int32, RenderPipelineDescriptor, (Int32?) -> Unit, (GpuError) -> Unit) -> Unit
+  fn device_create_compute_pipeline_async(Self, Int32, ComputePipelineDescriptor, (Int32?) -> Unit, (GpuError) -> Unit) -> Unit
+  fn device_create_render_bundle_encoder(Self, Int32, RenderBundleEncoderDescriptor) -> Int32
   fn queue_submit(Self, Int32, Array[Int32]) -> Unit
   fn queue_write_buffer(Self, Int32, Int32, Int64, Bytes, Int64?, Int64?) -> Unit
   fn queue_write_texture(Self, Int32, TexelCopyTextureInfo, Bytes, TexelCopyBufferLayout, Extent3D) -> Unit
   fn queue_on_submitted_work_done(Self, Int32, () -> Unit, (GpuError) -> Unit) -> Unit
+  fn queue_copy_external_image_to_texture(Self, Int32, CopyExternalImageSourceInfo, CopyExternalImageDestInfo, Extent3D) -> Unit
   fn buffer_map_async(Self, Int32, Int32, Int64?, Int64?, () -> Unit, (GpuError) -> Unit) -> Unit
   fn buffer_get_mapped_range(Self, Int32, Int64?, Int64?) -> Bytes
   fn buffer_unmap(Self, Int32) -> Unit
   fn buffer_destroy(Self, Int32) -> Unit
+  fn buffer_map_state(Self, Int32) -> BufferMapState
+  fn buffer_size(Self, Int32) -> Int64
+  fn buffer_usage(Self, Int32) -> Int32
   fn texture_create_view(Self, Int32, TextureViewDescriptor?) -> Int32
   fn texture_destroy(Self, Int32) -> Unit
+  fn texture_width(Self, Int32) -> Int32
+  fn texture_height(Self, Int32) -> Int32
+  fn texture_depth_or_array_layers(Self, Int32) -> Int32
+  fn texture_mip_level_count(Self, Int32) -> Int32
+  fn texture_sample_count(Self, Int32) -> Int32
+  fn texture_dimension(Self, Int32) -> TextureDimension
+  fn texture_format(Self, Int32) -> TextureFormat
+  fn texture_usage(Self, Int32) -> Int32
+  fn texture_binding_view_dimension(Self, Int32) -> TextureViewDimension?
   fn shader_module_get_compilation_info(Self, Int32, (Array[CompilationMessage]) -> Unit, (GpuError) -> Unit) -> Unit
   fn query_set_destroy(Self, Int32) -> Unit
+  fn query_set_type(Self, Int32) -> QueryType
+  fn query_set_count(Self, Int32) -> Int32
+  fn render_pipeline_get_bind_group_layout(Self, Int32, Int32) -> Int32
+  fn compute_pipeline_get_bind_group_layout(Self, Int32, Int32) -> Int32
   fn command_encoder_begin_render_pass(Self, Int32, RenderPassDescriptor) -> Int32
   fn command_encoder_begin_compute_pass(Self, Int32, ComputePassDescriptor?) -> Int32
   fn command_encoder_copy_buffer_to_buffer(Self, Int32, Int32, Int64, Int32, Int64, Int64) -> Unit
@@ -1209,6 +1525,10 @@ pub(open) trait GpuBackend {
   fn command_encoder_copy_texture_to_buffer(Self, Int32, TexelCopyTextureInfo, TexelCopyBufferInfo, Extent3D) -> Unit
   fn command_encoder_copy_texture_to_texture(Self, Int32, TexelCopyTextureInfo, TexelCopyTextureInfo, Extent3D) -> Unit
   fn command_encoder_clear_buffer(Self, Int32, Int32, Int64?, Int64?) -> Unit
+  fn command_encoder_resolve_query_set(Self, Int32, Int32, Int32, Int32, Int32, Int64) -> Unit
+  fn command_encoder_push_debug_group(Self, Int32, String) -> Unit
+  fn command_encoder_pop_debug_group(Self, Int32) -> Unit
+  fn command_encoder_insert_debug_marker(Self, Int32, String) -> Unit
   fn command_encoder_finish(Self, Int32) -> Int32
   fn render_pass_set_pipeline(Self, Int32, Int32) -> Unit
   fn render_pass_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?) -> Unit
@@ -1218,14 +1538,44 @@ pub(open) trait GpuBackend {
   fn render_pass_draw_indexed(Self, Int32, Int32, Int32?, Int32?, Int32?, Int32?) -> Unit
   fn render_pass_set_viewport(Self, Int32, Double, Double, Double, Double, Double, Double) -> Unit
   fn render_pass_set_scissor_rect(Self, Int32, Int32, Int32, Int32, Int32) -> Unit
+  fn render_pass_set_blend_constant(Self, Int32, Color) -> Unit
+  fn render_pass_set_stencil_reference(Self, Int32, Int32) -> Unit
+  fn render_pass_begin_occlusion_query(Self, Int32, Int32) -> Unit
+  fn render_pass_end_occlusion_query(Self, Int32) -> Unit
+  fn render_pass_execute_bundles(Self, Int32, Array[Int32]) -> Unit
+  fn render_pass_draw_indirect(Self, Int32, Int32, Int64) -> Unit
+  fn render_pass_draw_indexed_indirect(Self, Int32, Int32, Int64) -> Unit
+  fn render_pass_set_immediates(Self, Int32, Int32, Bytes) -> Unit
+  fn render_pass_push_debug_group(Self, Int32, String) -> Unit
+  fn render_pass_pop_debug_group(Self, Int32) -> Unit
+  fn render_pass_insert_debug_marker(Self, Int32, String) -> Unit
   fn render_pass_end(Self, Int32) -> Unit
   fn compute_pass_set_pipeline(Self, Int32, Int32) -> Unit
   fn compute_pass_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?) -> Unit
   fn compute_pass_dispatch_workgroups(Self, Int32, Int32, Int32?, Int32?) -> Unit
+  fn compute_pass_dispatch_workgroups_indirect(Self, Int32, Int32, Int64) -> Unit
+  fn compute_pass_set_immediates(Self, Int32, Int32, Bytes) -> Unit
+  fn compute_pass_push_debug_group(Self, Int32, String) -> Unit
+  fn compute_pass_pop_debug_group(Self, Int32) -> Unit
+  fn compute_pass_insert_debug_marker(Self, Int32, String) -> Unit
   fn compute_pass_end(Self, Int32) -> Unit
+  fn render_bundle_encoder_set_pipeline(Self, Int32, Int32) -> Unit
+  fn render_bundle_encoder_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?) -> Unit
+  fn render_bundle_encoder_set_immediates(Self, Int32, Int32, Bytes) -> Unit
+  fn render_bundle_encoder_set_index_buffer(Self, Int32, Int32, IndexFormat, Int64?, Int64?) -> Unit
+  fn render_bundle_encoder_set_vertex_buffer(Self, Int32, Int32, Int32, Int64?, Int64?) -> Unit
+  fn render_bundle_encoder_draw(Self, Int32, Int32, Int32?, Int32?, Int32?) -> Unit
+  fn render_bundle_encoder_draw_indexed(Self, Int32, Int32, Int32?, Int32?, Int32?, Int32?) -> Unit
+  fn render_bundle_encoder_draw_indirect(Self, Int32, Int32, Int64) -> Unit
+  fn render_bundle_encoder_draw_indexed_indirect(Self, Int32, Int32, Int64) -> Unit
+  fn render_bundle_encoder_push_debug_group(Self, Int32, String) -> Unit
+  fn render_bundle_encoder_pop_debug_group(Self, Int32) -> Unit
+  fn render_bundle_encoder_insert_debug_marker(Self, Int32, String) -> Unit
+  fn render_bundle_encoder_finish(Self, Int32, RenderBundleDescriptor?) -> Int32
   fn surface_configure(Self, Int32, SurfaceConfiguration) -> Unit
   fn surface_unconfigure(Self, Int32) -> Unit
   fn surface_get_current_texture(Self, Int32) -> Int32
   fn surface_present(Self, Int32) -> Unit
   fn surface_capabilities(Self, Int32) -> SurfaceCapabilities
+  fn surface_get_configuration(Self, Int32) -> SurfaceConfigurationInfo?
 }

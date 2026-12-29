@@ -24,21 +24,35 @@ pub struct MockBackend {
   features : @ref.Ref[@gpu.GpuFeatures]
   limits : @ref.Ref[@gpu.GpuLimits]
   messages : @ref.Ref[Array[@gpu.CompilationMessage]]
+  released : Map[Int32, Bool]
+  pipeline_outcome : @ref.Ref[MockOutcome]
+  error_scope_outcome : @ref.Ref[MockOutcome]
+  lost_info : @ref.Ref[@gpu.DeviceLostInfo]
+  uncaptured_handlers : Map[Int32, (@gpu.GpuError) -> Unit]
+  surface_config : @ref.Ref[@gpu.SurfaceConfigurationInfo?]
+  wgsl_features : @ref.Ref[Array[String]]
 }
 pub fn MockBackend::call_count(Self) -> Int32
+pub fn MockBackend::external_image_source(Self) -> @gpu.ExternalImageSource
 pub fn MockBackend::gpu(Self) -> @gpu.Gpu
 pub fn MockBackend::log(Self) -> String
 pub fn MockBackend::new() -> Self
+pub fn MockBackend::released_count(Self) -> Int32
 pub fn MockBackend::set_compilation_info(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_compilation_messages(Self, Array[@gpu.CompilationMessage]) -> Unit
 pub fn MockBackend::set_features(Self, @gpu.GpuFeatures) -> Unit
 pub fn MockBackend::set_limits(Self, @gpu.GpuLimits) -> Unit
+pub fn MockBackend::set_lost_info(Self, @gpu.DeviceLostInfo) -> Unit
 pub fn MockBackend::set_map_async(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_mapped_bytes(Self, Bytes) -> Unit
 pub fn MockBackend::set_on_submitted_work_done(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_pipeline_outcome(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_pop_error_scope(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_request_adapter(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_request_device(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_wgsl_language_features(Self, Array[String]) -> Unit
 pub fn MockBackend::surface(Self) -> @gpu.Surface
+pub fn MockBackend::trigger_uncaptured_error(Self, @gpu.GpuError) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MockOutcome {

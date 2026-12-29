@@ -97,6 +97,7 @@ pub(all) enum GpuErrorKind {
   DeviceLost
   Pipeline
   Unsupported
+  Released
   Unknown
 }
 
@@ -109,7 +110,55 @@ pub fn GpuErrorKind::to_string(self : GpuErrorKind) -> String {
     DeviceLost => "device-lost"
     Pipeline => "pipeline"
     Unsupported => "unsupported"
+    Released => "released"
     Unknown => "unknown"
+  }
+}
+
+///|
+/// Maps `GPUDevice.lost` / device lost callback results.
+#derive(Eq, Debug)
+pub(all) struct DeviceLostInfo {
+  reason : DeviceLostReason
+  message : String
+}
+
+///|
+/// Adapter identification (`GPUAdapter.info` / `GPUDevice.adapterInfo`).
+#derive(Eq, Debug)
+pub(all) struct GpuAdapterInfo {
+  vendor : String
+  architecture : String
+  device : String
+  description : String
+  subgroup_min_size : Int32?
+  subgroup_max_size : Int32?
+  is_fallback_adapter : Bool
+}
+
+///|
+/// Color space for canvas configuration and external texture imports
+/// (`PredefinedColorSpace`: `"srgb"` / `"display-p3"`).
+#derive(Eq, Debug)
+pub(all) enum ColorSpace {
+  Srgb
+  DisplayP3
+}
+
+///|
+pub fn ColorSpace::to_string(self : ColorSpace) -> String {
+  match self {
+    Srgb => "srgb"
+    DisplayP3 => "display-p3"
+  }
+}
+
+///|
+pub fn ColorSpace::of_string(s : String) -> ColorSpace? {
+  match s {
+    "srgb" => Some(Srgb)
+    "display-p3" => Some(DisplayP3)
+    _ => None
   }
 }
 
@@ -207,6 +256,10 @@ pub(all) struct GpuLimits {
   max_compute_workgroup_size_z : Int64
   max_compute_workgroups_per_dimension : Int64
   max_immediate_size : Int64
+  max_storage_buffers_in_vertex_stage : Int64?
+  max_storage_buffers_in_fragment_stage : Int64?
+  max_storage_textures_in_vertex_stage : Int64?
+  max_storage_textures_in_fragment_stage : Int64?
 }
 
 ///|
@@ -246,6 +299,10 @@ pub fn GpuLimits::default() -> GpuLimits {
     max_compute_workgroup_size_z: 64L,
     max_compute_workgroups_per_dimension: 65535L,
     max_immediate_size: 0L,
+    max_storage_buffers_in_vertex_stage: None,
+    max_storage_buffers_in_fragment_stage: None,
+    max_storage_textures_in_vertex_stage: None,
+    max_storage_textures_in_fragment_stage: None,
   }
 }
 
@@ -287,6 +344,14 @@ pub(all) enum ResourceKind {
   RenderPipeline
   ComputePipeline
   CommandBuffer
+  CommandEncoder
+  RenderPassEncoder
+  ComputePassEncoder
+  RenderBundleEncoder
+  RenderBundle
+  ExternalTexture
+  ExternalImageSource
+  Surface
 }
 
 ///|
@@ -302,5 +367,13 @@ pub fn ResourceKind::to_string(self : ResourceKind) -> String {
     RenderPipeline => "render_pipeline"
     ComputePipeline => "compute_pipeline"
     CommandBuffer => "command_buffer"
+    CommandEncoder => "command_encoder"
+    RenderPassEncoder => "render_pass_encoder"
+    ComputePassEncoder => "compute_pass_encoder"
+    RenderBundleEncoder => "render_bundle_encoder"
+    RenderBundle => "render_bundle"
+    ExternalTexture => "external_texture"
+    ExternalImageSource => "external_image_source"
+    Surface => "surface"
   }
 }
