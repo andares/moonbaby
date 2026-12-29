@@ -27,6 +27,8 @@
 10. **多后端预留 / backend-agnostic by default**（崔总 2026-12-29）：为多渲染后端预留（`gpu` 契约 + 可替换后端；浏览器走 `gpu/js`，未来 Vulkan/Metal/D3D12 走 `gpu/native`）。除后端实现包及边界层（`gpu/js`、`gpu/native`、`web`/`facade` 的 JS 边界）外，代码不得依赖限定后端/平台的 API 或类型——`window`、`document`、`navigator.gpu`、`Promise`/`JsPromise`、`@js.JsValue`、`extern "js"`、`#external`、DOM 对象。纯层（`math`、`gpu` 契约、`gpu/mock` 及后续 `shader`/`texture`/`material`/`core` 等）只用纯 MoonBit 与契约类型，平台能力由调用方显式注入；门：`tools/check_pure_layers.sh`。
 11. **上游差异必须登记**（崔总 2026-12-30）：任何与上游在**公开 API 形状**或**调用逻辑**（顺序、前置条件、副作用、资源生命周期、错误行为）上明显不一致的地方，实现前必须先在 `docs/divergences.md` 登记一行（固定列 + 稳定 `DIV-xxx` 编号，一行一个上游符号）；同一改动里同步 `tools/parity-evidence.txt` 并重新生成 `docs/parity.md`（已实现且有 DIV 行的符号是 `partial`）。内部文件/包组织与内部实现不登记（硬规则 5）。门：`tools/parity.mbtx` 对该表做 fail-closed 校验。
 
+12. **Git 提交与推送纪律**（崔总 2026-12-30）：崔总说「提交」「全部提交」只做本地 `git commit`，**绝不 `git push`**（即使工作区已干净、本地有领先远端的提交也一样）。`git push` 一律由崔总本人执行。崔总原话：「推送我来推，我只说提交就只提交」。
+
 ## Commands
 
 ```bash

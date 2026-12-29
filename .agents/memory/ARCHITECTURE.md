@@ -64,7 +64,7 @@ S3+ 的计划分层（纹理/PBR/loaders 等）见 `docs/plan.md` §6.1 与 `doc
 - **D2b API 严格跟随的时限**（2026-12-29，崔总追加）：在 API 进度完全追上 Babylon Lite 之前必须严格跟上游；追上以后视情况再定。已写入 `AGENTS.md` 硬规则 5。
 - **D3 命名与发布**（2026-12-29，崔总）：mooncakes `andares/moonbaby` + `andares/moonkit`；npm `moonbaby` + `@andares/moonkit`（unscoped `moonkit` 已被占）；npm 自动发版延后（GitHub CI/CD，已有经验）。
 - **D4 阶段纪律**（2026-12-29，崔总）：每阶段必须完整完成，不得把未完成部分往后延，不得虚假进度；后阶段内容可提前并入当前阶段（进度只可超不可拖）。原文见 `AGENTS.md` 硬规则 4 与 S0 spec。
-- **D5 提交**（2026-12-29，崔总）：每个单元结束做一次本地 git commit（不 push）。
+- **D5 提交**（2026-12-29，崔总）：每个单元结束做一次本地 git commit（不 push）。补充原话（2026-12-30，崔总）：「推送我来推，我只说提交就只提交」——「提交」严格等于本地 `git commit`，即使本地 commit 已领先远端、崔总说「全部提交吧」也不得 push；`git push` 只能由崔总本人执行或崔总明确说「推送/push」时执行（2026-12-30 曾因把「全部提交吧」误解为 push 而越界推送过一次，已立此规则防止再犯）。
 - **D6 README**（2026-12-29，崔总）：英文 `README.mbt.md` 主 + 中文 `README.zh-CN.md` 副 + `README.md` 软链；目的句「把 Babylon Lite 优雅的 WebGPU 使用体验带到 MoonBit」；底部两行徽章式 powered-by 广告（pi + @andares/pi-toolkits）。
 - **D7 早先决策**（2026-12-29 采纳）：S0–S9 顺序由 agent 定；许可证跟随上游 Apache-2.0（LICENSE 原文 + NOTICE + 非官方声明 + 逐文件 provenance 头）；`docs/plan.md` §13 五项按建议通过。
 - **D8 spec 粒度**（2026-12-29，崔总）：S0 spec 单单元批准；S1 起各自再写 spec。
