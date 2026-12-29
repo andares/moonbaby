@@ -4,7 +4,7 @@
 #
 #   tools/check_demo.sh                 # every registered demo
 #   tools/check_demo.sh 01-clear        # one demo
-#   tools/check_demo.sh 01-clear 02-lit-sphere
+#   tools/check_demo.sh 01-clear 02-lit-sphere 03-pbr-sphere
 #
 # For each demo:
 #   1. #<prefix>-status reaches "MOONBABY_DEMO<N>_OK" (fails fast on FAIL text).
@@ -16,6 +16,9 @@
 #   4. 02-lit-sphere additionally requires the centre pixel to be chromatic
 #      (the generated red/blue checker texture sampled by the lit sphere),
 #      proving the diffuse texture reached the shader.
+#   5. 03-pbr-sphere additionally requires the smooth vs rough metal samples to
+#      differ materially and the composite sample to be chromatic and bright
+#      enough (baseColor/normal/emissive textures reached the PBR shader).
 #
 # Environment:
 #   CHROME           browser binary (defaults to google-chrome/chromium on PATH)
@@ -47,7 +50,7 @@ fi
 
 demos=("$@")
 if [ "${#demos[@]}" -eq 0 ]; then
-  demos=(01-clear 02-lit-sphere)
+  demos=(01-clear 02-lit-sphere 03-pbr-sphere)
 fi
 
 export CHECK_DEMO_SITE_DIR="$site" CHECK_DEMO_CHROME_BIN="$chrome" CHECK_DEMO_SCREENSHOT="${DEMO_SCREENSHOT:-}"
@@ -73,6 +76,7 @@ const MIME = {
 const DEMOS = {
   '01-clear': { prefix: 'demo01', ok: 'MOONBABY_DEMO01_OK', texture: false },
   '02-lit-sphere': { prefix: 'demo02', ok: 'MOONBABY_DEMO02_OK', texture: true },
+  '03-pbr-sphere': { prefix: 'demo03', ok: 'MOONBABY_DEMO03_OK', pbr: true },
 };
 
 let chrome = null;
@@ -198,13 +202,13 @@ async function main() {
     const cfg = DEMOS[name];
     const readDom = () => evalText(`(() => {
       const t = (id) => { const el = document.getElementById(id); return el ? el.textContent : ''; };
-      return JSON.stringify({ status: t(${JSON.stringify(cfg.prefix + '-status')}), pixel: t(${JSON.stringify(cfg.prefix + '-pixel')}), corner: t(${JSON.stringify(cfg.prefix + '-corner')}), hash: t(${JSON.stringify(cfg.prefix + '-hash')}) });
-    })()`).then((s) => { try { return JSON.parse(s); } catch (_) { return { status: 'NO_DOM', pixel: '', corner: '', hash: '' }; } });
+      return JSON.stringify({ status: t(${JSON.stringify(cfg.prefix + '-status')}), pixel: t(${JSON.stringify(cfg.prefix + '-pixel')}), corner: t(${JSON.stringify(cfg.prefix + '-corner')}), hash: t(${JSON.stringify(cfg.prefix + '-hash')}), smooth: t(${JSON.stringify(cfg.prefix + '-smooth')}), rough: t(${JSON.stringify(cfg.prefix + '-rough')}), composite: t(${JSON.stringify(cfg.prefix + '-composite')}) });
+    })()`).then((s) => { try { return JSON.parse(s); } catch (_) { return { status: 'NO_DOM', pixel: '', corner: '', hash: '', smooth: '', rough: '', composite: '' }; } });
 
     await send('Page.navigate', { url: `${baseUrl}/${name}/` });
 
     // 1. Wait for the OK status.
-    let state = { status: '', pixel: '', corner: '', hash: '' };
+    let state = { status: '', pixel: '', corner: '', hash: '', smooth: '', rough: '', composite: '' };
     let ready = false;
     for (let i = 0; i < 90; i++) {
       state = await readDom();
@@ -223,6 +227,22 @@ async function main() {
       const parts = state.pixel.split(',').map((v) => Number(v));
       const spread = Math.max(parts[0], parts[1], parts[2]) - Math.min(parts[0], parts[1], parts[2]);
       if (!(spread >= 20)) await fail(`${name}: centre pixel (${state.pixel}) is not chromatic; diffuse texture not sampled`);
+    }
+    if (cfg.pbr) {
+      const parsePixel = (text) => {
+        const parts = text.split(',').map((v) => Number(v));
+        if (parts.length !== 4 || parts.some((v) => !Number.isFinite(v))) return null;
+        return parts;
+      };
+      const smooth = parsePixel(state.smooth);
+      const rough = parsePixel(state.rough);
+      const composite = parsePixel(state.composite);
+      if (!smooth || !rough || !composite) await fail(`${name}: invalid PBR samples (smooth=${state.smooth}, rough=${state.rough}, composite=${state.composite})`);
+      const metalDiff = Math.max(...[0, 1, 2].map((i) => Math.abs(smooth[i] - rough[i])));
+      if (!(metalDiff >= 20)) await fail(`${name}: smooth (${state.smooth}) and rough (${state.rough}) metal samples are too close (max diff ${metalDiff})`);
+      const compSpread = Math.max(composite[0], composite[1], composite[2]) - Math.min(composite[0], composite[1], composite[2]);
+      const compSum = composite[0] + composite[1] + composite[2];
+      if (!(compSpread >= 20 && compSum >= 90)) await fail(`${name}: composite sample (${state.composite}) is not chromatic/bright enough (spread ${compSpread}, sum ${compSum})`);
     }
     console.log(`check_demo: ${name} geometry rendered (center=${state.pixel}, corner=${state.corner})`);
 

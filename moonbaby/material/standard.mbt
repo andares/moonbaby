@@ -2,10 +2,9 @@
 // src/material/standard/create-standard-material.ts
 
 ///|
-/// Standard material properties. S3 implements the lit solid/textured subset:
-/// diffuse / emissive / ambient / specular colours, alpha, alpha cutoff,
-/// diffuse texture, UV scale/offset and the lighting / culling switches. Every
-/// field is mutable, matching upstream's plain-data material.
+/// Standard material properties. Every public field is mutable, matching
+/// upstream's plain-data material. Fields prefixed with `_` hold the internal
+/// version / feature / UV-transform state upstream keeps on the material.
 pub(all) struct StandardMaterialProps {
   mut diffuse_color : @math.Color3
   mut emissive_color : @math.Color3
@@ -20,6 +19,9 @@ pub(all) struct StandardMaterialProps {
   mut uv_scale : (Double, Double)
   mut uv_offset : (Double, Double)
   mut alpha_cut_off : Double
+  mut _has_uv_tx : Bool
+  mut _ubo_version : Int32
+  mut _render_features : MaterialRenderFeatures?
 }
 
 ///|
@@ -41,5 +43,40 @@ pub fn create_standard_material() -> StandardMaterialProps {
     uv_scale: (1.0, 1.0),
     uv_offset: (0.0, 0.0),
     alpha_cut_off: 0.0,
+    _has_uv_tx: false,
+    _ubo_version: 0,
+    _render_features: None,
+  }
+}
+
+///|
+/// Computes (and caches) the Standard feature bits for a material.
+pub fn standard_material_features(
+  props : StandardMaterialProps,
+) -> MaterialRenderFeatures {
+  match props._render_features {
+    Some(cached) => cached
+    None => {
+      let mut features = 0
+      match props.diffuse_texture {
+        Some(_) => features = features | STD_HAS_DIFFUSE_TEXTURE
+        None => ()
+      }
+      if !props.back_face_culling {
+        features = features | STD_DOUBLE_SIDED
+      }
+      if props.disable_lighting {
+        features = features | STD_DISABLE_LIGHTING
+      }
+      if props.alpha < 1.0 {
+        features = features | STD_MATERIAL_ALPHA_BLEND
+      }
+      if props._has_uv_tx {
+        features = features | STD_HAS_UV_TRANSFORM
+      }
+      let result = MaterialRenderFeatures::{ features, features2: 0, }
+      props._render_features = Some(result)
+      result
+    }
   }
 }

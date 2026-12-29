@@ -19,19 +19,20 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 126 |
-| partial | 68 |
+| ported | 130 |
+| partial | 82 |
 | skipped | 0 |
-| deferred | 2068 |
+| deferred | 2050 |
 
-Divergences registered: 83 (`docs/divergences.md`)
+Divergences registered: 95 (`docs/divergences.md`)
 
-Library packages scanned: 6
+Library packages scanned: 7
 
 - `andares/moonbaby/web`
 - `andares/moonbaby/core`
 - `andares/moonbaby/math`
 - `andares/moonbaby/mesh`
+- `andares/moonbaby/shader`
 - `andares/moonbaby/texture`
 - `andares/moonbaby/material`
 
@@ -508,7 +509,7 @@ Library packages scanned: 6
 | createParticleSprite2DBridge | function | — | deferred:S3+ | — | — |
 | createParticleSprite2DBridgeWithBlendModes | function | — | deferred:S3+ | — | — |
 | createPbrLocalEnvironmentProbeSet | function | — | deferred:S3+ | — | — |
-| createPbrMaterial | function | — | deferred:S3+ | — | — |
+| createPbrMaterial | function | @andares/moonbaby/material.create_pbr_material | partial | andares/moonbaby/material | docs/divergences.md#DIV-087 |
 | createPbrNoColorMaterialView | function | — | deferred:S3+ | — | — |
 | createPcfDirectionalShadowGenerator | function | — | deferred:S3+ | — | — |
 | createPcfPointLightShadowGenerator | function | — | deferred:S3+ | — | — |
@@ -577,7 +578,7 @@ Library packages scanned: 6
 | createSpriteFrameAnimation | function | — | deferred:S3+ | — | — |
 | createSpriteRenderer | function | — | deferred:S3+ | — | — |
 | createSsaoTask | function | — | deferred:S3+ | — | — |
-| createStandardMaterial | function | @andares/moonbaby/material.create_standard_material | partial | andares/moonbaby/material | docs/divergences.md#DIV-020 |
+| createStandardMaterial | function | @andares/moonbaby/material.create_standard_material | ported | andares/moonbaby/material | moonbaby/material/material_test.mbt |
 | createStandardNoColorMaterialView | function | — | deferred:S3+ | — | — |
 | createStorageBuffer | function | — | deferred:S3+ | — | — |
 | createStorageBufferClearTask | function | — | deferred:S3+ | — | — |
@@ -803,8 +804,8 @@ Library packages scanned: 6
 | enableMaterialPlugins | function | — | deferred:S3+ | — | — |
 | enableMaterialStencil | function | — | deferred:S3+ | — | — |
 | enableMaterialTracking | function | — | deferred:S3+ | — | — |
-| enableMaterialUvTransform | function | — | deferred:S3+ | — | — |
-| enableMaterialUvTransform | function | — | deferred:S3+ | — | — |
+| enableMaterialUvTransform | function | @andares/moonbaby/material.enable_material_uv_transform | partial | andares/moonbaby/material | docs/divergences.md#DIV-093 |
+| enableMaterialUvTransform | function | @andares/moonbaby/material.enable_material_uv_transform | partial | andares/moonbaby/material | docs/divergences.md#DIV-093 |
 | enableMirroredMeshes | function | — | deferred:S3+ | — | — |
 | enableMorphTargetShadows | function | — | deferred:S3+ | — | — |
 | enableNodeParticleBlendModes | function | — | deferred:S3+ | — | — |
@@ -834,7 +835,7 @@ Library packages scanned: 6
 | enableSsaoMotionPruning | function | — | deferred:S3+ | — | — |
 | enableSsaoTaa | function | — | deferred:S3+ | — | — |
 | enableStandardSkeleton | function | — | deferred:S3+ | — | — |
-| enableStandardUvOffset | function | — | deferred:S3+ | — | — |
+| enableStandardUvOffset | function | @andares/moonbaby/material.enable_standard_uv_offset | ported | andares/moonbaby/material | moonbaby/material/s4_material_test.mbt |
 | enableStandardVertexColors | function | — | deferred:S3+ | — | — |
 | enableStereo | function | — | deferred:S3+ | — | — |
 | enableSurfaceResizeObserver | function | — | deferred:S3+ | — | — |
@@ -1002,7 +1003,7 @@ Library packages scanned: 6
 | getGaussianSplattingPartIndexVaryingDeclaration | function | — | deferred:S3+ | — | — |
 | getHtmlTwinElement | function | — | deferred:S3+ | — | — |
 | getMasterVolume | function | — | deferred:S3+ | — | — |
-| getMaterialFamily | function | — | deferred:S3+ | — | — |
+| getMaterialFamily | function | @andares/moonbaby/material.get_material_family | partial | andares/moonbaby/material | docs/divergences.md#DIV-090 |
 | getMaterialSource | function | — | deferred:S3+ | — | — |
 | getMaterialTextures | function | — | deferred:S3+ | — | — |
 | getMeshGeometry | function | — | deferred:S3+ | — | — |
@@ -1014,11 +1015,11 @@ Library packages scanned: 6
 | getNavigationRandomSeed | function | — | deferred:S3+ | — | — |
 | getOrCreateSampler | function | @andares/moonbaby/texture.get_or_create_sampler | deferred:S3+ | andares/moonbaby/texture | unverified name match |
 | getParticleSystems | function | — | deferred:S3+ | — | — |
-| getPbrAlphaCutoff | function | — | deferred:S3+ | — | — |
+| getPbrAlphaCutoff | function | @andares/moonbaby/material.get_pbr_alpha_cutoff | ported | andares/moonbaby/material | moonbaby/material/s4_material_test.mbt |
 | getPbrAnisotropy | function | — | deferred:S3+ | — | — |
 | getPbrClearCoat | function | — | deferred:S3+ | — | — |
 | getPbrDispersion | function | — | deferred:S3+ | — | — |
-| getPbrEmissiveColor | function | — | deferred:S3+ | — | — |
+| getPbrEmissiveColor | function | @andares/moonbaby/material.get_pbr_emissive_color | ported | andares/moonbaby/material | moonbaby/material/s4_material_test.mbt |
 | getPbrIridescence | function | — | deferred:S3+ | — | — |
 | getPbrLocalEnvironmentProbeGridCell | function | — | deferred:S3+ | — | — |
 | getPbrMetallicReflectance | function | — | deferred:S3+ | — | — |
@@ -1112,7 +1113,7 @@ Library packages scanned: 6
 | handTracking | function | — | deferred:S3+ | — | — |
 | hasDefaultInteractivityFlowInput | function | — | deferred:S3+ | — | — |
 | hasEngineFeature | function | — | deferred:S3+ | — | — |
-| hasMaterialUvTransform | function | — | deferred:S3+ | — | — |
+| hasMaterialUvTransform | function | @andares/moonbaby/material.has_material_uv_transform | partial | andares/moonbaby/material | docs/divergences.md#DIV-094 |
 | hasTextureTransform | function | — | deferred:S3+ | — | — |
 | HavokThinInstancePhysicsOptions | interface | — | deferred:S3+ | — | — |
 | HeightFieldShapeOptions | interface | — | deferred:S3+ | — | — |
@@ -1157,14 +1158,14 @@ Library packages scanned: 6
 | isNodeMaterial | function | — | deferred:S3+ | — | — |
 | isParticleSystemStarted | function | — | deferred:S3+ | — | — |
 | isPbrGammaAlbedo | function | — | deferred:S3+ | — | — |
-| isPbrMaterial | function | — | deferred:S3+ | — | — |
+| isPbrMaterial | function | @andares/moonbaby/material.is_pbr_material | partial | andares/moonbaby/material | docs/divergences.md#DIV-091 |
 | isPbrSkybox | function | — | deferred:S3+ | — | — |
 | isPhysicsConstraintEnabled | function | — | deferred:S3+ | — | — |
 | isRenderTaskGpuTimingSupported | function | — | deferred:S3+ | — | — |
 | isShaderMaterial | function | — | deferred:S3+ | — | — |
 | isShadowGeneratorReady | function | — | deferred:S3+ | — | — |
 | isSprite2DHandleAlive | function | — | deferred:S3+ | — | — |
-| isStandardMaterial | function | — | deferred:S3+ | — | — |
+| isStandardMaterial | function | @andares/moonbaby/material.is_standard_material | partial | andares/moonbaby/material | docs/divergences.md#DIV-092 |
 | isWebGpuXrSupported | function | — | deferred:S3+ | — | — |
 | isWebXrPresent | function | — | deferred:S3+ | — | — |
 | isXrSessionSupported | function | — | deferred:S3+ | — | — |
@@ -1229,13 +1230,13 @@ Library packages scanned: 6
 | MainBus | interface | — | deferred:S3+ | — | — |
 | MappedComputeReadback | interface | — | deferred:S3+ | — | — |
 | markClusteredLightContainerDirty | function | — | deferred:S3+ | — | — |
-| markMaterialUboDirty | function | — | deferred:S3+ | — | — |
+| markMaterialUboDirty | function | @andares/moonbaby/material.mark_material_ubo_dirty | partial | andares/moonbaby/material | docs/divergences.md#DIV-095 |
 | markMeshRenderableDirty | function | — | deferred:S3+ | — | — |
 | Mat4 | interface | @andares/moonbaby/math.Mat4 | partial | andares/moonbaby/math | docs/divergences.md#DIV-001 |
 | Material | interface | @andares/moonbaby/material.Material | partial | andares/moonbaby/material | docs/divergences.md#DIV-018 |
 | MaterialPlugin | interface | — | deferred:S3+ | — | — |
 | MaterialPluginPoint | type | — | deferred:S3+ | — | — |
-| MaterialRenderFeatures | interface | — | deferred:S3+ | — | — |
+| MaterialRenderFeatures | interface | @andares/moonbaby/material.MaterialRenderFeatures | partial | andares/moonbaby/material | docs/divergences.md#DIV-096 |
 | MaterialVariantData | interface | — | deferred:S3+ | — | — |
 | MaterialView | interface | — | deferred:S3+ | — | — |
 | MAX_LIGHTS | let | — | deferred:S3+ | — | — |
@@ -1490,7 +1491,7 @@ Library packages scanned: 6
 | PbrLocalEnvironmentProbeGridOptions | interface | — | deferred:S3+ | — | — |
 | PbrLocalEnvironmentProbeSet | interface | — | deferred:S3+ | — | — |
 | PbrLocalEnvironmentProbeSetOptions | interface | — | deferred:S3+ | — | — |
-| PbrMaterialProps | interface | — | deferred:S3+ | — | — |
+| PbrMaterialProps | interface | @andares/moonbaby/material.PbrMaterialProps | partial | andares/moonbaby/material | docs/divergences.md#DIV-086 |
 | PbrShadowOnly | interface | — | deferred:S3+ | — | — |
 | PcfDirectionalShadowGeneratorConfig | interface | — | deferred:S3+ | — | — |
 | PcfPointLightShadowGeneratorConfig | interface | — | deferred:S3+ | — | — |
@@ -1635,8 +1636,8 @@ Library packages scanned: 6
 | readStorageBufferAfterFrame | function | — | deferred:S3+ | — | — |
 | readTexturePixelsRGBA8 | function | — | deferred:S3+ | — | — |
 | readXrController | function | — | deferred:S3+ | — | — |
-| rebuildMaterial | function | — | deferred:S3+ | — | — |
-| RebuildMaterialOptions | interface | — | deferred:S3+ | — | — |
+| rebuildMaterial | function | @andares/moonbaby/core.rebuild_material | partial | andares/moonbaby/core | docs/divergences.md#DIV-097 |
+| RebuildMaterialOptions | interface | @andares/moonbaby/core.RebuildMaterialOptions | partial | andares/moonbaby/core | docs/divergences.md#DIV-098 |
 | rebuildScenePbrPipelines | function | — | deferred:S3+ | — | — |
 | rebuildSceneRenderables | function | — | deferred:S3+ | — | — |
 | reconcileMaterialPlugins | function | — | deferred:S3+ | — | — |
@@ -1644,14 +1645,14 @@ Library packages scanned: 6
 | RefractionProps | interface | — | deferred:S3+ | — | — |
 | registerEffectRenderer | function | — | deferred:S3+ | — | — |
 | registerFrameGraphContext | function | @andares/moonbaby/core.register_frame_graph_context | ported | andares/moonbaby/core | moonbaby/core/render_test.mbt |
-| registerFrameGraphContextAsync | function | — | deferred:S3+ | — | docs/divergences.md#DIV-010 |
+| registerFrameGraphContextAsync | function | @andares/moonbaby/core.register_frame_graph_context_async | partial | andares/moonbaby/core | docs/divergences.md#DIV-010 |
 | RegisterNodeParticleOptions | interface | — | deferred:S3+ | — | — |
 | registerNodeParticleSet | function | — | deferred:S3+ | — | — |
 | registerNodeParticleSet2D | function | — | deferred:S3+ | — | — |
 | RegisterNodeParticleSet2DOptions | interface | — | deferred:S3+ | — | — |
 | registerNodeParticleSet2DWithBlendModes | function | — | deferred:S3+ | — | — |
 | registerPointerDrag | function | — | deferred:S3+ | — | — |
-| registerScene | function | @andares/moonbaby/core.register_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-034, DIV-035, DIV-076 |
+| registerScene | function | @andares/moonbaby/core.register_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-034, DIV-076 |
 | registerSceneWithShadowSupport | function | — | deferred:S3+ | — | — |
 | registerSpriteRenderer | function | — | deferred:S3+ | — | — |
 | registerTextRenderer | function | — | deferred:S3+ | — | — |
@@ -1761,7 +1762,7 @@ Library packages scanned: 6
 | SceneRenderableChangeListener | type | — | deferred:S3+ | — | — |
 | SceneSsaoPipeline | interface | — | deferred:S3+ | — | — |
 | SceneSsaoPipelineOptions | interface | — | deferred:S3+ | — | — |
-| SceneUniformUpdater | interface | — | deferred:S3+ | — | — |
+| SceneUniformUpdater | interface | — | deferred:S3+ | — | docs/divergences.md#DIV-099 |
 | ScreenProjectionOptions | interface | — | deferred:S3+ | — | — |
 | ScreenProjectionResult | interface | — | deferred:S3+ | — | — |
 | Screenshot | interface | @andares/moonbaby/core.Screenshot | partial | andares/moonbaby/core | docs/divergences.md#DIV-061 |
@@ -1852,11 +1853,11 @@ Library packages scanned: 6
 | setNodeSoftTransparentShadow | function | — | deferred:S3+ | — | — |
 | setParent | function | — | deferred:S3+ | — | — |
 | setParent | function | — | deferred:S3+ | — | — |
-| setPbrAlphaCutoff | function | — | deferred:S3+ | — | — |
+| setPbrAlphaCutoff | function | @andares/moonbaby/material.set_pbr_alpha_cutoff | partial | andares/moonbaby/material | docs/divergences.md#DIV-089 |
 | setPbrAnisotropy | function | — | deferred:S3+ | — | — |
 | setPbrClearCoat | function | — | deferred:S3+ | — | — |
 | setPbrDispersion | function | — | deferred:S3+ | — | — |
-| setPbrEmissive | function | — | deferred:S3+ | — | — |
+| setPbrEmissive | function | @andares/moonbaby/material.set_pbr_emissive | partial | andares/moonbaby/material | docs/divergences.md#DIV-088 |
 | setPbrEnvironment | function | — | deferred:S3+ | — | — |
 | setPbrGammaAlbedo | function | — | deferred:S3+ | — | — |
 | setPbrIridescence | function | — | deferred:S3+ | — | — |

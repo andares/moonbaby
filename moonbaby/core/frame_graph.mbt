@@ -10,6 +10,7 @@ pub(open) trait Task {
   fn scene(Self) -> SceneContext?
   fn record(Self) -> Unit
   fn execute(Self) -> Int32? = _
+  fn preload(Self, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit = _
   fn dispose(Self) -> Unit
 }
 
@@ -17,6 +18,13 @@ pub(open) trait Task {
 /// Tasks without a recorded-pass fast path execute nothing.
 impl Task with fn execute(_self) -> Int32? {
   None
+}
+
+///|
+/// Tasks without asynchronous resources complete preload synchronously.
+impl Task with fn preload(_self, on_done~, on_error~) -> Unit {
+  let _ = on_error
+  on_done()
 }
 
 ///|
@@ -59,6 +67,42 @@ pub fn FrameGraph::execute(self : FrameGraph) -> Int32 {
     }
   }
   draws
+}
+
+///|
+/// Runs every task's preload hook and calls `on_done` once all complete. The
+/// first error is forwarded to `on_error`; later completions are ignored.
+pub fn FrameGraph::preload(
+  self : FrameGraph,
+  on_done~ : () -> Unit,
+  on_error~ : (MoonbabyError) -> Unit,
+) -> Unit {
+  let tasks = self.tasks.copy()
+  if tasks.length() == 0 {
+    on_done()
+    return
+  }
+  let remaining = Ref::{ val: tasks.length(), }
+  let failed = Ref::{ val: false, }
+  for task in tasks {
+    task.preload(
+      on_done=fn() {
+        if failed.val {
+          return
+        }
+        remaining.val = remaining.val - 1
+        if remaining.val == 0 {
+          on_done()
+        }
+      },
+      on_error=fn(err) {
+        if !failed.val {
+          failed.val = true
+          on_error(err)
+        }
+      },
+    )
+  }
 }
 
 ///|

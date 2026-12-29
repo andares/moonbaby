@@ -559,15 +559,10 @@ pub fn Light::as_node(self : Light) -> &SceneNode {
 }
 
 ///|
-/// Maximum number of scene lights packed into the shared lights UBO. Upstream
-/// defaults to 16 and lets `set_max_lights` raise/lower it before pipelines
-/// are compiled.
-let max_lights_cell : Ref[Int32] = { val: 16, }
-
-///|
-/// The current scene-light cap (`MAX_LIGHTS` upstream).
+/// The current scene-light cap (`MAX_LIGHTS` upstream), owned by the shared
+/// shader package so material templates read the same value.
 pub fn max_lights() -> Int32 {
-  max_lights_cell.val
+  @shader.max_lights()
 }
 
 ///|
@@ -584,7 +579,7 @@ pub fn set_max_lights(n : Int32) -> Unit raise MoonbabyError {
       ),
     )
   }
-  max_lights_cell.val = n
+  @shader.set_max_lights_unchecked(n)
 }
 
 ///|

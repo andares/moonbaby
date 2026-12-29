@@ -27,7 +27,7 @@ test "lights UBO packs directional and hemispheric lights and caps at 16" {
     ),
   )
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   assert_eq(f.scene.lights.length(), 21)
   // count field (u32 at byte 0) of the 1040-byte lights UBO write equals 16.
@@ -64,7 +64,7 @@ test "adding a mesh after rendering rebuilds per-mesh draw state" {
   let first = lit_mesh(f.engine, "first")
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(first))
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   let second = lit_mesh(f.engine, "second")
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(second))
@@ -106,7 +106,7 @@ test "a zero-sized render target is skipped for drawing" {
   let target : &@core.TaskTarget = f.scene
   let task_ref : &@core.Task = task
   @core.add_task(target, task_ref)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   assert_eq(f.engine.draw_call_count, 0)
   assert_eq(rt.built, false)
@@ -148,7 +148,7 @@ test "disposing a recorded render task releases pipelines, buffers and targets" 
   let target : &@core.TaskTarget = f.scene
   let task_ref : &@core.Task = task
   @core.add_task(target, task_ref)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   task.record()
   task.dispose()
@@ -164,7 +164,7 @@ test "disposing a recorded render task releases pipelines, buffers and targets" 
 ///|
 test "rendering contexts report clear colour and dispose through the surface list" {
   let f = fixture()
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   let fg = @core.create_frame_graph_context(f.engine.surfaces[0], options=@core.FrameGraphContextOptions::{
     name: None,
     clear_color: Some(@gpu.Color::new(0.5, 0.5, 0.5, a=1.0)),

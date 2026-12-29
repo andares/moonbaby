@@ -4,4 +4,5 @@ members = [
   "demo/00-smoke",
   "demo/01-clear",
   "demo/02-lit-sphere",
+  "demo/03-pbr-sphere",
 ]

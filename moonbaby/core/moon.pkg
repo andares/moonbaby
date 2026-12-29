@@ -3,6 +3,7 @@ import {
   "andares/moonbaby/gpu",
   "andares/moonbaby/mesh",
   "andares/moonbaby/material",
+  "andares/moonbaby/shader",
   "andares/moonbaby/texture",
   "moonbitlang/core/buffer",
   "moonbitlang/core/double",

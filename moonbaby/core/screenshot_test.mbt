@@ -36,7 +36,7 @@ fn register_noop_context(engine : @core.EngineContext) -> Unit {
   let scene = @core.create_scene_context(engine.surfaces[0], options=@core.SceneContextOptions::{
     default_render_task: Some(false),
   })
-  @core.register_scene(scene)
+  register_scene_ready(scene)
 }
 
 ///|
@@ -259,7 +259,7 @@ test "a capture queued mid-frame waits for the next frame's COPY_SRC configure" 
       )
     }
   })
-  @core.register_scene(scene)
+  register_scene_ready(scene)
   @core.render_frame(engine, 16.0)
   // Frame 1 queued the request inside on_before_render, AFTER pre_frame had
   // already acquired the swapchain texture without COPY_SRC: no copy allowed.

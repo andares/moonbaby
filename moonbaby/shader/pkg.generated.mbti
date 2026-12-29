@@ -1,0 +1,205 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby/shader"
+
+import {
+  "andares/moonbaby/gpu",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn apply_post_compose(ComposedShader, Array[ShaderFragment]) -> ComposedShader
+
+pub fn compose_shader(ShaderTemplate, Array[ShaderFragment]) -> ComposedShader raise ShaderError
+
+pub fn compute_ubo_layout(Array[UboField]) -> UboSpec
+
+pub fn describe_bgl(@gpu.BindGroupLayoutDescriptor) -> String
+
+pub fn describe_offsets(Map[String, Int32]) -> String
+
+pub fn describe_vertex_layouts(Array[@gpu.VertexBufferLayout]) -> String
+
+pub fn golden_of_composed(String, ComposedShader) -> ShaderGolden
+
+pub fn golden_of_ubo(String, UboSpec) -> UboGolden
+
+pub fn lex_compare(String, String) -> Int32
+
+pub fn max_lights() -> Int32
+
+pub let scene_ubo_bytes : Int32
+
+pub let scene_ubo_wgsl : String
+
+pub fn set_max_lights_unchecked(Int32) -> Unit
+
+pub let shader_error_case_ids : Array[String]
+
+pub let shader_goldens : Array[ShaderGolden]
+
+pub fn single_slot(String, String) -> Map[String, String]
+
+pub fn slot_map(Array[(String, String)]) -> Map[String, String]
+
+pub let ubo_goldens : Array[UboGolden]
+
+// Errors
+pub suberror ShaderError {
+  DuplicateFragment(String)
+  MissingDependency(String)
+  CyclicDependency
+}
+pub fn ShaderError::message(Self) -> String
+
+// Types and methods
+pub(all) struct BindingDecl {
+  name : String
+  kind : BindingKind
+  group : BindingGroup?
+  visibility : Int32
+}
+pub fn BindingDecl::new(String, BindingKind, Int32, group? : BindingGroup) -> Self
+pub fn BindingDecl::sampler(String, Int32) -> Self
+pub fn BindingDecl::texture_2d(String, Int32) -> Self
+pub fn BindingDecl::uniform_buffer(String, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BindingGroup {
+  Mesh
+  Shadow
+}
+
+pub(all) enum BindingKind {
+  UniformBuffer
+  ReadOnlyStorageBuffer
+  Texture(String, String?)
+  Sampler(SamplerBindingKind)
+  StorageTexture(String, @gpu.StorageTextureAccess, @gpu.TextureFormat, String)
+}
+
+pub(all) struct ComposedShader {
+  vertex_wgsl : String
+  fragment_wgsl : String
+  mesh_bgl_descriptor : @gpu.BindGroupLayoutDescriptor
+  shadow_bgl_descriptor : @gpu.BindGroupLayoutDescriptor?
+  vertex_buffer_layouts : Array[@gpu.VertexBufferLayout]
+  mesh_ubo_spec : UboSpec
+  material_ubo_spec : UboSpec?
+  fragment_key : String
+  mut prim : @gpu.PrimitiveState?
+}
+pub fn ComposedShader::with_fragment_wgsl(Self, String) -> Self
+
+pub(all) enum SamplerBindingKind {
+  Sampler
+  SamplerNonFiltering
+  SamplerComparison
+}
+
+pub(all) struct ShaderFragment {
+  id : String
+  mut alpha_blend : Bool?
+  mut dependencies : Array[String]?
+  mut vertex_attributes : Array[VertexAttribute]?
+  mut varyings : Array[Varying]?
+  mut vertex_bindings : Array[BindingDecl]?
+  mut vertex_slots : Map[String, String]?
+  mut pipeline_vertex_buffers : ((Int32) -> (Array[@gpu.VertexBufferLayout], Int32))?
+  mut vertex_builtins : Array[VertexBuiltin]?
+  mut vertex_helper_functions : String?
+  mut ubo_fields : Array[UboField]?
+  mut bindings : Array[BindingDecl]?
+  mut helper_functions : String?
+  mut fragment_slots : Map[String, String]?
+  mut post_compose : ((ComposedShader) -> ComposedShader)?
+}
+pub fn ShaderFragment::new(String) -> Self
+
+pub(all) struct ShaderGolden {
+  id : String
+  vertex_wgsl : String
+  fragment_wgsl : String
+  fragment_key : String
+  mesh_bgl : String
+  shadow_bgl : String
+  vertex_layouts : String
+  mesh_ubo_total : Int32
+  mesh_ubo_body : String
+  mesh_ubo_offsets : String
+  material_ubo_present : Bool
+  material_ubo_total : Int32
+  material_ubo_body : String
+  material_ubo_offsets : String
+}
+
+pub(all) struct ShaderTemplate {
+  vertex_template : String
+  fragment_template : String
+  base_mesh_ubo_fields : Array[UboField]
+  base_material_ubo_fields : Array[UboField]
+  base_vertex_attributes : Array[VertexAttribute]
+  base_varyings : Array[Varying]
+  base_bindings : Array[BindingDecl]
+  base_vertex_bindings : Array[BindingDecl]
+}
+pub fn ShaderTemplate::new(String, String, Array[UboField], Array[VertexAttribute], Array[Varying], base_material_ubo_fields? : Array[UboField], base_bindings? : Array[BindingDecl], base_vertex_bindings? : Array[BindingDecl]) -> Self
+
+pub(all) struct UboField {
+  name : String
+  type_ : WgslScalarType
+}
+pub fn UboField::new(String, WgslScalarType) -> Self
+
+pub(all) struct UboGolden {
+  id : String
+  total : Int32
+  body : String
+  offsets : String
+}
+
+pub(all) struct UboSpec {
+  total_bytes : Int32
+  offsets : Map[String, Int32]
+  struct_body : String
+}
+
+pub(all) struct Varying {
+  name : String
+  type_ : String
+}
+pub fn Varying::new(String, String) -> Self
+
+pub(all) struct VertexAttribute {
+  name : String
+  wgsl_type : String
+  gpu_format : @gpu.VertexFormat
+  array_stride : Int64
+  step_mode : @gpu.VertexStepMode?
+  buffer_group : String?
+  offset : Int64?
+}
+pub fn VertexAttribute::new(String, String, @gpu.VertexFormat, Int64, step_mode? : @gpu.VertexStepMode, buffer_group? : String, offset? : Int64) -> Self
+
+pub(all) struct VertexBuiltin {
+  name : String
+  builtin : String
+  type_ : String
+}
+pub fn VertexBuiltin::new(String, String, String) -> Self
+
+pub(all) enum WgslScalarType {
+  F32
+  U32
+  I32
+  Vec2F32
+  Vec3F32
+  Vec4F32
+  Vec4U32
+  Mat4x4F32
+  ArrayVec4U32(Int32)
+}
+pub fn WgslScalarType::wgsl_name(Self) -> String
+
+// Type aliases
+
+// Traits

@@ -1,8 +1,7 @@
-// UBO writers for the S3 standard pipeline. Layouts match the WGSL structs in
-// `standard_wgsl.mbt` (std140-style alignment, padding written explicitly).
-// Ported from @babylonjs/lite@1.48.0 (Apache-2.0): src/render/lights-ubo.ts,
-// src/material/standard/standard-pipeline.ts (`writeStdMaterialData`,
-// `writeStandardUvTransformData`).
+// Shared UBO writers (368-byte SceneUniforms, mesh world/light-index UBO and
+// lights UBO). Ported from @babylonjs/lite@1.48.0 (Apache-2.0):
+// src/frame-graph/scene-uniforms-pack.ts, src/render/lights-ubo.ts,
+// src/render/mesh-light-layout.ts.
 
 ///|
 fn push_f32(buffer : @buffer.Buffer, value : Double) -> Unit {
@@ -15,21 +14,58 @@ fn push_u32(buffer : @buffer.Buffer, value : Int32) -> Unit {
 }
 
 ///|
-/// `SceneUniforms`: viewProjection (mat4x4) + vEyePosition (vec4) = 80 bytes.
+/// `SceneUniforms`: viewProjection (mat4x4), view (mat4x4), vEyePosition.
+/// Total size 368 bytes, matching upstream `SCENE_UBO_BYTES`; spherical
+/// harmonics / fog / clip-plane slices stay zero and image processing uses the
+/// upstream defaults (exposure 1, contrast 1, lodGenerationScale 0.8, no tone
+/// mapping).
 fn write_scene_ubo(
   queue : @gpu.Queue,
   buffer : @gpu.Buffer,
   view_projection : @math.Mat4,
+  view : @math.Mat4,
   eye : @math.Vec3,
+  width : Int32,
+  height : Int32,
 ) -> Unit {
-  let out = @buffer.Buffer::Buffer(capacity=80)
+  let out = @buffer.Buffer::Buffer(capacity=368)
   for i in 0..<16 {
     push_f32(out, view_projection[i])
+  }
+  for i in 0..<16 {
+    push_f32(out, view[i])
   }
   push_f32(out, eye.x)
   push_f32(out, eye.y)
   push_f32(out, eye.z)
+  push_f32(out, 0.0)
+  // envRotationY, _envPad0 (canvas height), _envPad1, _envPad2
+  push_f32(out, 0.0)
+  push_f32(out, height.to_double())
+  push_f32(out, 0.0)
+  push_f32(out, 0.0)
+  // vSphericalL00 .. vSphericalL22 (36 floats)
+  for _ in 0..<36 {
+    push_f32(out, 0.0)
+  }
+  // vImageInfos: exposure, contrast, lodGenerationScale, toneMappingEnabled
   push_f32(out, 1.0)
+  push_f32(out, 1.0)
+  push_f32(out, 0.8)
+  push_f32(out, 0.0)
+  // vFogInfos
+  for _ in 0..<4 {
+    push_f32(out, 0.0)
+  }
+  // vFogColor (w carries canvas width upstream)
+  push_f32(out, 0.0)
+  push_f32(out, 0.0)
+  push_f32(out, 0.0)
+  push_f32(out, width.to_double())
+  // clipPlane
+  for _ in 0..<4 {
+    push_f32(out, 0.0)
+  }
   queue.write_buffer(buffer, 0L, out.to_bytes())
 }
 
@@ -56,119 +92,6 @@ fn write_mesh_ubo(
     push_u32(out, i)
   }
   queue.write_buffer(buffer, 0L, out.to_bytes())
-}
-
-///|
-/// `MatUniforms`: dc (diffuse rgb + alpha), sc (specular rgb + power),
-/// ec (emissive rgb + pad), ac (ambient rgb + alpha cutoff), then the two
-/// vec4s of the UV matrix and translation = 96 bytes.
-fn write_material_ubo(
-  queue : @gpu.Queue,
-  buffer : @gpu.Buffer,
-  props : @material.StandardMaterialProps,
-) -> Unit {
-  let out = @buffer.Buffer::Buffer(capacity=96)
-  push_f32(out, props.diffuse_color.r)
-  push_f32(out, props.diffuse_color.g)
-  push_f32(out, props.diffuse_color.b)
-  push_f32(out, props.alpha)
-  push_f32(out, props.specular_color.r)
-  push_f32(out, props.specular_color.g)
-  push_f32(out, props.specular_color.b)
-  push_f32(out, props.specular_power)
-  push_f32(out, props.emissive_color.r)
-  push_f32(out, props.emissive_color.g)
-  push_f32(out, props.emissive_color.b)
-  push_f32(out, 0.0)
-  push_f32(out, props.ambient_color.r)
-  push_f32(out, props.ambient_color.g)
-  push_f32(out, props.ambient_color.b)
-  push_f32(out, props.alpha_cut_off)
-  let transform = uv_transform(props)
-  push_f32(out, transform.m00)
-  push_f32(out, transform.m01)
-  push_f32(out, transform.m10)
-  push_f32(out, transform.m11)
-  push_f32(out, transform.tx)
-  push_f32(out, transform.ty)
-  push_f32(out, 0.0)
-  push_f32(out, 0.0)
-  queue.write_buffer(buffer, 0L, out.to_bytes())
-}
-
-///|
-/// The 2×2 UV matrix and translation consumed by the vertex shader.
-priv struct UvTransform {
-  m00 : Double
-  m01 : Double
-  m10 : Double
-  m11 : Double
-  tx : Double
-  ty : Double
-}
-
-///|
-/// Combined UV transform from the material's `uv_scale` / `uv_offset` and the
-/// diffuse texture's scale / offset / rotation / `invert_y`, following
-/// upstream `std-uv-transform-fragment.ts` (`writeChannel`).
-fn uv_transform(props : @material.StandardMaterialProps) -> UvTransform {
-  let (base_scale_x, base_scale_y) = props.uv_scale
-  let (base_offset_x, base_offset_y) = props.uv_offset
-  let (u_scale, v_scale, u_offset, v_offset, angle, invert_y) = match
-    props.diffuse_texture {
-    Some(texture) =>
-      (
-        texture.u_scale.unwrap_or(1.0),
-        texture.v_scale.unwrap_or(1.0),
-        texture.u_offset.unwrap_or(0.0),
-        texture.v_offset.unwrap_or(0.0),
-        texture.u_ang.unwrap_or(0.0),
-        texture.invert_y.unwrap_or(false),
-      )
-    None => (1.0, 1.0, 0.0, 0.0, 0.0, false)
-  }
-  let identity_texture_transform = u_scale == 1.0 &&
-    v_scale == 1.0 &&
-    u_offset == 0.0 &&
-    v_offset == 0.0 &&
-    angle == 0.0
-  if identity_texture_transform {
-    // Preserve the base standard-template behavior: the material offset is
-    // not scaled, and legacy invertY flips V about the material's scale.
-    if invert_y {
-      {
-        m00: base_scale_x,
-        m01: 0.0,
-        m10: 0.0,
-        m11: -base_scale_y,
-        tx: base_offset_x,
-        ty: base_offset_y + base_scale_y,
-      }
-    } else {
-      {
-        m00: base_scale_x,
-        m01: 0.0,
-        m10: 0.0,
-        m11: base_scale_y,
-        tx: base_offset_x,
-        ty: base_offset_y,
-      }
-    }
-  } else {
-    let c = @cmath.cos(angle)
-    let s = @cmath.sin(angle)
-    let m00 = c * u_scale * base_scale_x
-    let m01 = s * v_scale * base_scale_y
-    let m10 = -s * u_scale * base_scale_x
-    let m11 = c * v_scale * base_scale_y
-    let tx = m00 * base_offset_x + m01 * base_offset_y + u_offset
-    let ty = m10 * base_offset_x + m11 * base_offset_y + v_offset
-    if invert_y {
-      { m00, m01, m10: -m10, m11: -m11, tx, ty: 1.0 - ty, }
-    } else {
-      { m00, m01, m10, m11, tx, ty, }
-    }
-  }
 }
 
 ///|

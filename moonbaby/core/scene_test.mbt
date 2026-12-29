@@ -173,8 +173,8 @@ test "register_scene is idempotent and on_before_render runs per update" {
   let mock = @mock.MockBackend::new()
   let engine = make_engine(mock)
   let scene = @core.create_scene_context(engine.surfaces[0])
-  @core.register_scene(scene)
-  @core.register_scene(scene)
+  register_scene_ready(scene)
+  register_scene_ready(scene)
   assert_eq(scene.registered, true)
   assert_eq(engine.surfaces[0].contexts.length(), 1)
   let deltas : Array[Double] = []
@@ -202,7 +202,7 @@ test "dispose_scene unregisters, disposes the frame graph and releases meshes" {
   let scene = @core.create_scene_context(engine.surfaces[0])
   let mesh = box_mesh(engine, "box")
   @core.add_to_scene(scene, @core.SceneEntity::Mesh(mesh))
-  @core.register_scene(scene)
+  register_scene_ready(scene)
   @core.dispose_scene(scene)
   assert_eq(scene.disposed, true)
   assert_eq(scene.registered, false)
@@ -220,7 +220,7 @@ test "dispose_scene unregisters, disposes the frame graph and releases meshes" {
   @core.dispose_scene(other)
   assert_eq(other.disposed, true)
   // A disposed scene cannot be registered again (upstream leaves it retired).
-  @core.register_scene(other)
+  register_scene_ready(other)
   assert_eq(other.registered, false)
   assert_eq(engine.surfaces[0].contexts.length(), 0)
 }

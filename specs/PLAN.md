@@ -19,7 +19,10 @@
   - 包：`moonbaby/mesh`（新增 `create_ground_data` / `create_plane_data` / `create_torus_data` 与选项类型）、`moonbaby/texture`（新纯包：`Texture2D` / 像素与外部图片纹理 / 采样器池 / mipmap 生成 / 引用计数 `acquire_texture` / `release_texture` / `clone_texture_2d`）、`moonbaby/material`（`StandardMaterialProps` 扩展 specular / ambient / diffuse 纹理 / uv 变换 / alpha 裁剪）、`moonbaby/core`（`create_ground` / `create_plane` / `create_torus`、UV 顶点流、点光/聚光与 `set_max_lights`、`set_camera_limits`、自写 WGSL 扩展纹理采样 + Blinn-Phong 高光 + 环境光 + alpha 裁剪 + 点/聚光衰减、材质/纹理 build-time 重建）、`moonbaby/web`（`attach_control` 平移/触控捏合/`AttachControlOptions`、`create_texture_2d_from_external_image`）。
   - demo 与验收：`demo/02-lit-sphere`（纹理球 + 地面 + 圆环、四种灯光、轨道相机 + 平移/捏合/limits），`tools/check_demo.sh` 支持多 demo（`tools/check_demo.sh [01-clear|02-lit-sphere]`）；README 补齐 demo 用法。
   - 差异与清单：`docs/divergences.md` 新增 DIV-077–DIV-085（并更新既有行），`docs/parity.md` 125 `ported` + 68 `partial`。
-- **下一步 S4**：按 `docs/plan-v2.md` §3 主题为「PBR 核心 + WGSL 组合器 → `demo/03-pbr-sphere`」；先写 `specs/S4-*.md`，并查 `docs/parity.md` 与 `docs/divergences.md` 中 S3 留下的差异（如自写 standard WGSL 与上游 `standard-template` 逐字节对齐、`createDevice` / `createSurface` / `add_render_pass` 等延后项）。
+- **S4 已实现（自动验证通过，待人工验收）**（2026-12-30）：PBR 核心 + WGSL 组合器 + 场景构建收口（`demo/03-pbr-sphere`）。spec：`specs/开始第4阶段的spec.md`；证据：`.agents/implementations/` S4 change record。
+  - 新纯包 `moonbaby/shader`（组合器、UBO 布局、368-byte SceneUniforms、通用黄金）；`moonbaby/material` 增加 `PbrMaterialProps`/factory/setter/guard/family/feature 位/UV opt-in、上游 Standard/PBR WGSL 模板与 fragment、UBO writers（删除 core 自写 Standard WGSL）；`moonbaby/core` 增加内部 renderable/material-group、variant/pipeline/bind-group 缓存、显式 material dirty/rebuild、368-byte SceneUniforms + 动态灯光/mesh/material UBO、opaque/transparent 稳定排序、零 UV 兜底、纹理 acquire/release、回调式 `register_scene` / `register_frame_graph_context_async` 与 `Task::preload`、首帧预编译。
+  - 差异与清单：`docs/divergences.md` 更新 DIV-010/018/019/030/034/045/052，退役 DIV-020/035，新增 DIV-086–DIV-099；`docs/parity.md` 130 `ported` + 82 `partial`；`docs/demos.md` 加入 03；`tools/check_demo.sh` 默认跑 01/02/03。
+  - 验证：`tools/ci.sh` 全部门（js 226/226、纯层 wasm-gc 189/189、所有库包 100% 分支覆盖、shader 黄金复现、parity、WebGPU 生成门、真 Chrome smoke + 三个 demo）；人工验收通过后再写入 `.agents/memory/FINISHED.md`。
 
 ## Open questions
 

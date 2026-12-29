@@ -6,7 +6,7 @@
 - **npm 自动发版（CI/CD）** — 等库成型后再配（`andares/moonbaby` → npm `moonbaby`；`andares/moonkit` → `@andares/moonkit`；unscoped `moonkit` 已被占）。崔总已有 GitHub CI/CD 发布经验。触发：S9 发布阶段。
 - **skill 发布到 mooncakes.io + `scripts/install-skills.sh`** — mooncakes skills 无依赖机制，需两条 download 组合（moonbaby skill + babylite skill）。触发：S9。
 - **babylite skill 独立发布（`andares/babylite`）** — 仅在外部使用者需要一键装配套 skill 时做；本机已有本地安装。触发：有外部用户 / S9。
-- **S4–S9 阶段** — 每阶段先写 `specs/S4..S9-*.md` 再开工；S0–S3 已完成（S3：几何工厂 + Standard 纹理/高光 + 纹理基础 + 相机/灯光补漏，`demo/02-lit-sphere`，2026-12-30）。触发：上一阶段验收通过后。
+- **S5–S9 阶段** — 每阶段先写 `specs/S5..S9-*.md` 再开工；S0–S4 已实现（S4：PBR 直接光 + WGSL 组合器 + 场景构建收口，`demo/03-pbr-sphere`，2026-12-30，待人工验收）。触发：S4 人工验收通过后进入 S5（IBL / 环境光照）。
 - **S0 未做但计划内的验证：`moon package --list`** — S0 不发布模块，留到 S9 发布前检查归档内容。触发：S9。
 - **提高各渲染后端的一致性能力（WebGPU / Vulkan / Metal / D3D12）** — 当前跨后端策略是「只保证核心子集可用、接受非像素级一致」，先保留后端点与能力矩阵；后续若要提高一致性，需要逐后端补齐 shader/管线特性、统一能力降级、建立像素与行为差分测试（并跟踪 moonnaga 对导数/纹理存储/原子等缺口的补齐）。详见 `docs/research-render-backends.md` §4.3、§5。触发：native 后端落地并有跨后端交付需求，或出现多后端一致性相关的使用问题。
 - **全部阶段完成后：升级本地 Babylon Lite 上游源码到最新版本并比较变更** — 崔总 2026-12-30 指示：S0–S9 全部完成后，随时可将本地源码副本 `../Babylon-Lite`（路径见 `AGENTS.md` Upstream source）更新到最新 `npm-lite-vX.Y.Z` tag，比较新旧版本提交/源码差异，并据此更新版本基线与 parity/divergences；升级命令见 `.agents/memory/ARCHITECTURE.md` Upstream source 节。为什么等：S0–S9 期间 API 严格按 1.48.0 机械映射，换基线会让 parity 漂移。触发：S9 阶段验收通过、10 个阶段全部完成。

@@ -3,18 +3,150 @@ package "andares/moonbaby/material"
 
 import {
   "andares/moonbaby/math",
+  "andares/moonbaby/shader",
   "andares/moonbaby/texture",
 }
 
 // Values
+pub const PBR2_HAS_BASE_COLOR_FACTOR : Int32 = 4096
+
+pub const PBR2_HAS_UV_TRANSFORM : Int32 = 512
+
+pub const PBR_HAS_ALPHA_BLEND : Int32 = 64
+
+pub const PBR_HAS_ALPHA_TEST : Int32 = 8
+
+pub const PBR_HAS_DOUBLE_SIDED : Int32 = 256
+
+pub const PBR_HAS_EMISSIVE : Int32 = 2
+
+pub const PBR_HAS_EMISSIVE_COLOR : Int32 = 2097152
+
+pub const PBR_HAS_NORMAL_MAP : Int32 = 1
+
+pub const PBR_HAS_OCCLUSION : Int32 = 32768
+
+pub const STD_DISABLE_LIGHTING : Int32 = 16384
+
+pub const STD_DOUBLE_SIDED : Int32 = 512
+
+pub const STD_HAS_DIFFUSE_TEXTURE : Int32 = 1
+
+pub const STD_HAS_UV_TRANSFORM : Int32 = 8388608
+
+pub const STD_MATERIAL_ALPHA_BLEND : Int32 = 65536
+
+pub const STD_NEEDS_UV : Int32 = 127
+
+pub fn as_pbr_material(Material) -> PbrMaterialProps?
+
+pub fn as_standard_material(Material) -> StandardMaterialProps?
+
+pub fn compose_pbr_shader(Int32, Int32, Int32, String, max_lights? : Int32) -> @shader.ComposedShader
+
+pub fn compose_standard_shader(Int32, fragments? : Array[@shader.ShaderFragment], max_lights? : Int32) -> @shader.ComposedShader
+
+pub fn create_pbr_material(props? : PbrMaterialProps) -> PbrMaterialProps
+
 pub fn create_standard_material() -> StandardMaterialProps
+
+pub fn enable_material_uv_transform(Material) -> Bool
+
+pub fn enable_standard_uv_offset() -> Unit
+
+pub fn get_material_family(Material) -> String?
+
+pub fn get_pbr_alpha_cutoff(PbrMaterialProps) -> Double?
+
+pub fn get_pbr_emissive_color(PbrMaterialProps) -> @math.Color3?
+
+pub fn has_material_uv_transform(Material) -> Bool
+
+pub fn invalidate_material_features(Material) -> Unit
+
+pub fn is_pbr_material(Material) -> Bool
+
+pub fn is_standard_material(Material) -> Bool
+
+pub fn mark_material_ubo_dirty(Material) -> Unit
+
+pub fn material_features(Material) -> MaterialRenderFeatures
+
+pub let material_shader_goldens : Array[@shader.ShaderGolden]
+
+pub fn material_ubo_version(Material) -> Int32
+
+pub fn materials_equal(Material, Material) -> Bool
+
+pub let pbr_brdf_wgsl : String
+
+pub let pbr_compute_light_wgsl : String
+
+pub let pbr_display_output_wgsl : String
+
+pub let pbr_exposure_wgsl : String
+
+pub fn pbr_material_features(PbrMaterialProps) -> MaterialRenderFeatures
+
+pub fn pbr_replace_all(String, String, String) -> String
+
+pub let pbr_roughness_wgsl : String
+
+pub fn set_pbr_alpha_cutoff(PbrMaterialProps, Double) -> Unit
+
+pub fn set_pbr_emissive(PbrMaterialProps, @math.Color3) -> Unit
+
+pub fn standard_lighting_function() -> String
+
+pub fn standard_material_features(StandardMaterialProps) -> MaterialRenderFeatures
+
+pub fn standard_uv_transform_fragment(Int32) -> @shader.ShaderFragment
+
+pub fn write_pbr_material_data(PbrMaterialProps, Int32, Map[String, Int32]) -> FixedArray[Double]
+
+pub fn write_standard_uv_transform_channels(StandardMaterialProps) -> FixedArray[Double]
+
+pub fn write_standard_uv_transform_data(StandardMaterialProps) -> FixedArray[Double]
+
+pub fn write_std_material_data(StandardMaterialProps) -> FixedArray[Double]
 
 // Errors
 
 // Types and methods
 pub(all) enum Material {
   Standard(StandardMaterialProps)
+  Pbr(PbrMaterialProps)
 }
+
+pub(all) struct MaterialRenderFeatures {
+  features : Int32
+  features2 : Int32
+}
+pub fn MaterialRenderFeatures::new(Int32, features2? : Int32) -> Self
+
+pub(all) struct PbrMaterialProps {
+  mut base_color_texture : @texture.Texture2D?
+  mut base_color_factor : @math.Color4?
+  mut normal_texture : @texture.Texture2D?
+  mut normal_texture_scale : Double
+  mut orm_texture : @texture.Texture2D?
+  mut emissive_texture : @texture.Texture2D?
+  mut double_sided : Bool
+  mut alpha : Double
+  mut alpha_blend : Bool
+  mut environment_intensity : Double
+  mut direct_intensity : Double
+  mut use_physical_light_falloff : Bool
+  mut reflectance : Double
+  mut metallic_factor : Double
+  mut roughness_factor : Double
+  mut _emissive_color : @math.Color3?
+  mut _alpha_cut_off : Double?
+  mut _has_uv_tx : Bool
+  mut _ubo_version : Int32
+  mut _render_features : MaterialRenderFeatures?
+}
+pub fn PbrMaterialProps::new(base_color_texture? : @texture.Texture2D, base_color_factor? : @math.Color4, normal_texture? : @texture.Texture2D, normal_texture_scale? : Double, orm_texture? : @texture.Texture2D, emissive_texture? : @texture.Texture2D, double_sided? : Bool, alpha? : Double, alpha_blend? : Bool, environment_intensity? : Double, direct_intensity? : Double, use_physical_light_falloff? : Bool, reflectance? : Double, metallic_factor? : Double, roughness_factor? : Double) -> Self
 
 pub(all) struct StandardMaterialProps {
   mut diffuse_color : @math.Color3
@@ -30,6 +162,9 @@ pub(all) struct StandardMaterialProps {
   mut uv_scale : (Double, Double)
   mut uv_offset : (Double, Double)
   mut alpha_cut_off : Double
+  mut _has_uv_tx : Bool
+  mut _ubo_version : Int32
+  mut _render_features : MaterialRenderFeatures?
 }
 
 // Type aliases

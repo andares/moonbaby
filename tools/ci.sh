@@ -18,10 +18,10 @@ echo "== pure layers (no JS/DOM leakage)"
 tools/check_pure_layers.sh
 
 echo "== moon check --deny-warn --target wasm-gc (pure packages)"
-moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/material moonbaby/texture moonbaby/core
+moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core
 
 echo "== moon test --target wasm-gc --deny-warn (pure packages)"
-moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/material moonbaby/texture moonbaby/core
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core
 
 echo "== coverage (100% branch, library packages)"
 tools/check_coverage.sh
@@ -54,6 +54,11 @@ echo "== generated upstream error messages up to date"
 node --test tools/error_messages_generator_test.mjs
 node tools/gen_error_messages.mjs
 git diff --exit-code -- moonbaby/core/generated_error_messages.mbt
+
+echo "== generated upstream shader goldens up to date"
+node --test tools/shader_golden_generator_test.mjs
+node tools/gen_shader_goldens.mjs
+git diff --exit-code -- moonbaby/shader/generated_shader_goldens.mbt moonbaby/material/generated_material_shader_goldens.mbt
 
 echo "== generated WebGPU bindings up to date (TypeScript AST + pinned @webgpu/types)"
 tools/fetch_webgpu_types.sh

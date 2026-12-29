@@ -87,6 +87,35 @@ pub fn register_frame_graph_context(ctx : FrameGraphContext) -> Unit {
 }
 
 ///|
+/// Asynchronously registers a standalone frame-graph context: runs the task
+/// preload hooks first, then builds the frame graph and attaches it to the
+/// surface. A disposed context resolves without registering; a preload failure
+/// calls `on_error` and does not register.
+pub fn register_frame_graph_context_async(
+  ctx : FrameGraphContext,
+  on_done~ : () -> Unit,
+  on_error~ : (MoonbabyError) -> Unit,
+) -> Unit {
+  if ctx.disposed || ctx.registered {
+    on_done()
+    return
+  }
+  ctx.frame_graph.preload(
+    on_done=fn() {
+      if ctx.disposed || ctx.registered {
+        on_done()
+        return
+      }
+      ctx.frame_graph.build()
+      ctx.surface.contexts.push(RenderingContext::FrameGraph(ctx))
+      ctx.registered = true
+      on_done()
+    },
+    on_error~,
+  )
+}
+
+///|
 /// Removes the context from its surface's render list (its GPU resources stay
 /// owned by the frame graph until it is disposed).
 pub fn unregister_frame_graph_context(ctx : FrameGraphContext) -> Unit {

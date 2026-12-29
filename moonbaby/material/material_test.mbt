@@ -74,5 +74,6 @@ test "Material::Standard keeps the props identity (reference semantics)" {
       assert_eq(seen.alpha, 0.25)
       assert_eq(seen.diffuse_color.g, 0.75)
     }
+    @material.Material::Pbr(_) => assert_true(false)
   }
 }

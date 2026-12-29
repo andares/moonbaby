@@ -105,11 +105,13 @@ test "set_material assigns the mesh material" {
   mesh.set_material(@material.Material::Standard(props))
   match mesh.material {
     Some(@material.Material::Standard(seen)) => assert_eq(seen.alpha, 1.0)
+    Some(@material.Material::Pbr(_)) => assert_true(false)
     None => assert_true(false)
   }
   props.alpha = 0.5
   match mesh.material {
     Some(@material.Material::Standard(seen)) => assert_eq(seen.alpha, 0.5)
+    Some(@material.Material::Pbr(_)) => assert_true(false)
     None => assert_true(false)
   }
 }

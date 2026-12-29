@@ -228,7 +228,9 @@ fn start_scene(engine : @core.EngineContext, canvas : @js.JsValue) -> Unit {
       return
     }
   }
-  @core.register_scene(scene)
+  @core.register_scene(scene, on_done=fn() { () }, on_error=fn(err) {
+    fail(@core.decode_error(err))
+  })
   let _ = @core.on_engine_gpu_error(engine, fn(err) {
     fail("gpu: " + err.to_string())
   })

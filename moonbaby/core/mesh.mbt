@@ -6,7 +6,8 @@
 pub struct MeshGpu {
   positions : @gpu.Buffer
   normals : @gpu.Buffer
-  uvs : @gpu.Buffer?
+  uvs : @gpu.Buffer
+  has_uvs : Bool
   indices : @gpu.Buffer
   vertex_count : Int32
   index_count : Int32
@@ -108,7 +109,8 @@ pub fn create_mesh_from_data(
     normals,
     name + "-normals",
   )
-  let uvs_buffer = match uvs {
+  let vertex_count = positions.length() / 3
+  let provided_uvs = match uvs {
     Some(values) =>
       if values.length() > 0 {
         Some(create_vertex_buffer(device, queue, values, name + "-uvs"))
@@ -116,6 +118,20 @@ pub fn create_mesh_from_data(
         None
       }
     None => None
+  }
+  let has_uvs = provided_uvs is Some(_)
+  // Upstream always creates a UV buffer; meshes without real UVs get a
+  // zero-filled float32x2 buffer so textured shaders can bind it safely.
+  let uvs_buffer = match provided_uvs {
+    Some(buffer) => buffer
+    None =>
+      device.create_buffer(
+        @gpu.BufferDescriptor::new(
+          (vertex_count * 8).to_int64(),
+          @gpu.BUFFER_USAGE_VERTEX | @gpu.BUFFER_USAGE_COPY_DST,
+          label=name + "-uvs-zero",
+        ),
+      )
   }
   let indices_buffer = create_index_buffer(
     device,
@@ -136,8 +152,9 @@ pub fn create_mesh_from_data(
       positions: positions_buffer,
       normals: normals_buffer,
       uvs: uvs_buffer,
+      has_uvs,
       indices: indices_buffer,
-      vertex_count: positions.length() / 3,
+      vertex_count,
       index_count: indices.length(),
     },
     disposed: false,
@@ -255,10 +272,7 @@ fn Mesh::release_gpu(self : Mesh) -> Unit {
     self.disposed = true
     self.gpu.positions.destroy()
     self.gpu.normals.destroy()
-    match self.gpu.uvs {
-      Some(buffer) => buffer.destroy()
-      None => ()
-    }
+    self.gpu.uvs.destroy()
     self.gpu.indices.destroy()
   }
 }

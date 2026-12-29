@@ -85,9 +85,13 @@ pub fn on_before_render(SceneContext, (Double) -> Unit) -> Unit
 
 pub fn on_engine_gpu_error(EngineContext, (@gpu.GpuError) -> Unit) -> () -> Unit
 
+pub fn rebuild_material(SceneContext, @material.Material, options? : RebuildMaterialOptions) -> Unit raise MoonbabyError
+
 pub fn register_frame_graph_context(FrameGraphContext) -> Unit
 
-pub fn register_scene(SceneContext) -> Unit
+pub fn register_frame_graph_context_async(FrameGraphContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub fn register_scene(SceneContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 
 pub fn remove_from_scene(SceneContext, SceneEntity) -> Unit
 
@@ -247,6 +251,7 @@ pub fn FrameGraph::build(Self) -> Unit
 pub fn FrameGraph::dispose(Self) -> Unit
 pub fn FrameGraph::execute(Self) -> Int32
 pub fn FrameGraph::new() -> Self
+pub fn FrameGraph::preload(Self, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 pub impl TaskTarget for FrameGraph
 
 pub struct FrameGraphContext {
@@ -338,12 +343,11 @@ pub impl IParentable for Mesh
 pub impl IWorldMatrixProvider for Mesh
 pub impl SceneNode for Mesh
 
-type MeshDraw
-
 pub struct MeshGpu {
   positions : @gpu.Buffer
   normals : @gpu.Buffer
-  uvs : @gpu.Buffer?
+  uvs : @gpu.Buffer
+  has_uvs : Bool
   indices : @gpu.Buffer
   vertex_count : Int32
   index_count : Int32
@@ -408,6 +412,10 @@ pub impl IParentable for PointLight
 pub impl IWorldMatrixProvider for PointLight
 pub impl SceneNode for PointLight
 
+pub(all) struct RebuildMaterialOptions {
+  rebuild_frame_graph : Bool?
+}
+
 pub struct RenderTarget {
   descriptor : RenderTargetDescriptor
   mut size : RenderTargetSize
@@ -445,6 +453,7 @@ pub struct RenderTask {
   scene : SceneContext
   mut enabled : Bool
   explicit_meshes : Array[Mesh]
+  mut next_explicit_seq : Int32
   // private fields
 }
 pub fn RenderTask::dispose(Self) -> Unit
@@ -491,6 +500,7 @@ pub struct SceneContext {
   before_render : Array[(Double) -> Unit]
   mut registered : Bool
   mut disposed : Bool
+  // private fields
 }
 pub fn SceneContext::dispose_frame_graph(Self) -> Unit
 pub fn SceneContext::remove_before_render(Self, (Double) -> Unit) -> Unit
@@ -582,8 +592,6 @@ pub(all) struct SurfaceOptions {
 }
 pub fn SurfaceOptions::new(msaa_samples? : Int32, alpha_mode? : @gpu.CanvasAlphaMode, format? : @gpu.TextureFormat, max_device_pixel_ratio? : Double) -> Self
 
-type TaskGpu
-
 pub struct TransformNode {
   state : NodeState
 }
@@ -637,6 +645,7 @@ pub(open) trait Task {
   fn scene(Self) -> SceneContext?
   fn record(Self) -> Unit
   fn execute(Self) -> Int32? = _
+  fn preload(Self, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit = _
   fn dispose(Self) -> Unit
 }
 

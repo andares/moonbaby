@@ -26,7 +26,7 @@ fn render_offscreen(
   let target : &@core.TaskTarget = f.scene
   let task_ref : &@core.Task = task
   @core.add_task(target, task_ref)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
 }
 

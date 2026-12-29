@@ -220,7 +220,9 @@ test "start_engine runs rAF frames with upstream deltas and stops cleanly" {
   @core.add_to_scene(scene, @core.SceneEntity::Camera(camera))
   let deltas : Array[Double] = []
   @core.on_before_render(scene, fn(delta) { deltas.push(delta) })
-  @core.register_scene(scene)
+  @core.register_scene(scene, on_done=fn() { () }, on_error=fn(err) {
+    abort(@core.decode_error(err))
+  })
 
   @web.start_engine(engine)
   assert_eq(fake_raf_queue_len(), 1)
@@ -298,7 +300,9 @@ test "attach_control maps drag, wheel and contextmenu into camera inertia" {
   })
   let engine = make_web_engine(fake_make_canvas("gpu-scene", 200, 200))
   let scene = @core.create_scene_context(engine.surfaces[0])
-  @core.register_scene(scene)
+  @core.register_scene(scene, on_done=fn() { () }, on_error=fn(err) {
+    abort(@core.decode_error(err))
+  })
   let detach = @web.attach_control(camera, canvas, scene~)
   assert_eq(fake_listener_count(canvas, "pointerdown"), 1)
   assert_eq(fake_listener_count(canvas, "wheel"), 1)
@@ -373,7 +377,9 @@ test "apply_inertia clamps beta and radius and decays to zero" {
   let canvas = fake_make_canvas("gpu", 400, 300)
   let engine = make_web_engine(fake_make_canvas("gpu2", 200, 200))
   let scene = @core.create_scene_context(engine.surfaces[0])
-  @core.register_scene(scene)
+  @core.register_scene(scene, on_done=fn() { () }, on_error=fn(err) {
+    abort(@core.decode_error(err))
+  })
   let camera = @core.create_arc_rotate_camera(0.0, 1.0, 5.0, {
     x: 0.0,
     y: 0.0,
@@ -434,7 +440,9 @@ test "apply_inertia clamps beta and radius and decays to zero" {
 fn make_scene_engine() -> (@core.EngineContext, @core.SceneContext) {
   let engine = make_web_engine(fake_make_canvas("gpu-scene2", 200, 200))
   let scene = @core.create_scene_context(engine.surfaces[0])
-  @core.register_scene(scene)
+  @core.register_scene(scene, on_done=fn() { () }, on_error=fn(err) {
+    abort(@core.decode_error(err))
+  })
   (engine, scene)
 }
 

@@ -1,5 +1,7 @@
 // Ported from @babylonjs/lite@1.48.0 (Apache-2.0):
-// src/render-shader/render-draw-task.ts, src/material/standard/standard-pipeline.ts.
+// src/render-shader/render-draw-task.ts, src/material/standard/standard-renderable.ts,
+// src/material/pbr/pbr-renderable.ts, src/material/standard/standard-pipeline.ts,
+// src/material/pbr/pbr-pipeline.ts (S4 direct-lighting subset).
 
 ///|
 /// Configuration for `create_render_task`: render target, clear state and an
@@ -15,32 +17,55 @@ pub(all) struct RenderTaskConfig {
 }
 
 ///|
-/// Per-mesh GPU state owned by a render task.
-struct MeshDraw {
+/// One created material pipeline variant (composed shader + GPU layouts and
+/// modules), shared by every mesh using the same feature/light key.
+priv struct VariantGpu {
+  key : String
+  kind : Int32
+  composed : @shader.ComposedShader
+  group1_layout : @gpu.BindGroupLayout
+  vertex_module : @gpu.ShaderModule
+  fragment_module : @gpu.ShaderModule
+  pipeline_layout : @gpu.PipelineLayout
+  pipelines : Array[(String, @gpu.RenderPipeline)]
+}
+
+///|
+/// Per-renderable GPU state owned by a render task.
+priv struct MeshDraw {
+  renderable_id : Int32
   mesh : Mesh
+  material : @material.Material
+  variant : VariantGpu
+  variant_key : String
+  features : Int32
+  features2 : Int32
+  transparent : Bool
+  double_sided : Bool
+  generation : Int32
   world_ubo : @gpu.Buffer
   material_ubo : @gpu.Buffer
-  mut bind_group : @gpu.BindGroup
-  mut sig : String
-  mut texture : @texture.Texture2D?
+  up_ubo : @gpu.Buffer?
+  uv_tx_ubo : @gpu.Buffer?
+  bind_group : @gpu.BindGroup
+  textures : Array[@texture.Texture2D]
+  mut last_ubo_version : Int32
 }
 
 ///|
 /// The task's shared GPU state, created when the task is recorded.
-struct TaskGpu {
+priv struct TaskGpu {
   group0_layout : @gpu.BindGroupLayout
-  group1_layout : @gpu.BindGroupLayout
-  pipeline_layout : @gpu.PipelineLayout
-  shaders : Array[(String, @gpu.ShaderModule)]
   scene_ubo : @gpu.Buffer
   lights_ubo : @gpu.Buffer
   scene_bind_group : @gpu.BindGroup
   white_texture : @texture.Texture2D
+  variants : Array[VariantGpu]
 }
 
 ///|
-/// A scene-bound task that renders the scene's meshes into its target. The
-/// task owns its depth attachment; meshes without a material are skipped.
+/// A scene-bound task that renders the scene's renderables into its target.
+/// The task owns its depth attachment; meshes without a material are skipped.
 pub struct RenderTask {
   id : Int32
   config : RenderTaskConfig
@@ -48,15 +73,15 @@ pub struct RenderTask {
   scene : SceneContext
   mut enabled : Bool
   explicit_meshes : Array[Mesh]
+  priv mut explicit_renderables : Array[Renderable]
+  mut next_explicit_seq : Int32
   priv draws : Array[MeshDraw]
-  priv mut signature : String
   priv depth_rt : RenderTarget
   priv mut gpu : TaskGpu?
-  priv pipelines : Array[(String, @gpu.RenderPipeline)]
 }
 
 ///|
-/// Creates a render task for `scene`. The task owns its depth attachment (S2
+/// Creates a render task for `scene`. The task owns its depth attachment (S4
 /// has no external depth input) and, for multisampled targets, resolves into
 /// `config.rst`.
 pub fn create_render_task(
@@ -80,11 +105,11 @@ pub fn create_render_task(
     scene,
     enabled: true,
     explicit_meshes: [],
+    explicit_renderables: [],
+    next_explicit_seq: 0,
     draws: [],
-    signature: "",
     depth_rt,
     gpu: None,
-    pipelines: [],
   }
 }
 
@@ -152,48 +177,7 @@ fn RenderTask::record_resources(self : RenderTask) -> TaskGpu {
       label="scene-lights",
     ),
   )
-  let group1_layout = device.create_bind_group_layout(
-    @gpu.BindGroupLayoutDescriptor::new(
-      [
-        @gpu.BindGroupLayoutEntry::{
-          binding: 0,
-          visibility: @gpu.SHADER_STAGE_VERTEX | @gpu.SHADER_STAGE_FRAGMENT,
-          resource: @gpu.BindGroupLayoutEntryResource::Buffer(
-            @gpu.BufferBindingLayout::default(),
-          ),
-        },
-        @gpu.BindGroupLayoutEntry::{
-          binding: 1,
-          visibility: @gpu.SHADER_STAGE_VERTEX | @gpu.SHADER_STAGE_FRAGMENT,
-          resource: @gpu.BindGroupLayoutEntryResource::Buffer(
-            @gpu.BufferBindingLayout::default(),
-          ),
-        },
-        @gpu.BindGroupLayoutEntry::{
-          binding: 2,
-          visibility: @gpu.SHADER_STAGE_FRAGMENT,
-          resource: @gpu.BindGroupLayoutEntryResource::Texture(
-            @gpu.TextureBindingLayout::default(),
-          ),
-        },
-        @gpu.BindGroupLayoutEntry::{
-          binding: 3,
-          visibility: @gpu.SHADER_STAGE_FRAGMENT,
-          resource: @gpu.BindGroupLayoutEntryResource::Sampler(
-            @gpu.SamplerBindingLayout::default(),
-          ),
-        },
-      ],
-      label="mesh-material",
-    ),
-  )
-  let pipeline_layout = device.create_pipeline_layout(
-    @gpu.PipelineLayoutDescriptor::new(
-      [Some(group0_layout), Some(group1_layout)],
-      label="standard",
-    ),
-  )
-  let scene_ubo = uniform_buffer(device, 80L, "scene-ubo")
+  let scene_ubo = uniform_buffer(device, 368L, "scene-ubo")
   let lights_ubo = uniform_buffer(
     device,
     16L + max_lights().to_int64() * 64L,
@@ -225,177 +209,594 @@ fn RenderTask::record_resources(self : RenderTask) -> TaskGpu {
   )
   let gpu = TaskGpu::{
     group0_layout,
-    group1_layout,
-    pipeline_layout,
-    shaders: [],
     scene_ubo,
     lights_ubo,
     scene_bind_group,
     white_texture,
+    variants: [],
   }
   self.gpu = Some(gpu)
   gpu
 }
 
 ///|
-/// The meshes this task draws: its explicit list plus the scene's meshes
-/// (auto-mirror), without duplicates, hidden or disposed meshes.
-fn RenderTask::effective_meshes(self : RenderTask) -> Array[Mesh] {
-  let meshes : Array[Mesh] = []
-  let seen : Array[Int32] = []
-  for mesh in self.explicit_meshes {
-    if !mesh.disposed && mesh.visible() && !seen.contains(mesh.id) {
-      seen.push(mesh.id)
-      meshes.push(mesh)
+fn find_renderable(renderables : Array[Renderable], id : Int32) -> Renderable? {
+  for r in renderables {
+    if r.id == id {
+      return Some(r)
     }
   }
-  for mesh in self.scene.meshes {
-    if !mesh.disposed && mesh.visible() && !seen.contains(mesh.id) {
-      seen.push(mesh.id)
-      meshes.push(mesh)
+  None
+}
+
+///|
+fn find_draw(draws : Array[MeshDraw], renderable_id : Int32) -> MeshDraw? {
+  for draw in draws {
+    if draw.renderable_id == renderable_id {
+      return Some(draw)
     }
   }
-  meshes
+  None
 }
 
 ///|
-fn mesh_signature(meshes : Array[Mesh]) -> String {
-  let mut out = ""
-  for mesh in meshes {
-    out = out + mesh.id.to_string() + ","
+fn RenderTask::effective_renderables(self : RenderTask) -> Array[Renderable] {
+  self.scene.sync_renderables()
+  let counter = Ref::{ val: self.next_explicit_seq, }
+  let explicit = sync_renderable_list(
+    self.explicit_renderables,
+    self.explicit_meshes,
+    counter,
+  )
+  self.next_explicit_seq = counter.val
+  self.explicit_renderables.clear()
+  for r in explicit {
+    self.explicit_renderables.push(r)
   }
-  out
-}
-
-///|
-fn same_texture(a : @texture.Texture2D?, b : @texture.Texture2D?) -> Bool {
-  match (a, b) {
-    (Some(x), Some(y)) => physical_equal(x, y)
-    _ => true
+  let all : Array[Renderable] = []
+  for r in self.scene.renderables {
+    all.push(r)
   }
-}
-
-///|
-/// Whether a mesh's material renders with the diffuse-texture shader variant
-/// (a texture is set and the mesh carries UVs).
-fn material_textured(
-  props : @material.StandardMaterialProps,
-  mesh : Mesh,
-) -> Bool {
-  match (props.diffuse_texture, mesh.gpu.uvs) {
-    (Some(_), Some(_)) => true
-    _ => false
+  for r in self.explicit_renderables {
+    let mut duplicate = false
+    for s in self.scene.renderables {
+      if s.mesh.id == r.mesh.id {
+        duplicate = true
+      }
+    }
+    if !duplicate {
+      all.push(r)
+    }
   }
+  all.sort_by(renderable_order_compare)
+  all
 }
 
 ///|
-/// Build-group rebuild signature: the material's build-time fields plus
-/// whether the texture variant is active. A change rebuilds the mesh's bind
-/// group and switches pipeline variants.
-fn material_signature(
-  props : @material.StandardMaterialProps,
-  mesh : Mesh,
-) -> String {
-  let textured = material_textured(props, mesh)
-  let transform = uv_transform(props)
-  (if textured { "tex" } else { "plain" }) +
-  ":" +
-  transform.m00.to_string() +
-  "," +
-  transform.m01.to_string() +
-  "," +
-  transform.m10.to_string() +
-  "," +
-  transform.m11.to_string() +
-  "," +
-  transform.tx.to_string() +
-  "," +
-  transform.ty.to_string()
-}
-
-///|
-fn mesh_bind_group(
-  device : @gpu.Device,
-  gpu : TaskGpu,
-  world_ubo : @gpu.Buffer,
-  material_ubo : @gpu.Buffer,
-  texture : @texture.Texture2D?,
-  label : String,
-) -> @gpu.BindGroup {
-  let (view, sampler) = match texture {
-    Some(t) => (t.view, t.sampler)
-    None => (gpu.white_texture.view, gpu.white_texture.sampler)
-  }
-  device.create_bind_group(@gpu.BindGroupDescriptor::{
-    label,
-    layout: gpu.group1_layout,
-    entries: [
-      @gpu.BindGroupEntry::{
-        binding: 0,
-        resource: @gpu.BindingResource::Buffer(
-          @gpu.BufferBinding::new(world_ubo),
-        ),
-      },
-      @gpu.BindGroupEntry::{
-        binding: 1,
-        resource: @gpu.BindingResource::Buffer(
-          @gpu.BufferBinding::new(material_ubo),
-        ),
-      },
-      @gpu.BindGroupEntry::{
-        binding: 2,
-        resource: @gpu.BindingResource::TextureView(view),
-      },
-      @gpu.BindGroupEntry::{
-        binding: 3,
-        resource: @gpu.BindingResource::Sampler(sampler),
-      },
-    ],
-  })
-}
-
-///|
-fn RenderTask::rebuild_draws(
+fn RenderTask::ensure_variant(
   self : RenderTask,
   gpu : TaskGpu,
-  meshes : Array[Mesh],
+  renderable : Renderable,
+  light_mode : Int32,
+  single_light_type : String,
+) -> VariantGpu {
+  let max = max_lights()
+  let key = variant_key(
+    renderable.kind,
+    renderable.features,
+    renderable.features2,
+    light_mode,
+    single_light_type,
+    max,
+  )
+  for variant in gpu.variants {
+    if variant.key == key {
+      return variant
+    }
+  }
+  let composed = if renderable.kind == RENDERABLE_PBR {
+    @material.compose_pbr_shader(
+      renderable.features,
+      renderable.features2,
+      light_mode,
+      single_light_type,
+    )
+  } else {
+    let fragments = if (renderable.features & @material.STD_HAS_UV_TRANSFORM) !=
+      0 {
+      [@material.standard_uv_transform_fragment(renderable.features)]
+    } else {
+      []
+    }
+    @material.compose_standard_shader(renderable.features, fragments~)
+  }
+  let device = self.engine.device
+  let group1_layout = device.create_bind_group_layout(
+    composed.mesh_bgl_descriptor,
+  )
+  let vertex_module = device.create_shader_module(
+    @gpu.ShaderModuleDescriptor::new(composed.vertex_wgsl, label=key + "-vs"),
+  )
+  let fragment_module = device.create_shader_module(
+    @gpu.ShaderModuleDescriptor::new(composed.fragment_wgsl, label=key + "-fs"),
+  )
+  let pipeline_layout = device.create_pipeline_layout(
+    @gpu.PipelineLayoutDescriptor::new(
+      [Some(gpu.group0_layout), Some(group1_layout)],
+      label="layout-" + key,
+    ),
+  )
+  let variant = VariantGpu::{
+    key,
+    kind: renderable.kind,
+    composed,
+    group1_layout,
+    vertex_module,
+    fragment_module,
+    pipeline_layout,
+    pipelines: [],
+  }
+  gpu.variants.push(variant)
+  variant
+}
+
+///|
+fn RenderTask::pipeline_for(
+  self : RenderTask,
+  variant : VariantGpu,
+  format : @gpu.TextureFormat,
+  samples : Int32,
+  transparent : Bool,
+  double_sided : Bool,
+) -> @gpu.RenderPipeline {
+  let target_key = format.to_string() +
+    ":" +
+    samples.to_string() +
+    ":" +
+    (if transparent { "blend" } else { "opaque" }) +
+    ":" +
+    (if double_sided { "double" } else { "cull" })
+  for entry in variant.pipelines {
+    if entry.0 == target_key {
+      return entry.1
+    }
+  }
+  let device = self.engine.device
+  let vertex_buffers : Array[@gpu.VertexBufferLayout?] = []
+  for layout in variant.composed.vertex_buffer_layouts {
+    vertex_buffers.push(Some(layout))
+  }
+  let blend = if transparent {
+    let alpha_blend = if variant.kind == RENDERABLE_PBR {
+      @gpu.BlendComponent::{
+        src_factor: @gpu.BlendFactor::One,
+        dst_factor: @gpu.BlendFactor::One,
+        operation: @gpu.BlendOperation::Add,
+      }
+    } else {
+      @gpu.BlendComponent::{
+        src_factor: @gpu.BlendFactor::One,
+        dst_factor: @gpu.BlendFactor::OneMinusSrcAlpha,
+        operation: @gpu.BlendOperation::Add,
+      }
+    }
+    Some(@gpu.BlendState::{
+      color: @gpu.BlendComponent::{
+        src_factor: @gpu.BlendFactor::SrcAlpha,
+        dst_factor: @gpu.BlendFactor::OneMinusSrcAlpha,
+        operation: @gpu.BlendOperation::Add,
+      },
+      alpha: alpha_blend,
+    })
+  } else {
+    None
+  }
+  let pipeline = device.create_render_pipeline(@gpu.RenderPipelineDescriptor::{
+    label: "pipeline-" + variant.key + "-" + target_key,
+    layout: Some(variant.pipeline_layout),
+    vertex: @gpu.VertexState::{
+      shader_module: variant.vertex_module,
+      entry_point: Some("main"),
+      buffers: vertex_buffers,
+      constants: [],
+    },
+    primitive: @gpu.PrimitiveState::{
+      topology: @gpu.PrimitiveTopology::TriangleList,
+      strip_index_format: None,
+      front_face: @gpu.FrontFace::Ccw,
+      cull_mode: if double_sided {
+        @gpu.CullMode::None
+      } else {
+        @gpu.CullMode::Back
+      },
+      unclipped_depth: false,
+    },
+    depth_stencil: Some(
+      @gpu.DepthStencilState::new(
+        @gpu.TextureFormat::Depth24Plus,
+        depth_write_enabled=!transparent,
+        depth_compare=@gpu.CompareFunction::GreaterEqual,
+      ),
+    ),
+    multisample: @gpu.MultisampleState::{
+      count: samples,
+      mask: 0xffffffff,
+      alpha_to_coverage_enabled: false,
+    },
+    fragment: Some(@gpu.FragmentState::{
+      shader_module: variant.fragment_module,
+      entry_point: Some("main"),
+      targets: [
+        Some(@gpu.ColorTargetState::{
+          format,
+          blend,
+          write_mask: @gpu.COLOR_WRITE_ALL,
+        }),
+      ],
+      constants: [],
+    }),
+  })
+  variant.pipelines.push((target_key, pipeline))
+  pipeline
+}
+
+///|
+fn write_material_ubo_values(
+  material : @material.Material,
+  composed : @shader.ComposedShader,
+  buffer : @gpu.Buffer,
+  queue : @gpu.Queue,
 ) -> Unit {
+  match material {
+    @material.Material::Standard(props) =>
+      queue.write_buffer(
+        buffer,
+        0L,
+        f32_bytes(@material.write_std_material_data(props)),
+      )
+    @material.Material::Pbr(props) => {
+      let spec = composed.material_ubo_spec.unwrap()
+      queue.write_buffer(
+        buffer,
+        0L,
+        f32_bytes(
+          @material.write_pbr_material_data(
+            props,
+            spec.total_bytes,
+            spec.offsets,
+          ),
+        ),
+      )
+    }
+  }
+}
+
+///|
+fn texture_pair(
+  texture : @texture.Texture2D?,
+  fallback : @texture.Texture2D,
+) -> (@gpu.TextureView, @gpu.Sampler) {
+  match texture {
+    Some(tex) => (tex.view, tex.sampler)
+    None => (fallback.view, fallback.sampler)
+  }
+}
+
+///|
+fn RenderTask::create_draw(
+  self : RenderTask,
+  gpu : TaskGpu,
+  renderable : Renderable,
+  light_mode : Int32,
+  single_light_type : String,
+) -> MeshDraw {
+  let device = self.engine.device
+  let queue = device.queue()
+  let max = max_lights()
+  let variant = self.ensure_variant(
+    gpu, renderable, light_mode, single_light_type,
+  )
+  let format = self.config.rt.descriptor.format.unwrap_or(
+    self.scene.surface.format,
+  )
+  let samples = self.config.rt.descriptor.samples
+  let double_sided = if renderable.kind == RENDERABLE_PBR {
+    (renderable.features & @material.PBR_HAS_DOUBLE_SIDED) != 0
+  } else {
+    (renderable.features & @material.STD_DOUBLE_SIDED) != 0
+  }
+  let _ = self.pipeline_for(
+    variant,
+    format,
+    samples,
+    renderable.transparent,
+    double_sided,
+  )
+  let mesh_name = renderable.mesh.name()
+  let world_ubo = uniform_buffer(
+    device,
+    80L + ((max + 3) / 4).to_int64() * 16L,
+    mesh_name + "-world-ubo",
+  )
+  let material_size = if renderable.kind == RENDERABLE_PBR {
+    variant.composed.material_ubo_spec.unwrap().total_bytes
+  } else {
+    96
+  }
+  let material_ubo = uniform_buffer(
+    device,
+    material_size.to_int64(),
+    mesh_name + "-material-ubo",
+  )
+  let mut up : @gpu.Buffer? = None
+  let mut uv_tx : @gpu.Buffer? = None
+  let textures : Array[@texture.Texture2D] = []
+  match renderable.material {
+    @material.Material::Standard(props) => {
+      if (renderable.features & @material.STD_NEEDS_UV) != 0 {
+        let buffer = uniform_buffer(device, 16L, mesh_name + "-up-ubo")
+        queue.write_buffer(
+          buffer,
+          0L,
+          f32_bytes(@material.write_standard_uv_transform_data(props)),
+        )
+        up = Some(buffer)
+      }
+      if (renderable.features & @material.STD_HAS_UV_TRANSFORM) != 0 {
+        let buffer = uniform_buffer(device, 224L, mesh_name + "-uvtx-ubo")
+        queue.write_buffer(
+          buffer,
+          0L,
+          f32_bytes(@material.write_standard_uv_transform_channels(props)),
+        )
+        uv_tx = Some(buffer)
+      }
+      if (renderable.features & @material.STD_HAS_DIFFUSE_TEXTURE) != 0 {
+        match props.diffuse_texture {
+          Some(texture) => {
+            @texture.acquire_texture(texture)
+            textures.push(texture)
+          }
+          None => ()
+        }
+      }
+    }
+    @material.Material::Pbr(props) => {
+      let collect : Array[@texture.Texture2D?] = [
+        props.base_color_texture,
+        props.orm_texture,
+        props.normal_texture,
+        props.emissive_texture,
+      ]
+      for item in collect {
+        match item {
+          Some(texture) => {
+            @texture.acquire_texture(texture)
+            textures.push(texture)
+          }
+          None => ()
+        }
+      }
+    }
+  }
+  write_material_ubo_values(
+    renderable.material,
+    variant.composed,
+    material_ubo,
+    queue,
+  )
+  let entries : Array[@gpu.BindGroupEntry] = []
+  entries.push(@gpu.BindGroupEntry::{
+    binding: 0,
+    resource: @gpu.BindingResource::Buffer(@gpu.BufferBinding::new(world_ubo)),
+  })
+  let mut binding = 1
+  if renderable.kind == RENDERABLE_PBR {
+    entries.push(@gpu.BindGroupEntry::{
+      binding: 1,
+      resource: @gpu.BindingResource::Buffer(
+        @gpu.BufferBinding::new(material_ubo),
+      ),
+    })
+    binding = 2
+    let props = @material.as_pbr_material(renderable.material).unwrap()
+    let (base_view, base_sampler) = texture_pair(
+      props.base_color_texture,
+      gpu.white_texture,
+    )
+    entries.push(@gpu.BindGroupEntry::{
+      binding,
+      resource: @gpu.BindingResource::TextureView(base_view),
+    })
+    binding += 1
+    entries.push(@gpu.BindGroupEntry::{
+      binding,
+      resource: @gpu.BindingResource::Sampler(base_sampler),
+    })
+    binding += 1
+    if (renderable.features & @material.PBR_HAS_NORMAL_MAP) != 0 {
+      let (view, sampler) = texture_pair(
+        props.normal_texture,
+        gpu.white_texture,
+      )
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::TextureView(view),
+      })
+      binding += 1
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::Sampler(sampler),
+      })
+      binding += 1
+    }
+    let (orm_view, orm_sampler) = texture_pair(
+      props.orm_texture,
+      gpu.white_texture,
+    )
+    entries.push(@gpu.BindGroupEntry::{
+      binding,
+      resource: @gpu.BindingResource::TextureView(orm_view),
+    })
+    binding += 1
+    entries.push(@gpu.BindGroupEntry::{
+      binding,
+      resource: @gpu.BindingResource::Sampler(orm_sampler),
+    })
+    binding += 1
+    if (renderable.features & @material.PBR_HAS_EMISSIVE) != 0 {
+      let (view, sampler) = texture_pair(
+        props.emissive_texture,
+        gpu.white_texture,
+      )
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::TextureView(view),
+      })
+      binding += 1
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::Sampler(sampler),
+      })
+      binding += 1
+    }
+  } else {
+    match uv_tx {
+      Some(buffer) => {
+        entries.push(@gpu.BindGroupEntry::{
+          binding,
+          resource: @gpu.BindingResource::Buffer(
+            @gpu.BufferBinding::new(buffer),
+          ),
+        })
+        binding += 1
+      }
+      None => ()
+    }
+    entries.push(@gpu.BindGroupEntry::{
+      binding,
+      resource: @gpu.BindingResource::Buffer(
+        @gpu.BufferBinding::new(material_ubo),
+      ),
+    })
+    binding += 1
+    if (renderable.features & @material.STD_HAS_DIFFUSE_TEXTURE) != 0 {
+      let props = @material.as_standard_material(renderable.material).unwrap()
+      let (view, sampler) = texture_pair(
+        props.diffuse_texture,
+        gpu.white_texture,
+      )
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::TextureView(view),
+      })
+      binding += 1
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::Sampler(sampler),
+      })
+      binding += 1
+    }
+    match up {
+      Some(buffer) => {
+        entries.push(@gpu.BindGroupEntry::{
+          binding,
+          resource: @gpu.BindingResource::Buffer(
+            @gpu.BufferBinding::new(buffer),
+          ),
+        })
+        binding += 1
+      }
+      None => ()
+    }
+  }
+  let _ = binding
+  let bind_group = device.create_bind_group(@gpu.BindGroupDescriptor::{
+    label: mesh_name + "-bind-group",
+    layout: variant.group1_layout,
+    entries,
+  })
+  MeshDraw::{
+    renderable_id: renderable.id,
+    mesh: renderable.mesh,
+    material: renderable.material,
+    variant,
+    variant_key: variant.key,
+    features: renderable.features,
+    features2: renderable.features2,
+    transparent: renderable.transparent,
+    double_sided,
+    generation: renderable.generation,
+    world_ubo,
+    material_ubo,
+    up_ubo: up,
+    uv_tx_ubo: uv_tx,
+    bind_group,
+    textures,
+    last_ubo_version: @material.material_ubo_version(renderable.material),
+  }
+}
+
+///|
+fn RenderTask::release_draw(self : RenderTask, draw : MeshDraw) -> Unit {
+  let _ = self
+  draw.bind_group.release()
+  draw.world_ubo.destroy()
+  draw.material_ubo.destroy()
+  match draw.up_ubo {
+    Some(buffer) => buffer.destroy()
+    None => ()
+  }
+  match draw.uv_tx_ubo {
+    Some(buffer) => buffer.destroy()
+    None => ()
+  }
+  for texture in draw.textures {
+    let _ = @texture.release_texture(texture)
+  }
+}
+
+///|
+fn RenderTask::sync_draws(self : RenderTask, gpu : TaskGpu) -> Unit {
+  let renderables = self.effective_renderables()
+  let (light_mode, single_type) = light_config(self.scene)
+  let max = max_lights()
+  let kept : Array[MeshDraw] = []
   for draw in self.draws {
-    draw.bind_group.release()
-    draw.world_ubo.destroy()
-    draw.material_ubo.destroy()
+    match find_renderable(renderables, draw.renderable_id) {
+      Some(renderable) =>
+        if variant_key(
+            renderable.kind,
+            renderable.features,
+            renderable.features2,
+            light_mode,
+            single_type,
+            max,
+          ) ==
+          draw.variant_key &&
+          draw.generation == renderable.generation &&
+          @material.materials_equal(draw.material, renderable.material) {
+          kept.push(draw)
+        } else {
+          self.release_draw(draw)
+        }
+      None => self.release_draw(draw)
+    }
+  }
+  let ordered : Array[MeshDraw] = []
+  for renderable in renderables {
+    match find_draw(kept, renderable.id) {
+      Some(draw) => ordered.push(draw)
+      None => {
+        let draw = self.create_draw(gpu, renderable, light_mode, single_type)
+        ordered.push(draw)
+      }
+    }
   }
   self.draws.clear()
-  let device = self.engine.device
-  for mesh in meshes {
-    let world_ubo = uniform_buffer(
-      device,
-      80L + ((max_lights() + 3) / 4).to_int64() * 16L,
-      mesh.name() + "-world-ubo",
-    )
-    let material_ubo = uniform_buffer(
-      device,
-      96L,
-      mesh.name() + "-material-ubo",
-    )
-    let bind_group = mesh_bind_group(
-      device,
-      gpu,
-      world_ubo,
-      material_ubo,
-      None,
-      mesh.name() + "-bind-group",
-    )
-    self.draws.push(MeshDraw::{
-      mesh,
-      world_ubo,
-      material_ubo,
-      bind_group,
-      sig: "",
-      texture: None,
-    })
+  for draw in ordered {
+    self.draws.push(draw)
   }
-  self.signature = mesh_signature(meshes)
 }
 
 ///|
@@ -433,145 +834,6 @@ fn require_depth_view(view : @gpu.TextureView?) -> @gpu.TextureView {
 }
 
 ///|
-/// Returns the mesh's UV buffer. Skipped for coverage: `textured` requires
-/// `mesh.gpu.uvs` to be `Some`, so the `None` arm is unreachable.
-#coverage.skip
-fn require_uvs(buffer : @gpu.Buffer?) -> @gpu.Buffer {
-  buffer.unwrap()
-}
-
-///|
-fn RenderTask::shader_for(
-  self : RenderTask,
-  gpu : TaskGpu,
-  disable_lighting : Bool,
-  textured : Bool,
-) -> @gpu.ShaderModule {
-  let key = (if disable_lighting { "unlit" } else { "lit" }) +
-    (if textured { "-tex" } else { "-plain" }) +
-    "-" +
-    max_lights().to_string()
-  for entry in gpu.shaders {
-    if entry.0 == key {
-      return entry.1
-    }
-  }
-  let shader_module = self.engine.device.create_shader_module(
-    @gpu.ShaderModuleDescriptor::new(
-      standard_wgsl(disable_lighting, textured, max_lights()),
-      label="standard-" + key,
-    ),
-  )
-  gpu.shaders.push((key, shader_module))
-  shader_module
-}
-
-///|
-fn RenderTask::pipeline_for(
-  self : RenderTask,
-  gpu : TaskGpu,
-  disable_lighting : Bool,
-  back_face_culling : Bool,
-  textured : Bool,
-  format : @gpu.TextureFormat,
-  samples : Int32,
-) -> @gpu.RenderPipeline {
-  let key = (if disable_lighting { "unlit" } else { "lit" }) +
-    (if back_face_culling { "-cull" } else { "-nocull" }) +
-    (if textured { "-tex" } else { "-plain" }) +
-    "-" +
-    format.to_string() +
-    "-" +
-    samples.to_string()
-  for entry in self.pipelines {
-    if entry.0 == key {
-      return entry.1
-    }
-  }
-  let device = self.engine.device
-  let shader_module = self.shader_for(gpu, disable_lighting, textured)
-  let positions_layout = @gpu.VertexBufferLayout::{
-    array_stride: 12L,
-    step_mode: @gpu.VertexStepMode::Vertex,
-    attributes: [
-      @gpu.VertexAttribute::{
-        format: @gpu.VertexFormat::Float32X3,
-        offset: 0L,
-        shader_location: 0,
-      },
-    ],
-  }
-  let normals_layout = @gpu.VertexBufferLayout::{
-    array_stride: 12L,
-    step_mode: @gpu.VertexStepMode::Vertex,
-    attributes: [
-      @gpu.VertexAttribute::{
-        format: @gpu.VertexFormat::Float32X3,
-        offset: 0L,
-        shader_location: 1,
-      },
-    ],
-  }
-  let uvs_layout = @gpu.VertexBufferLayout::{
-    array_stride: 8L,
-    step_mode: @gpu.VertexStepMode::Vertex,
-    attributes: [
-      @gpu.VertexAttribute::{
-        format: @gpu.VertexFormat::Float32X2,
-        offset: 0L,
-        shader_location: 2,
-      },
-    ],
-  }
-  let buffers = if textured {
-    [Some(positions_layout), Some(normals_layout), Some(uvs_layout)]
-  } else {
-    [Some(positions_layout), Some(normals_layout)]
-  }
-  let pipeline = device.create_render_pipeline(@gpu.RenderPipelineDescriptor::{
-    label: "standard-" + key,
-    layout: Some(gpu.pipeline_layout),
-    vertex: @gpu.VertexState::{
-      shader_module,
-      entry_point: Some("vs_main"),
-      buffers,
-      constants: [],
-    },
-    primitive: @gpu.PrimitiveState::{
-      topology: @gpu.PrimitiveTopology::TriangleList,
-      strip_index_format: None,
-      front_face: @gpu.FrontFace::Ccw,
-      cull_mode: if back_face_culling {
-        @gpu.CullMode::Back
-      } else {
-        @gpu.CullMode::None
-      },
-      unclipped_depth: false,
-    },
-    depth_stencil: Some(
-      @gpu.DepthStencilState::new(
-        @gpu.TextureFormat::Depth24Plus,
-        depth_write_enabled=true,
-        depth_compare=@gpu.CompareFunction::GreaterEqual,
-      ),
-    ),
-    multisample: @gpu.MultisampleState::{
-      count: samples,
-      mask: 0xffffffff,
-      alpha_to_coverage_enabled: false,
-    },
-    fragment: Some(@gpu.FragmentState::{
-      shader_module,
-      entry_point: Some("fs_main"),
-      targets: [Some(@gpu.ColorTargetState::new(format))],
-      constants: [],
-    }),
-  })
-  self.pipelines.push((key, pipeline))
-  pipeline
-}
-
-///|
 fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
   if !self.enabled {
     return 0
@@ -601,10 +863,7 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
     Some(color) => color
     None => self.scene.clear_color
   }
-  let meshes = self.effective_meshes()
-  if self.signature != mesh_signature(meshes) {
-    self.rebuild_draws(gpu, meshes)
-  }
+  self.sync_draws(gpu)
   let queue = self.engine.device.queue()
   let camera = match self.config.cam {
     Some(camera) => Some(camera)
@@ -660,72 +919,51 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
         queue,
         gpu.scene_ubo,
         get_view_projection_matrix(cam, aspect),
+        get_view_matrix(cam),
         get_camera_position(cam),
+        self.scene.surface.width,
+        self.scene.surface.height,
       )
       write_lights_ubo(queue, gpu.lights_ubo, self.scene.lights)
       pass.set_bind_group(0, Some(gpu.scene_bind_group))
       for draw in self.draws {
-        match draw.mesh.material {
-          None => ()
-          Some(material) => {
-            let props = match material {
-              @material.Material::Standard(props) => props
-            }
-            write_mesh_ubo(
-              queue,
-              draw.world_ubo,
-              draw.mesh.world_matrix(),
-              self.scene.lights.length(),
-            )
-            write_material_ubo(queue, draw.material_ubo, props)
-            let textured = material_textured(props, draw.mesh)
-            let sig = material_signature(props, draw.mesh)
-            let effective_texture = if textured {
-              props.diffuse_texture
-            } else {
-              None
-            }
-            let texture_changed = if draw.sig == sig {
-              !same_texture(draw.texture, effective_texture)
-            } else {
-              true
-            }
-            if draw.sig != sig || texture_changed {
-              draw.bind_group.release()
-              draw.bind_group = mesh_bind_group(
-                self.engine.device,
-                gpu,
-                draw.world_ubo,
-                draw.material_ubo,
-                effective_texture,
-                draw.mesh.name() + "-bind-group",
-              )
-              draw.sig = sig
-              draw.texture = effective_texture
-            }
-            let pipeline = self.pipeline_for(
-              gpu,
-              props.disable_lighting,
-              props.back_face_culling,
-              textured,
-              format,
-              samples,
-            )
-            pass.set_pipeline(pipeline)
-            pass.set_bind_group(1, Some(draw.bind_group))
-            pass.set_vertex_buffer(0, Some(draw.mesh.gpu.positions))
-            pass.set_vertex_buffer(1, Some(draw.mesh.gpu.normals))
-            if textured {
-              pass.set_vertex_buffer(2, Some(require_uvs(draw.mesh.gpu.uvs)))
-            }
-            pass.set_index_buffer(
-              draw.mesh.gpu.indices,
-              @gpu.IndexFormat::Uint32,
-            )
-            pass.draw_indexed(draw.mesh.gpu.index_count)
-            draws += 1
-          }
+        let mesh = draw.mesh
+        if !mesh.visible() || mesh.disposed {
+          continue
         }
+        write_mesh_ubo(
+          queue,
+          draw.world_ubo,
+          mesh.world_matrix(),
+          self.scene.lights.length(),
+        )
+        let version = @material.material_ubo_version(draw.material)
+        if version != draw.last_ubo_version {
+          write_material_ubo_values(
+            draw.material,
+            draw.variant.composed,
+            draw.material_ubo,
+            queue,
+          )
+          draw.last_ubo_version = version
+        }
+        let pipeline = self.pipeline_for(
+          draw.variant,
+          format,
+          samples,
+          draw.transparent,
+          draw.double_sided,
+        )
+        pass.set_pipeline(pipeline)
+        pass.set_bind_group(1, Some(draw.bind_group))
+        pass.set_vertex_buffer(0, Some(mesh.gpu.positions))
+        pass.set_vertex_buffer(1, Some(mesh.gpu.normals))
+        if draw.variant.composed.vertex_buffer_layouts.length() > 2 {
+          pass.set_vertex_buffer(2, Some(mesh.gpu.uvs))
+        }
+        pass.set_index_buffer(mesh.gpu.indices, @gpu.IndexFormat::Uint32)
+        pass.draw_indexed(mesh.gpu.index_count)
+        draws += 1
       }
     }
   }
@@ -736,29 +974,28 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
 ///|
 fn RenderTask::dispose_resources(self : RenderTask) -> Unit {
   for draw in self.draws {
-    draw.bind_group.release()
-    draw.world_ubo.destroy()
-    draw.material_ubo.destroy()
+    self.release_draw(draw)
   }
   self.draws.clear()
-  self.signature = ""
-  for entry in self.pipelines {
-    entry.1.release()
-  }
-  self.pipelines.clear()
+  self.explicit_renderables.clear()
   match self.gpu {
     Some(gpu) => {
-      for entry in gpu.shaders {
-        entry.1.release()
+      for variant in gpu.variants {
+        for entry in variant.pipelines {
+          entry.1.release()
+        }
+        variant.pipelines.clear()
+        variant.pipeline_layout.release()
+        variant.group1_layout.release()
+        variant.vertex_module.release()
+        variant.fragment_module.release()
       }
-      gpu.shaders.clear()
+      gpu.variants.clear()
       gpu.scene_bind_group.release()
       gpu.scene_ubo.destroy()
       gpu.lights_ubo.destroy()
       let _ = @texture.release_texture(gpu.white_texture)
-      gpu.pipeline_layout.release()
       gpu.group0_layout.release()
-      gpu.group1_layout.release()
     }
     None => ()
   }
@@ -793,7 +1030,8 @@ pub impl Task for RenderTask with fn scene(self) -> SceneContext? {
 
 ///|
 pub impl Task for RenderTask with fn record(self) -> Unit {
-  let _ = self.record_resources()
+  let gpu = self.record_resources()
+  self.sync_draws(gpu)
 }
 
 ///|

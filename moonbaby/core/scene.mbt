@@ -30,6 +30,8 @@ pub struct SceneContext {
   mut default_render_task : RenderTask?
   frame_graph : FrameGraph
   before_render : Array[(Double) -> Unit]
+  priv renderables : Array[Renderable]
+  priv mut next_renderable_seq : Int32
   mut registered : Bool
   mut disposed : Bool
 }
@@ -58,6 +60,8 @@ pub fn create_scene_context(
     default_render_task: None,
     frame_graph: FrameGraph::new(),
     before_render: [],
+    renderables: [],
+    next_renderable_seq: 0,
     registered: false,
     disposed: false,
   }
@@ -286,16 +290,65 @@ pub fn SceneContext::remove_before_render(
 }
 
 ///|
-/// Register a scene with its surface: builds the scene's frame graph and adds
-/// the scene to the surface's render list. Idempotent; disposed scenes stay
-/// retired and are not registered again.
-pub fn register_scene(scene : SceneContext) -> Unit {
+/// Registers a scene with its surface. Builds renderables/material groups,
+/// waits for task preload hooks, records the frame graph (precompiling the
+/// current material variants) and finally adds the scene to the surface's
+/// render list. Idempotent; disposed scenes stay retired.
+pub fn register_scene(
+  scene : SceneContext,
+  on_done~ : () -> Unit,
+  on_error~ : (MoonbabyError) -> Unit,
+) -> Unit {
   if scene.disposed || scene.registered {
+    on_done()
     return
   }
-  scene.registered = true
-  scene.frame_graph.build()
-  scene.surface.contexts.push(RenderingContext::Scene(scene))
+  scene.sync_renderables()
+  scene.frame_graph.preload(
+    on_done=fn() {
+      if scene.disposed || scene.registered {
+        on_done()
+        return
+      }
+      scene.frame_graph.build()
+      scene.registered = true
+      scene.surface.contexts.push(RenderingContext::Scene(scene))
+      on_done()
+    },
+    on_error~,
+  )
+}
+
+///|
+/// Options for `rebuild_material`.
+pub(all) struct RebuildMaterialOptions {
+  rebuild_frame_graph : Bool?
+}
+
+///|
+/// Rebuilds the material renderables matching `material` after its feature or
+/// build-time state changed. UBO-only changes use `mark_material_ubo_dirty`
+/// instead. Keeps the `raise MoonbabyError` signature for future async/rebuild
+/// failures even though no failure path exists in the S4 synchronous scope.
+#warnings("-unused_error_type")
+pub fn rebuild_material(
+  scene : SceneContext,
+  material : @material.Material,
+  options? : RebuildMaterialOptions,
+) -> Unit raise MoonbabyError {
+  @material.invalidate_material_features(material)
+  for renderable in scene.renderables {
+    if @material.materials_equal(renderable.material, material) {
+      apply_material_to_renderable(renderable, renderable.material)
+    }
+  }
+  let rebuild_graph = match options {
+    Some(opts) => opts.rebuild_frame_graph.unwrap_or(false)
+    None => false
+  }
+  if rebuild_graph && !scene.disposed {
+    scene.frame_graph.build()
+  }
 }
 
 ///|
@@ -321,6 +374,7 @@ pub fn dispose_scene(scene : SceneContext) -> Unit {
   for mesh in scene.meshes {
     mesh.release_gpu()
   }
+  scene.renderables.clear()
   scene.meshes.clear()
   scene.lights.clear()
   scene.before_render.clear()

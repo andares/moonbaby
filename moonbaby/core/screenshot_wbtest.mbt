@@ -26,7 +26,9 @@ test "capture requests wait while the reused staging buffer is still mapping" {
   let scene = create_scene_context(engine.surfaces[0], options=SceneContextOptions::{
     default_render_task: Some(false),
   })
-  register_scene(scene)
+  register_scene(scene, on_done=fn() { () }, on_error=fn(_err) {
+    abort("register failed")
+  })
   let surface = engine.surfaces[0]
   // Simulate an earlier real-browser mapAsync which has not settled yet. The
   // synchronous mock cannot express that state by itself.

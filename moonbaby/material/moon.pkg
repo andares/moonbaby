@@ -1,4 +1,15 @@
 import {
+  "andares/moonbaby/gpu",
   "andares/moonbaby/math",
   "andares/moonbaby/texture",
+  "andares/moonbaby/shader",
+  "moonbitlang/core/math" @cmath,
 }
+
+import {
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/gpu/mock",
+  "andares/moonbaby/math",
+  "andares/moonbaby/texture",
+  "andares/moonbaby/shader",
+} for "test"

@@ -58,7 +58,7 @@ test "render_frame records one pass and draws the scene meshes" {
     ),
   )
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   assert_eq(f.engine.draw_call_count, 1)
   let surface = f.engine.surfaces[0]
@@ -68,9 +68,11 @@ test "render_frame records one pass and draws the scene meshes" {
   assert_eq(surface.sc_rt.height, 4)
   assert_true(surface.sc_rt.built)
   let log = f.mock.log()
-  assert_true(log.contains("create_shader_module(label=standard-lit-plain"))
+  assert_true(
+    log.contains("create_shader_module(label=standard:0:0:1:hemispheric:16-vs"),
+  )
   assert_true(log.contains("create_bind_group_layout(entries=2)|"))
-  assert_true(log.contains("create_bind_group_layout(entries=4)|"))
+  assert_true(count_of(log, "create_bind_group_layout(entries=2)|") >= 2)
   assert_true(log.contains("create_pipeline_layout(layouts=2)|"))
   assert_true(log.contains("create_texture(8x4,bgra8unorm,usage=16)|"))
   assert_true(log.contains("create_texture(8x4,depth24plus,usage=16)|"))
@@ -87,7 +89,7 @@ test "render_frame records one pass and draws the scene meshes" {
   assert_true(log.contains("command_encoder_finish|"))
   assert_true(log.contains("queue_submit(count=1)|"))
   assert_true(f.engine.current_encoder is None)
-  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=80"), 1)
+  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=368"), 1)
   assert_eq(count_of(log, "queue_write_buffer(offset=0,data=1040"), 1)
   // 144 bytes: the box's index upload plus the per-mesh world UBO.
   assert_eq(count_of(log, "queue_write_buffer(offset=0,data=144"), 2)
@@ -109,7 +111,7 @@ test "render_frame skips hidden, disposed and material-less meshes" {
   @core.set_mesh_visible(hidden_node, false)
   @core.remove_from_scene(f.scene, @core.SceneEntity::Mesh(disposed))
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   assert_eq(f.engine.draw_call_count, 1)
   assert_eq(count_of(f.mock.log(), "render_pass_draw_indexed"), 1)
@@ -132,19 +134,24 @@ test "pipeline cache reuses pipelines and keys them by material flags" {
       props.disable_lighting = true
       props.back_face_culling = false
     }
+    Some(@material.Material::Pbr(_)) => assert_true(false)
     None => assert_true(false)
   }
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(first))
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(second))
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(unlit))
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   assert_eq(f.engine.draw_call_count, 3)
   let log = f.mock.log()
   assert_eq(count_of(log, "create_render_pipeline("), 2)
-  assert_true(log.contains("standard-lit-cull-plain-bgra8unorm-4"))
-  assert_true(log.contains("standard-unlit-nocull-plain-bgra8unorm-4"))
+  assert_true(
+    log.contains("pipeline-standard:0:0:0::16-bgra8unorm:4:opaque:cull"),
+  )
+  assert_true(
+    log.contains("pipeline-standard:16896:0:0::16-bgra8unorm:4:opaque:double"),
+  )
   @core.render_frame(f.engine, 16.0)
   assert_eq(count_of(f.mock.log(), "create_render_pipeline("), 2)
   assert_eq(f.engine.draw_call_count, 3)
@@ -156,12 +163,14 @@ test "single-sample surfaces render straight into the swapchain" {
   let mesh = lit_mesh(f.engine, "box")
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   let log = f.mock.log()
   assert_eq(count_of(log, "create_texture(8x4,bgra8unorm"), 0)
   assert_eq(count_of(log, "create_texture(8x4,depth24plus"), 1)
-  assert_true(log.contains("standard-lit-cull-plain-bgra8unorm-1"))
+  assert_true(
+    log.contains("pipeline-standard:0:0:0::16-bgra8unorm:1:opaque:cull"),
+  )
   assert_eq(f.engine.draw_call_count, 1)
 }
 
@@ -170,7 +179,7 @@ test "a scene without a camera still clears its target" {
   let f = fixture()
   let mesh = lit_mesh(f.engine, "box")
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   let log = f.mock.log()
   assert_true(
@@ -187,7 +196,7 @@ test "a disabled render task skips the pass entirely" {
   let mesh = lit_mesh(f.engine, "box")
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   match f.scene.default_render_task {
     Some(task) => task.set_enabled(false)
     None => assert_true(false)
@@ -212,7 +221,7 @@ test "explicit task meshes render alongside the scene meshes" {
   let explicit_mesh = lit_mesh(f.engine, "explicit")
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(scene_mesh))
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   match f.scene.default_render_task {
     Some(task) => {
       @core.add_mesh_to_task(task, explicit_mesh)
@@ -231,7 +240,7 @@ test "render_frame renders only the requested surfaces" {
   let mesh = lit_mesh(f.engine, "box")
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0, surfaces=[])
   assert_eq(f.engine.draw_call_count, 0)
   assert_eq(count_of(f.mock.log(), "surface_get_current_texture"), 0)
@@ -246,7 +255,7 @@ test "owned attachments are rebuilt when the surface size changes" {
   let mesh = lit_mesh(f.engine, "box")
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
   with_camera(f.scene)
-  @core.register_scene(f.scene)
+  register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   f.mock.set_surface_size(16, 8)
   @core.render_frame(f.engine, 16.0)
@@ -298,7 +307,7 @@ test "render_frame rejects a surface owned by another engine with code 73" {
   let f1 = fixture()
   let f2 = fixture()
   with_camera(f1.scene)
-  @core.register_scene(f1.scene)
+  register_scene_ready(f1.scene)
   let other_surface = f2.engine.surfaces[0]
   let mut raised = false
   @core.render_frame(f1.engine, 16.0, surfaces=[other_surface]) catch {

@@ -15,6 +15,7 @@ pure_packages=(
   moonbaby/gpu
   moonbaby/gpu/mock
   moonbaby/mesh
+  moonbaby/shader
   moonbaby/material
   moonbaby/texture
   moonbaby/core
