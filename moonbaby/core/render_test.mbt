@@ -87,11 +87,11 @@ test "render_frame records one pass and draws the scene meshes" {
   assert_true(log.contains("command_encoder_finish|"))
   assert_true(log.contains("queue_submit(count=1)|"))
   assert_true(f.engine.current_encoder is None)
-  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=80"), 2)
+  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=80"), 1)
   assert_eq(count_of(log, "queue_write_buffer(offset=0,data=1040"), 1)
   // 144 bytes: the box's index upload plus the per-mesh world UBO.
   assert_eq(count_of(log, "queue_write_buffer(offset=0,data=144"), 2)
-  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=80"), 2)
+  assert_eq(count_of(log, "queue_write_buffer(offset=0,data=96"), 1)
 }
 
 ///|

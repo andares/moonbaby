@@ -317,15 +317,15 @@ test "set_camera_limits clamps the current pose and zeroes inertia" {
   assert_eq(partial.alpha, 9.0)
   dispose_partial()
 
-  // The disposer clears the limits so setters stop clamping.
+  // The disposer removes only the self-clamp hook; the stored bounds remain.
   dispose()
   camera.set_radius(50.0)
   assert_eq(camera.radius, 50.0)
-  assert_true(camera.lower_radius_limit is None)
-  assert_true(camera.upper_radius_limit is None)
-  assert_true(camera.lower_beta_limit is None)
-  assert_true(camera.upper_beta_limit is None)
-  assert_true(camera.lower_alpha_limit is None)
-  assert_true(camera.upper_alpha_limit is None)
+  assert_eq(camera.lower_radius_limit, Some(2.0))
+  assert_eq(camera.upper_radius_limit, Some(5.0))
+  assert_eq(camera.lower_beta_limit, Some(0.2))
+  assert_eq(camera.upper_beta_limit, Some(2.0))
+  assert_eq(camera.lower_alpha_limit, Some(0.0))
+  assert_eq(camera.upper_alpha_limit, Some(1.0))
   in_range()
 }

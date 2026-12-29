@@ -53,6 +53,22 @@ pub fn get_or_create_sampler(
 }
 
 ///|
+/// Clears and releases every pooled sampler owned by `device`. Called by
+/// `core.dispose_engine` so disposed devices are not retained by the pool
+/// (upstream `clearSamplerCache`).
+pub fn clear_sampler_cache(device : @gpu.Device) -> Unit {
+  let mut index = 0
+  while index < sampler_pool.length() {
+    if physical_equal(sampler_pool[index].device, device) {
+      sampler_pool[index].sampler.release()
+      let _ = sampler_pool.remove(index)
+    } else {
+      index += 1
+    }
+  }
+}
+
+///|
 /// Internal helper shared by the texture factories: pools a sampler built from
 /// the optional fields using upstream's defaults.
 fn sampler_for_texture(

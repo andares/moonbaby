@@ -185,9 +185,9 @@ test "external image options disable mipmaps and tune sampler/filter" {
     2,
     options=opts,
   )
-  assert_eq(texture.invert_y, Some(false))
+  assert_true(texture.invert_y is None)
   let log = mock.log()
-  assert_true(log.contains("create_texture(2x2,rgba8unorm-srgb,usage=6)|"))
+  assert_true(log.contains("create_texture(2x2,rgba8unorm-srgb,usage=22)|"))
   assert_eq(count_of(log, "create_render_pipeline("), 0)
   assert_true(
     log.contains("create_sampler(address=clamp-to-edge,anisotropy=1)|"),

@@ -297,23 +297,20 @@ fn material_signature(
   mesh : Mesh,
 ) -> String {
   let textured = material_textured(props, mesh)
-  let (sx, sy) = props.uv_scale
-  let (ox, oy) = props.uv_offset
-  let invert = match props.diffuse_texture {
-    Some(t) => t.invert_y.unwrap_or(false)
-    None => false
-  }
+  let transform = uv_transform(props)
   (if textured { "tex" } else { "plain" }) +
   ":" +
-  sx.to_string() +
+  transform.m00.to_string() +
   "," +
-  sy.to_string() +
+  transform.m01.to_string() +
   "," +
-  ox.to_string() +
+  transform.m10.to_string() +
   "," +
-  oy.to_string() +
-  ":" +
-  (if invert { "inv" } else { "noinv" })
+  transform.m11.to_string() +
+  "," +
+  transform.tx.to_string() +
+  "," +
+  transform.ty.to_string()
 }
 
 ///|
@@ -371,10 +368,14 @@ fn RenderTask::rebuild_draws(
   self.draws.clear()
   let device = self.engine.device
   for mesh in meshes {
-    let world_ubo = uniform_buffer(device, 144L, mesh.name() + "-world-ubo")
+    let world_ubo = uniform_buffer(
+      device,
+      80L + ((max_lights() + 3) / 4).to_int64() * 16L,
+      mesh.name() + "-world-ubo",
+    )
     let material_ubo = uniform_buffer(
       device,
-      80L,
+      96L,
       mesh.name() + "-material-ubo",
     )
     let bind_group = mesh_bind_group(
@@ -447,7 +448,9 @@ fn RenderTask::shader_for(
   textured : Bool,
 ) -> @gpu.ShaderModule {
   let key = (if disable_lighting { "unlit" } else { "lit" }) +
-    (if textured { "-tex" } else { "-plain" })
+    (if textured { "-tex" } else { "-plain" }) +
+    "-" +
+    max_lights().to_string()
   for entry in gpu.shaders {
     if entry.0 == key {
       return entry.1

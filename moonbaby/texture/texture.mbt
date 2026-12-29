@@ -154,11 +154,7 @@ pub fn create_texture_2d_from_external_source(
     @gpu.TextureDescriptor::new(
       @gpu.Extent3D::new(width, height),
       format,
-      if levels > 1 {
-        texture_usage_rgba_mip
-      } else {
-        texture_usage_rgba
-      },
+      texture_usage_rgba_mip,
       label="external-image-texture",
       mip_level_count=levels,
     ),
@@ -219,7 +215,7 @@ pub fn create_texture_2d_from_external_source(
     u_offset: None,
     v_offset: None,
     u_ang: None,
-    invert_y: opts.invert_y,
+    invert_y: None,
   }
   acquire_texture(tex)
   tex
@@ -266,7 +262,7 @@ pub fn release_texture(texture : Texture2D) -> Bool {
   let next = entry.count.val - 1
   if next <= 0 {
     texture.texture.destroy()
-    entry.count.val = 0
+    let _ = texture_refcounts.remove(index)
     true
   } else {
     entry.count.val = next

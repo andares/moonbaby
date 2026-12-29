@@ -19,10 +19,10 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 125 |
+| ported | 126 |
 | partial | 68 |
 | skipped | 0 |
-| deferred | 2069 |
+| deferred | 2068 |
 
 Divergences registered: 83 (`docs/divergences.md`)
 
@@ -255,7 +255,7 @@ Library packages scanned: 6
 | ClearCoatProps | interface | — | deferred:S3+ | — | — |
 | clearFgEventBus | function | — | deferred:S3+ | — | — |
 | clearPbrLocalEnvironment | function | — | deferred:S3+ | — | — |
-| clearSamplerCache | function | — | deferred:S3+ | — | — |
+| clearSamplerCache | function | @andares/moonbaby/texture.clear_sampler_cache | ported | andares/moonbaby/texture | moonbaby/core/engine_test.mbt |
 | clearSprite2DLayer | function | — | deferred:S3+ | — | — |
 | clearSpriteAnimations | function | — | deferred:S3+ | — | — |
 | clearStorageBuffer | function | — | deferred:S3+ | — | — |

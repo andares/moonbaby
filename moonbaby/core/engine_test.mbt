@@ -177,12 +177,14 @@ test "on_engine_gpu_error fans out uncaptured errors until removed" {
 test "dispose_engine releases the surface and the device once" {
   let mock = @mock.MockBackend::new()
   let engine = make_engine(mock)
+  let _ = @texture.get_or_create_sampler(engine.device)
   let surface = engine.surfaces[0]
   @core.dispose_engine(engine)
   assert_eq(engine.surfaces.length(), 0)
   assert_eq(surface.contexts.length(), 0)
   let log = mock.log()
   assert_true(log.contains("surface_unconfigure|"))
+  assert_true(log.contains("resource_release(kind=sampler"))
   assert_true(log.contains("device_destroy|"))
   @core.dispose_engine(engine)
   assert_eq(mock.log().split("device_destroy|").count(), 2)

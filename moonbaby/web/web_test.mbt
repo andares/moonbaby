@@ -59,6 +59,13 @@ extern "js" fn fake_install() -> Unit =
   #|        createBindGroup() { return {}; },
   #|        createRenderPipeline() { return { getBindGroupLayout() { return {}; } }; },
   #|        createSampler() { return {}; },
+  #|        pushErrorScope() {},
+  #|        popErrorScope() {
+  #|          if (state.mode === 'upload-reject') return rejectWith(new Error('pop failed'));
+  #|          return state.mode === 'upload-error'
+  #|            ? resolveWith({ name: 'GPUValidationError', message: 'upload failed' })
+  #|            : resolveWith(null);
+  #|        },
   #|        createCommandEncoder() {
   #|          return {
   #|            beginRenderPass() {

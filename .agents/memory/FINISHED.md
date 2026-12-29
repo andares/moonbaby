@@ -12,7 +12,7 @@
 - `moonbaby/mesh` 新增 ground / plane / torus 数据工厂与选项；`core` 新增 `create_ground` / `create_plane` / `create_torus`、`create_mesh_from_data` 真正上传 UV、点光/聚光与 `set_max_lights`、`set_camera_limits`；自写 standard WGSL 加 diffuse 纹理采样、Blinn-Phong 高光、环境光、alpha 裁剪与点/聚光衰减，材质/纹理 build-time 变化重建 bind group/管线。
 - `moonbaby/material` `StandardMaterialProps` 扩展 specular/ambient/diffuse 纹理/uv 变换/alpha 裁剪；`moonbaby/web` `attach_control` 加右键平移、触控单指旋转/双指捏合与 `AttachControlOptions`，并新增 `create_texture_2d_from_external_image`。
 - demo 与验收：`demo/02-lit-sphere`（纹理球+地面+圆环、四种灯光、轨道/平移/捏合 + limits），`tools/check_demo.sh` 支持多 demo（默认 `01-clear 02-lit-sphere`；02 额外断言中心像素带色彩证明纹理采样），截图存 `demo/02-lit-sphere/screenshot.png`；`tools/check_pure_layers.sh` / `tools/ci.sh` 纳入 `texture`。
-- 差异与清单：`docs/divergences.md` 更新既有行、退役 DIV-012、新增 DIV-077–DIV-085；`docs/parity.md` 125 `ported` + 68 `partial`；`docs/demos.md`、README 英中（含 demo 用法）、PORTING、SKILL、`specs/PLAN.md`、ARCHITECTURE/FUTURE 同步。
+- 差异与清单：`docs/divergences.md` 更新既有行、退役 DIV-012、新增 DIV-077–DIV-085；`docs/parity.md` 126 `ported` + 68 `partial`；`docs/demos.md`、README 英中（含 demo 用法）、PORTING、SKILL、`specs/PLAN.md`、ARCHITECTURE/FUTURE 同步。
 - 验证：js 测试、纯层 wasm-gc 155/155、全部库包 100% 分支覆盖、纯层门、parity 8/8 与生成物复现、无头 Chrome 冒烟与两个 demo 检查通过。
 
 ### 2026-12-30 — S2 补漏收口：`IWorldMatrixProvider` / `IParentable` 父级体系、相机层级与审查残留修复

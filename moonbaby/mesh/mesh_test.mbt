@@ -299,11 +299,13 @@ test "create_ground_data honours width/height/subdivisions/uvScale" {
   }
   assert_true(close(sum(ground.positions), 0.0, 1.0e-6))
   assert_eq(sum_int(ground.indices), 96)
-  // A non-positive subdivision count clamps to 1 (upstream would divide by 0).
-  let clamped = @mesh.create_ground_data(
+  // Upstream does not clamp: zero subdivisions produce one NaN vertex.
+  let degenerate = @mesh.create_ground_data(
     options=@mesh.GroundOptions::new(subdivisions=0),
   )
-  assert_eq(clamped.vertex_count, 4)
+  assert_eq(degenerate.vertex_count, 1)
+  assert_eq(degenerate.index_count, 0)
+  assert_true(degenerate.positions[0].is_nan())
 }
 
 ///|
@@ -370,8 +372,10 @@ test "create_torus_data matches upstream torus defaults and options" {
   for i in 0..<12 {
     assert_eq(small.indices[i], [0, 1, 5, 1, 6, 5, 1, 2, 6, 2, 7, 6][i])
   }
-  let clamped = @mesh.create_torus_data(
+  let degenerate = @mesh.create_torus_data(
     options=@mesh.TorusOptions::new(tessellation=0),
   )
-  assert_eq(clamped.vertex_count, 4)
+  assert_eq(degenerate.vertex_count, 1)
+  assert_eq(degenerate.index_count, 6)
+  assert_true(degenerate.positions[0].is_nan())
 }

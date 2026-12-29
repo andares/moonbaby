@@ -62,11 +62,14 @@ pub fn create_texture_2d_from_external_image(
     }
   }
   let (width, height) = size
+  let device = engine.device
+  device.push_error_scope(@gpu.ErrorFilter::Validation)
+  device.push_error_scope(@gpu.ErrorFilter::OutOfMemory)
   let source_handle = @gpu_js.external_image(source)
   let texture = match options {
     Some(opts) =>
       try! @texture.create_texture_2d_from_external_source(
-        engine.device,
+        device,
         source_handle,
         width,
         height,
@@ -74,11 +77,38 @@ pub fn create_texture_2d_from_external_image(
       )
     None =>
       try! @texture.create_texture_2d_from_external_source(
-        engine.device,
-        source_handle,
-        width,
-        height,
+        device, source_handle, width, height,
       )
   }
-  on_done(texture)
+  // The upload is already recorded; the caller retains ownership of the DOM
+  // source itself, but not of our backend registration.
+  source_handle.release()
+  let report_rejection = fn(err : @gpu.GpuError) {
+    on_error(@core.MoonbabyError::gpu(err))
+  }
+  let finish = fn(
+    validation_error : @gpu.GpuError?,
+    memory_error : @gpu.GpuError?,
+  ) {
+    let captured = match validation_error {
+      Some(err) => Some(err)
+      None => memory_error
+    }
+    match captured {
+      Some(err) => {
+        let _ = @texture.release_texture(texture)
+        on_error(@core.MoonbabyError::gpu(err))
+      }
+      None => on_done(texture)
+    }
+  }
+  device.pop_error_scope(
+    on_done=fn(memory_error) {
+      device.pop_error_scope(
+        on_done=fn(validation_error) { finish(validation_error, memory_error) },
+        on_error=report_rejection,
+      )
+    },
+    on_error=report_rejection,
+  )
 }

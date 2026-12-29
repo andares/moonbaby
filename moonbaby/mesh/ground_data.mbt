@@ -13,7 +13,7 @@ pub fn create_ground_data(options? : GroundOptions) -> GroundData {
   }
   let width = opts.width.unwrap_or(1.0)
   let height = opts.height.unwrap_or(1.0)
-  let subdivisions = Int32::max(1, opts.subdivisions.unwrap_or(1))
+  let subdivisions = opts.subdivisions.unwrap_or(1)
   let cols = subdivisions + 1
   let vertex_count = cols * cols
   let index_count = subdivisions * subdivisions * 6

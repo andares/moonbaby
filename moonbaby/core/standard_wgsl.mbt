@@ -9,8 +9,7 @@
 let standard_wgsl_common_prelude : String =
   #|struct SceneUniforms { viewProjection: mat4x4<f32>, vEyePosition: vec4<f32>, }
   #|struct LightEntry { vLightData: vec4<f32>, vLightDiffuse: vec4<f32>, vLightSpecular: vec4<f32>, vLightDirection: vec4<f32>, }
-  #|struct MeshUniforms { world: mat4x4<f32>, lc: u32, li: array<vec4<u32>, 4>, }
-  #|struct MatUniforms { dc: vec4<f32>, sc: vec4<f32>, ec: vec4<f32>, ac: vec4<f32>, uv: vec4<f32>, }
+  #|struct MatUniforms { dc: vec4<f32>, sc: vec4<f32>, ec: vec4<f32>, ac: vec4<f32>, uv_m: vec4<f32>, uv_t: vec4<f32>, }
   #|@group(0) @binding(0) var<uniform> scene: SceneUniforms;
   #|@group(1) @binding(0) var<uniform> mesh: MeshUniforms;
   #|@group(1) @binding(1) var<uniform> mat: MatUniforms;
@@ -41,7 +40,7 @@ let standard_wgsl_vertex_textured : String =
   #|  out.vp = worldPos4.xyz;
   #|  let normalWorld = mat3x3<f32>(mesh.world[0].xyz, mesh.world[1].xyz, mesh.world[2].xyz);
   #|  out.vn = normalize(normalWorld * normal);
-  #|  out.vu = uv * mat.uv.xy + mat.uv.zw;
+  #|  out.vu = vec2<f32>(dot(mat.uv_m.xy, uv), dot(mat.uv_m.zw, uv)) + mat.uv_t.xy;
   #|  out.clipPos = scene.viewProjection * worldPos4;
   #|  return out;
   #|}
@@ -167,7 +166,11 @@ fn standard_wgsl(
   let lights_struct = "struct LightsUniforms { count: u32, _p0: u32, _p1: u32, _p2: u32, lights: array<LightEntry, " +
     max_lights.to_string() +
     ">, }\n"
+  let mesh_struct = "struct MeshUniforms { world: mat4x4<f32>, lc: u32, li: array<vec4<u32>, " +
+    ((max_lights + 3) / 4).to_string() +
+    ">, }\n"
   let prelude = standard_wgsl_common_prelude +
+    mesh_struct +
     lights_struct +
     "@group(0) @binding(1) var<uniform> lights: LightsUniforms;\n"
   let output = if textured {

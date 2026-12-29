@@ -47,7 +47,7 @@ S0 (skeleton), S1 (math + GPU contract/backends), S2 (core rendering loop) and S
 - `andares/moonbaby/web` — js-only DOM boundary: `create_engine(canvas : JsValue, options?, on_done~, on_error~)` (sizes canvas from CSS px × DPR clamped by `max_device_pixel_ratio`), `start_engine` / `stop_engine` (rAF loop; delta in ms: first frame 0, else `now - lastTime` or 16.667), `resize_engine`, `set_engine_size`, `attach_control(camera, canvas, scene?, options?) -> () -> Unit` (left-drag orbit, right-drag panning, wheel zoom, touch pinch, inertia via `on_before_render` when `scene` given, `AttachControlOptions` predicates/mappings; returned cleanup is idempotent), `create_texture_2d_from_external_image(engine, source : JsValue, options?, on_done~, on_error~)`, `get_canvas_by_id`, `bind_surface_canvas`.
 - `andares/moonkit/js` — JS bridge: `JsValue`, `bytes_of_array_buffer`, `JsPromise::{then, on_error}`.
 
-Coverage snapshot (2026-12-30): 125 upstream symbols `ported` and 68 `partial` in `docs/parity.md`. Every registered upstream difference lives in `docs/divergences.md` (stable `DIV-xxx` ids).
+Coverage snapshot (2026-12-30): 126 upstream symbols `ported` and 68 `partial` in `docs/parity.md`. Every registered upstream difference lives in `docs/divergences.md` (stable `DIV-xxx` ids).
 
 ### Minimal S2 scene (pure MoonBit app)
 

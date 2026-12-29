@@ -35,6 +35,7 @@ pub struct ArcRotateCamera {
   mut upper_beta_limit : Double?
   mut lower_radius_limit : Double?
   mut upper_radius_limit : Double?
+  mut limits_hook_installed : Bool
   dirty : DirtyFlag
   world_matrix : @math.Mat4
   mut world_matrix_version : Int32
@@ -87,6 +88,7 @@ pub fn create_arc_rotate_camera(
     upper_beta_limit: None,
     lower_radius_limit: None,
     upper_radius_limit: None,
+    limits_hook_installed: false,
     dirty,
     world_matrix: @math.create_identity_mat4(),
     world_matrix_version: 0,
@@ -109,53 +111,74 @@ pub fn ArcRotateCamera::set_name(
 /// place, zeroing the matching inertial offset when a bound is hit so momentum
 /// cannot keep driving into the wall (upstream `clampCameraToLimits`).
 fn ArcRotateCamera::clamp_to_limits(self : ArcRotateCamera) -> Unit {
-  match self.lower_radius_limit {
+  if !self.limits_hook_installed {
+    return
+  }
+  let radius_clamped = match self.lower_radius_limit {
     Some(limit) =>
       if self.radius < limit {
         self.radius = limit
-        self.inertial_radius_offset = 0.0
+        true
+      } else {
+        false
       }
-    None => ()
+    None => false
   }
-  match self.upper_radius_limit {
-    Some(limit) =>
-      if self.radius > limit {
-        self.radius = limit
-        self.inertial_radius_offset = 0.0
-      }
-    None => ()
+  if radius_clamped {
+    self.inertial_radius_offset = 0.0
+  } else {
+    match self.upper_radius_limit {
+      Some(limit) =>
+        if self.radius > limit {
+          self.radius = limit
+          self.inertial_radius_offset = 0.0
+        }
+      None => ()
+    }
   }
-  match self.lower_beta_limit {
+  let beta_clamped = match self.lower_beta_limit {
     Some(limit) =>
       if self.beta < limit {
         self.beta = limit
-        self.inertial_beta_offset = 0.0
+        true
+      } else {
+        false
       }
-    None => ()
+    None => false
   }
-  match self.upper_beta_limit {
-    Some(limit) =>
-      if self.beta > limit {
-        self.beta = limit
-        self.inertial_beta_offset = 0.0
-      }
-    None => ()
+  if beta_clamped {
+    self.inertial_beta_offset = 0.0
+  } else {
+    match self.upper_beta_limit {
+      Some(limit) =>
+        if self.beta > limit {
+          self.beta = limit
+          self.inertial_beta_offset = 0.0
+        }
+      None => ()
+    }
   }
-  match self.lower_alpha_limit {
+  let alpha_clamped = match self.lower_alpha_limit {
     Some(limit) =>
       if self.alpha < limit {
         self.alpha = limit
-        self.inertial_alpha_offset = 0.0
+        true
+      } else {
+        false
       }
-    None => ()
+    None => false
   }
-  match self.upper_alpha_limit {
-    Some(limit) =>
-      if self.alpha > limit {
-        self.alpha = limit
-        self.inertial_alpha_offset = 0.0
-      }
-    None => ()
+  if alpha_clamped {
+    self.inertial_alpha_offset = 0.0
+  } else {
+    match self.upper_alpha_limit {
+      Some(limit) =>
+        if self.alpha > limit {
+          self.alpha = limit
+          self.inertial_alpha_offset = 0.0
+        }
+      None => ()
+    }
   }
 }
 
@@ -542,7 +565,8 @@ pub fn ArcRotateCameraLimits::new(
 /// Configure orbit/zoom limits on an `ArcRotateCamera`: stores the provided
 /// bounds, clamps the current pose into range immediately (zeroing inertia at
 /// the hit bound) and makes the alpha/beta/radius setters self-clamp, matching
-/// upstream `setCameraLimits`. Returns a disposer that clears the limits.
+/// upstream `setCameraLimits`. Returns a disposer that removes the self-clamp
+/// hook while retaining the stored bounds, like upstream.
 pub fn set_camera_limits(
   camera : ArcRotateCamera,
   limits : ArcRotateCameraLimits,
@@ -555,13 +579,7 @@ pub fn set_camera_limits(
   camera.upper_beta_limit = limits.upper_beta_limit
   camera.lower_radius_limit = limits.lower_radius_limit
   camera.upper_radius_limit = limits.upper_radius_limit
+  camera.limits_hook_installed = true
   camera.clamp_to_limits()
-  fn() -> Unit {
-    camera.lower_alpha_limit = None
-    camera.upper_alpha_limit = None
-    camera.lower_beta_limit = None
-    camera.upper_beta_limit = None
-    camera.lower_radius_limit = None
-    camera.upper_radius_limit = None
-  }
+  fn() -> Unit { camera.limits_hook_installed = false }
 }

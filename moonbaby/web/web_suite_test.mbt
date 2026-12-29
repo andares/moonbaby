@@ -687,3 +687,32 @@ test "create_texture_2d_from_external_image bridges browser image sources" {
   }
   @core.dispose_engine(engine)
 }
+
+///|
+test "external image upload failures reach on_error" {
+  setup()
+  let engine = make_web_engine(fake_make_canvas("gpu", 200, 100))
+  fake_set_mode("upload-error")
+  let done : Array[String] = []
+  let errors : Array[String] = []
+  @web.create_texture_2d_from_external_image(
+    engine,
+    fake_set_external_image("width,4,2"),
+    on_done=fn(_texture) { done.push("ok") },
+    on_error=fn(err) { errors.push(@core.decode_error(err)) },
+  )
+  assert_eq(done.length(), 0)
+  assert_eq(errors.length(), 1)
+  assert_true(errors[0].contains("upload failed"))
+  fake_set_mode("upload-reject")
+  @web.create_texture_2d_from_external_image(
+    engine,
+    fake_set_external_image("width,4,2"),
+    on_done=fn(_texture) { done.push("ok") },
+    on_error=fn(err) { errors.push(@core.decode_error(err)) },
+  )
+  assert_eq(errors.length(), 2)
+  assert_true(errors[1].contains("pop failed"))
+  fake_set_mode("ok")
+  @core.dispose_engine(engine)
+}

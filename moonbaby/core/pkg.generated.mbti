@@ -143,6 +143,7 @@ pub struct ArcRotateCamera {
   mut upper_beta_limit : Double?
   mut lower_radius_limit : Double?
   mut upper_radius_limit : Double?
+  mut limits_hook_installed : Bool
   dirty : DirtyFlag
   world_matrix : FixedArray[Double]
   mut world_matrix_version : Int32

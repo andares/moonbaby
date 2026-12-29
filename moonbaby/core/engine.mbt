@@ -296,6 +296,7 @@ pub fn dispose_engine(engine : EngineContext) -> Unit {
     surface.surface.unconfigure()
   }
   engine.surfaces.clear()
+  @texture.clear_sampler_cache(engine.device)
   engine.device.destroy()
   engine.gpu_error_handlers.clear()
   engine.current_encoder = None

@@ -30,18 +30,18 @@ pub fn TextureError::message(self : TextureError) -> String {
 /// and optional per-texture UV transform. The UV transform fields are
 /// build-time (mutating them after a pipeline is built requires a rebuild,
 /// matching upstream), see `docs/divergences.md`.
-pub struct Texture2D {
+pub(all) struct Texture2D {
   texture : @gpu.Texture
   view : @gpu.TextureView
   sampler : @gpu.Sampler
   width : Int32
   height : Int32
-  u_scale : Double?
-  v_scale : Double?
-  u_offset : Double?
-  v_offset : Double?
-  u_ang : Double?
-  invert_y : Bool?
+  mut u_scale : Double?
+  mut v_scale : Double?
+  mut u_offset : Double?
+  mut v_offset : Double?
+  mut u_ang : Double?
+  mut invert_y : Bool?
 }
 
 ///|

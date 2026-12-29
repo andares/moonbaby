@@ -55,7 +55,7 @@ test "textured mesh renders with the texture pipeline and uv stream" {
   assert_true(log.contains("create_shader_module(label=standard-lit-tex"))
   assert_true(log.contains("render_pass_set_vertex_buffer(slot=2"))
   assert_true(log.contains("standard-lit-cull-tex-bgra8unorm-4"))
-  assert_true(log.contains("queue_write_buffer(offset=0,data=80"))
+  assert_true(log.contains("queue_write_buffer(offset=0,data=96"))
   let binds_before = count_of(
     log, "create_bind_group(label=textured-bind-group",
   )
@@ -151,7 +151,7 @@ test "unlit textured and textured-without-uv materials pick their variants" {
 }
 
 ///|
-test "external-image textures with invert_y drive the uv transform" {
+test "external-image invert_y uploads once without a second shader flip" {
   let f = fixture()
   let texture = try! @texture.create_texture_2d_from_external_source(
     f.engine.device,
@@ -163,6 +163,7 @@ test "external-image textures with invert_y drive the uv transform" {
       invert_y=true,
     ),
   )
+  assert_true(texture.invert_y is None)
   let mesh = textured_mesh(f.engine, texture)
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
   @core.add_to_scene(
@@ -235,4 +236,52 @@ test "core mesh factories build ground, plane and torus with uv buffers" {
   let before_plain = count_of(mock.log(), "buffer_destroy")
   @core.remove_from_scene(scene, @core.SceneEntity::Mesh(plain))
   assert_eq(count_of(mock.log(), "buffer_destroy"), before_plain + 3)
+}
+
+///|
+test "set_max_lights above 16 sizes mesh and lights UBOs dynamically" {
+  @core.set_max_lights(20)
+  let f = fixture()
+  let mesh = lit_mesh(f.engine, "many-lights")
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
+  for _ in 0..<17 {
+    let light = @core.create_point_light({ x: 1.0, y: 2.0, z: 3.0, })
+    @core.add_to_scene(
+      f.scene,
+      @core.SceneEntity::Light(@core.Light::Point(light)),
+    )
+  }
+  with_camera(f.scene)
+  @core.register_scene(f.scene)
+  @core.render_frame(f.engine, 16.0)
+  let log = f.mock.log()
+  assert_eq(f.engine.draw_call_count, 1)
+  assert_true(log.contains("create_buffer(size=160,usage=72"))
+  assert_true(log.contains("queue_write_buffer(offset=0,data=160"))
+  assert_true(log.contains("queue_write_buffer(offset=0,data=1296"))
+  @core.set_max_lights(16)
+}
+
+///|
+test "changing a texture's own transform rebuilds its bind group" {
+  let f = fixture()
+  let texture = make_texture(f.engine)
+  let mesh = textured_mesh(f.engine, texture)
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
+  with_camera(f.scene)
+  @core.register_scene(f.scene)
+  @core.render_frame(f.engine, 16.0)
+  let before = count_of(
+    f.mock.log(),
+    "create_bind_group(label=textured-bind-group",
+  )
+  texture.u_scale = Some(2.0)
+  texture.v_offset = Some(0.5)
+  texture.u_ang = Some(0.25)
+  texture.invert_y = Some(true)
+  @core.render_frame(f.engine, 16.0)
+  assert_eq(
+    count_of(f.mock.log(), "create_bind_group(label=textured-bind-group"),
+    before + 1,
+  )
 }

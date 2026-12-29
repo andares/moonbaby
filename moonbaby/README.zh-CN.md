@@ -25,7 +25,7 @@ moonbaby 是 [Babylon Lite](https://doc.babylonjs.com/lite/) 的 MoonBit 移植�
 - `andares/moonbaby/web` —— js-only DOM 边界（`create_engine(canvas, …)`、`start_engine` / `stop_engine`、`resize_engine` / `set_engine_size`、`attach_control` 旋转/平移/滚轮/触控捏合 + 惯性 + `AttachControlOptions`、`create_texture_2d_from_external_image`）。
 - `andares/moonkit/js` —— 工具包（`JsValue` 与 `JsPromise` 桥）。
 
-demo：`demo/00-smoke`（清屏与像素回读）、`demo/01-clear`（带光照的球和方块、4x MSAA、轨道相机）与 **`demo/02-lit-sphere`**（带纹理的 Standard 球 + 地面 + 圆环、高光、四种灯光、支持平移/捏合/边界限制的轨道相机，由 `tools/check_demo.sh` 验证）。接口覆盖：[docs/parity.md](../docs/parity.md) 中 **125 个 `ported` + 68 个 `partial`**（68 个带已登记的上游差异；所有差异见 [docs/divergences.md](../docs/divergences.md)）。其它清单：工具库 [docs/toolkit.md](../docs/toolkit.md)、demo [docs/demos.md](../docs/demos.md)。移植约定：[PORTING.md](./PORTING.md)。
+demo：`demo/00-smoke`（清屏与像素回读）、`demo/01-clear`（带光照的球和方块、4x MSAA、轨道相机）与 **`demo/02-lit-sphere`**（带纹理的 Standard 球 + 地面 + 圆环、高光、四种灯光、支持平移/捏合/边界限制的轨道相机，由 `tools/check_demo.sh` 验证）。接口覆盖：[docs/parity.md](../docs/parity.md) 中 **126 个 `ported` + 68 个 `partial`**（68 个带已登记的上游差异；所有差异见 [docs/divergences.md](../docs/divergences.md)）。其它清单：工具库 [docs/toolkit.md](../docs/toolkit.md)、demo [docs/demos.md](../docs/demos.md)。移植约定：[PORTING.md](./PORTING.md)。
 
 移植按十阶段计划推进，见 [docs/plan-v2.md](../docs/plan-v2.md)（S0–S9）。下一阶段为 S4（PBR 核心 + WGSL 组合器；见 `specs/PLAN.md`）。
 

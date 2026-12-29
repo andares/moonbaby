@@ -176,6 +176,7 @@ PixelsTexture2DOptions|interface|andares/moonbaby/texture|PixelsTexture2DOptions
 ExternalImageTexture2DOptions|interface|andares/moonbaby/texture|ExternalImageTexture2DOptions|moonbaby/texture/texture_test.mbt
 createTexture2DFromPixels|function|andares/moonbaby/texture|create_texture_2d_from_pixels|moonbaby/texture/texture_test.mbt
 createTexture2DFromExternalImage|function|andares/moonbaby/web|create_texture_2d_from_external_image|moonbaby/web/web_suite_test.mbt
+clearSamplerCache|function|andares/moonbaby/texture|clear_sampler_cache|moonbaby/core/engine_test.mbt
 acquireTexture|function|andares/moonbaby/texture|acquire_texture|moonbaby/texture/texture_test.mbt
 releaseTexture|function|andares/moonbaby/texture|release_texture|moonbaby/texture/texture_test.mbt
 cloneTexture2D|function|andares/moonbaby/texture|clone_texture_2d|moonbaby/texture/texture_test.mbt

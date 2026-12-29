@@ -11,7 +11,7 @@ pub fn create_torus_data(options? : TorusOptions) -> TorusData {
   }
   let diameter = opts.diameter.unwrap_or(1.0)
   let thickness = opts.thickness.unwrap_or(0.5)
-  let tessellation = Int32::max(1, opts.tessellation.unwrap_or(16))
+  let tessellation = opts.tessellation.unwrap_or(16)
   let r_major = diameter / 2.0
   let r_tube = thickness / 2.0
   let stride = tessellation + 1
