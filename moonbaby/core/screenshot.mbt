@@ -60,13 +60,16 @@ fn create_capture_staging(device : @gpu.Device, size : Int32) -> @gpu.Buffer {
 
 ///|
 /// Records the readback copy for every queued request into this frame's
-/// encoder. Returns `None` when there is nothing to capture for this frame.
+/// encoder. Returns `None` when there is nothing to capture for this frame, or
+/// when `COPY_SRC` was not enabled before the swapchain texture was acquired
+/// (matching upstream `screenshot-readback.ts` — the queue stays pending and is
+/// serviced on the next frame).
 fn SurfaceContext::service_capture(
   self : SurfaceContext,
   encoder : @gpu.CommandEncoder,
   texture : @gpu.Texture,
 ) -> CaptureBatch? {
-  if self.capture_queue.length() == 0 {
+  if self.capture_queue.length() == 0 || !self.copy_src {
     return None
   }
   let width = self.width
@@ -124,16 +127,22 @@ fn SurfaceContext::finish_capture(
   let _ = self
   batch.staging.map_async_read(
     on_done=fn() {
+      // Read and copy out of the mapped range BEFORE `unmap()`: `unmap()`
+      // detaches the mapped ArrayBuffer, which would zero `mapped.length`
+      // and clear its contents underneath us.
       let mapped = batch.staging.get_mapped_range()
-      batch.staging.unmap()
       let needed = batch.bytes_per_row * batch.height
       if mapped.length() < needed {
+        batch.staging.unmap()
         for request in batch.pending {
           (request.on_error)(
             MoonbabyError::gpu(
               @gpu.GpuError::new(
                 @gpu.GpuErrorKind::Internal,
-                "capture_screenshot: mapped range too small",
+                "capture_screenshot: mapped range " +
+                mapped.length().to_string() +
+                " < " +
+                needed.to_string(),
               ),
             ),
           )
@@ -145,6 +154,7 @@ fn SurfaceContext::finish_capture(
           let column = i % row_bytes
           mapped[row * batch.bytes_per_row + column]
         })
+        batch.staging.unmap()
         let screenshot = Screenshot::{
           width: batch.width,
           height: batch.height,

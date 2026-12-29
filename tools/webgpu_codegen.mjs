@@ -115,6 +115,23 @@ function fieldStatement(jsKey, fieldName, type, structToConv) {
   };
 }
 
+const UNSIGNED_U32_TYPEDEFS = new Set([
+  'GPUSize32',
+  'GPUSize32Out',
+  'GPUStencilValue',
+  'GPUSampleMask',
+  'GPUFlagsConstant',
+  'GPUBufferUsageFlags',
+  'GPUTextureUsageFlags',
+  'GPUShaderStageFlags',
+  'GPUMapModeFlags',
+  'GPUColorWriteFlags',
+]);
+
+function isUnsignedU32Typedef(typeNode) {
+  return !!typeNode && typeNode.kind === 'ref' && UNSIGNED_U32_TYPEDEFS.has(typeNode.name);
+}
+
 function fieldLinesForSpec(model, spec, structToConv) {
   const fields = fieldsForSource(model, spec.source);
   const expIface = spec.sourceIface || spec.source;
@@ -166,6 +183,10 @@ function fieldLinesForSpec(model, spec, structToConv) {
     }
     if (exp.type === 'Array[ConstantEntry]') {
       lines.push(`  set_val(o, "${key}", js_constants(d.${exp.fieldName}))`);
+      continue;
+    }
+    if (exp.type === 'Int32' && isUnsignedU32Typedef(f.type)) {
+      lines.push(`  set_u32(o, "${key}", d.${exp.fieldName})`);
       continue;
     }
     const st = fieldStatement(key, exp.fieldName, exp.type, structToConv);

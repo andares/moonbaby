@@ -188,7 +188,7 @@ extern "js" fn fake_install() -> Unit =
   #|      return { kind: 'bg' };
   #|    },
   #|    createPipelineLayout(desc) { calls.push('createPipelineLayout:' + desc.bindGroupLayouts.length + ':' + (desc.immediateSize === undefined ? 'u' : desc.immediateSize) + ':nulls-' + desc.bindGroupLayouts.filter((x) => x === null).length); return { kind: 'pl' }; },
-  #|    createRenderPipeline(desc) { const vEntry = desc.vertex.entryPoint === undefined ? 'u' : desc.vertex.entryPoint; const vbuf = desc.vertex.buffers.map((b) => b === null ? 'null' : 'laid').join(','); calls.push('createRenderPipeline:' + (desc.depthStencil ? 'depth' : 'nodepth') + ':' + (desc.fragment ? desc.fragment.targets.length : 'nofrag') + ':entry-' + vEntry + ':vbuf-' + vbuf); return { getBindGroupLayout(i) { calls.push('rp.getBindGroupLayout:' + i); return { kind: 'layout' }; } }; },
+  #|    createRenderPipeline(desc) { globalThis.__lastRpDesc = desc; const vEntry = desc.vertex.entryPoint === undefined ? 'u' : desc.vertex.entryPoint; const vbuf = desc.vertex.buffers.map((b) => b === null ? 'null' : 'laid').join(','); calls.push('createRenderPipeline:' + (desc.depthStencil ? 'depth' : 'nodepth') + ':' + (desc.fragment ? desc.fragment.targets.length : 'nofrag') + ':entry-' + vEntry + ':vbuf-' + vbuf); return { getBindGroupLayout(i) { calls.push('rp.getBindGroupLayout:' + i); return { kind: 'layout' }; } }; },
   #|    createComputePipeline(desc) { calls.push('createComputePipeline:' + (desc.compute.entryPoint === undefined ? 'no-entry' : desc.compute.entryPoint) + ':top-' + (desc.entryPoint === undefined ? 'u' : 'bad')); return { getBindGroupLayout(i) { calls.push('cp.getBindGroupLayout:' + i); return { kind: 'layout' }; } }; },
   #|    createRenderPipelineAsync(desc) { calls.push('createRenderPipelineAsync:' + desc.label); return asyncOutcome(() => ({ getBindGroupLayout(i) { calls.push('rpa.getBindGroupLayout:' + i); return { kind: 'layout' }; } })); },
   #|    createComputePipelineAsync(desc) { calls.push('createComputePipelineAsync:' + desc.label); return asyncOutcome(() => ({ getBindGroupLayout(i) { calls.push('cpa.getBindGroupLayout:' + i); return { kind: 'layout' }; } })); },
@@ -1865,4 +1865,47 @@ test "js backend full operation surface" {
 ///|
 fn loose_adapter(gpu : @gpu.Gpu, out : Ref[@gpu.Adapter?]) -> Unit {
   gpu.request_adapter(on_done=fn(a) { out.val = a })
+}
+
+///|
+extern "js" fn last_rp_u32_fields() -> String =
+  #|() => {
+  #|  const d = globalThis.__lastRpDesc;
+  #|  if (!d) return 'none';
+  #|  return d.depthStencil.stencilReadMask + ',' + d.depthStencil.stencilWriteMask + ',' + d.multisample.mask + ':' + (typeof d.depthStencil.stencilReadMask);
+  #|}
+
+///|
+test "unsigned u32 descriptor fields reach WebGPU without Int32 sign extension" {
+  fake_install()
+  let gpu = @js.navigator_gpu().unwrap()
+  let adapter_ref : Ref[@gpu.Adapter?] = { val: None, }
+  gpu.request_adapter(on_done=fn(a) { adapter_ref.val = a })
+  let device_ref : Ref[@gpu.Device?] = { val: None, }
+  adapter_ref.val.unwrap().request_device(on_done=fn(d) { device_ref.val = d })
+  let device = device_ref.val.unwrap()
+  let shader = device.create_shader_module(
+    @gpu.ShaderModuleDescriptor::new("wgsl"),
+  )
+  let _ = device.create_render_pipeline(@gpu.RenderPipelineDescriptor::{
+    label: "u32-masks",
+    layout: None,
+    vertex: @gpu.VertexState::{
+      shader_module: shader,
+      entry_point: None,
+      buffers: [],
+      constants: [],
+    },
+    primitive: @gpu.PrimitiveState::default(),
+    depth_stencil: Some(
+      @gpu.DepthStencilState::new(
+        @gpu.TextureFormat::Depth24Plus,
+        depth_write_enabled=true,
+        depth_compare=@gpu.CompareFunction::GreaterEqual,
+      ),
+    ),
+    multisample: @gpu.MultisampleState::default(),
+    fragment: None,
+  })
+  assert_eq(last_rp_u32_fields(), "4294967295,4294967295,4294967295:number")
 }

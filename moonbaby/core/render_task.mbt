@@ -380,7 +380,7 @@ fn RenderTask::pipeline_for(
     layout: Some(gpu.pipeline_layout),
     vertex: @gpu.VertexState::{
       shader_module,
-      entry_point: Some("main"),
+      entry_point: Some("vs_main"),
       buffers: [Some(positions_layout), Some(normals_layout)],
       constants: [],
     },
@@ -409,7 +409,7 @@ fn RenderTask::pipeline_for(
     },
     fragment: Some(@gpu.FragmentState::{
       shader_module,
-      entry_point: Some("main"),
+      entry_point: Some("fs_main"),
       targets: [Some(@gpu.ColorTargetState::new(format))],
       constants: [],
     }),

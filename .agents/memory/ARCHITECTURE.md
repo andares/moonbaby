@@ -5,24 +5,29 @@
 
 ## Layering
 
-现状（2026-12-30，S1 完成后）：
+现状（2026-12-30，S2 完成后）：
 
 | 单元 | 目录 | 说明 |
 | --- | --- | --- |
-| `andares/moonkit/js` | `moonkit/js/` | 工具库首个包：`JsValue`/`JsPromise`/typed-array 桥（js-only package）；**不依赖** `andares/moonbaby` |
+| `andares/moonkit/js` | `moonkit/js/` | 工具库：`JsValue`/`JsPromise`/typed-array 桥（js-only package）；**不依赖** `andares/moonbaby` |
 | `andares/moonbaby/math` | `moonbaby/math/` | 纯 MoonBit math（Vec2/3/4、Mat4、Quat、Color3/4、Aabb、Ray、Spherical/Polar、Decomposed、Observable*）；js + wasm-gc |
-| `andares/moonbaby/gpu` | `moonbaby/gpu/` | 纯 MoonBit WebGPU 形状契约（全量公开方法/描述符/枚举+flags/`GpuError`/error scope/`GpuAdapterInfo`/`GpuFeatures`/`GpuLimits`/`GpuBackend`/`Surface`/render bundle/external texture）；js + wasm-gc；生成枚举表 `generated_webgpu_enums.mbt` |
-| `andares/moonbaby/gpu/js` | `moonbaby/gpu/js/` | 浏览器 WebGPU 后端（js-only）：生成签名 schema、53 个描述符转换器与 111 个逐 overload 调用/属性壳 + 手写资源表/owner/error scope/Promise 桥 |
-| `andares/moonbaby/gpu/mock` | `moonbaby/gpu/mock/` | 纯 MoonBit 录制型 mock 后端（调用日志 + 注入返回/失败）；js + wasm-gc |
+| `andares/moonbaby/gpu` | `moonbaby/gpu/` | 纯 MoonBit WebGPU 形状契约（句柄/描述符/枚举+flags/错误/能力/`GpuBackend`/`Surface`）；js + wasm-gc |
+| `andares/moonbaby/gpu/js` | `moonbaby/gpu/js/` | 浏览器 WebGPU 后端（js-only）：生成签名 schema、53 个描述符转换器（无符号 u32 字段走 `set_u32`）与 111 个逐 overload 调用壳 + 手写资源表/owner/error scope/Promise 桥 |
+| `andares/moonbaby/gpu/mock` | `moonbaby/gpu/mock/` | 纯 MoonBit 录制型 mock 后端（含 `set_surface_size(w,h)` 让 swapchain 纹理携带尺寸/格式/usage 描述符）；js + wasm-gc |
+| `andares/moonbaby/mesh` | `moonbaby/mesh/` | 纯几何数据工厂（`create_box_data` / `create_sphere_data`）；只依赖 `math`（不依赖 `gpu`）；js + wasm-gc |
+| `andares/moonbaby/material` | `moonbaby/material/` | 纯材质属性（封闭 enum `Material`、`StandardMaterialProps`、`create_standard_material`）；只依赖 `math`；js + wasm-gc |
+| `andares/moonbaby/core` | `moonbaby/core/` | 纯层核心：engine/surface/scene/node(transform)/camera/light/mesh 实体与工厂、frame graph（`FrameGraph`/`Task`/`TaskTarget`/`RenderTask`/`RenderTarget`/`add_task*`/`FrameGraphContext`）、最小 standard WGSL（半球+方向漫反射）、MSAA 1\|4 + `depth24plus` reverse-Z、`render_frame`、`capture_screenshot`、`MoonbabyError`/`decode_error`（生成表 `generated_error_messages.mbt`）；js + wasm-gc |
+| `andares/moonbaby/web` | `moonbaby/web/` | js-only DOM 边界：`create_engine(canvas, …)`、`start_engine`/`stop_engine`（rAF）、`resize_engine`/`set_engine_size`、`attach_control`（轨道+滚轮+惯性）、`get_canvas_by_id`、`bind_surface_canvas`；依赖 `core` / `gpu/js` / `moonkit/js` |
 | `andares/moonbaby`（根包） | `moonbaby/moon.pkg` | 无源码，仅让 `README.mbt.md` 作为可执行文档被 `moon test` 检查；js-only |
-| `andares/moonbaby-demo-smoke` | `demo/00-smoke/main/` | 嵌套 demo 模块：契约 + `gpu/js` 冒烟页（js-only） |
-| 工作区 | `moon.work` | members = `["moonbaby", "moonkit", "demo/00-smoke"]` |
+| `andares/moonbaby-demo-smoke` | `demo/00-smoke/main/` | 冒烟页模块：契约 + `gpu/js`；js-only |
+| `andares/moonbaby-demo-clear` | `demo/01-clear/main/` | S2 第一个真实渲染 demo：球+方块 + 半球/方向光 + 轨道相机 + 每帧 capture 回读写 DOM；依赖 `core`/`web`/`material`/`mesh`（不直接 import `gpu/js`） |
+| 工作区 | `moon.work` | members = `["moonbaby", "moonkit", "demo/00-smoke", "demo/01-clear"]` |
 
-依赖方向：`math`（无依赖）→ `gpu`（条约）→ `gpu/js`（实现，另依赖 `moonkit/js`）/ `gpu/mock`（实现）；上层只依赖 `gpu` 契约。模块 `moonbaby/moon.mod` `supported_targets = "+js+wasm-gc"`（`preferred_target = "js"`）；js 专属包在包级声明 `supported_targets = "js"`；纯层禁 JS/DOM 泄漏由 `tools/check_pure_layers.sh` 检查（AGENTS 硬规则 10）。
+依赖方向：`math` → (`mesh`, `material`)；`math` + `gpu` + `mesh` + `material` → `core`（只依赖 `gpu` 契约，不 import `gpu/js`）→ `web`（js-only，另依赖 `gpu/js` 与 `moonkit/js`）；demo 只依赖 `core`/`web`/`material`/`mesh` 与 `moonkit/js`。模块 `moonbaby/moon.mod` `supported_targets = "+js+wasm-gc"`（`preferred_target = "js"`）；`web`、`gpu/js`、`moonkit/js` 在包级声明 `supported_targets = "js"`；纯层门 `tools/check_pure_layers.sh` 覆盖 `math`、`gpu`、`gpu/mock`、`mesh`、`material`、`core`（生成文案表 `generated_error_messages.mbt` 列入 data-only 例外，因为英文错误文案里会提到浏览器 `window`/`document`/`navigator` 字样，但不含任何代码调用）。
 
 模块目录平级的原因（2026-12-29 实测）：`.moonignore` 按目录树继承；moonkit 若嵌套在 moonbaby 模块根内，排除它的规则会让 moonkit 自己的归档为空、不排除则主库归档混入 moonkit 文件。
 
-后续阶段的包分层（计划，未落地）：`docs/plan.md` §6.1，修订见 `docs/plan-v2.md` §6。跨包单向依赖；互引用的实体类型在 S2 起合并进宽包 `core`。第一个真实渲染 demo（`demo/01-clear`）在 S2。
+S3+ 的计划分层（纹理/PBR/loaders 等）见 `docs/plan.md` §6.1 与 `docs/plan-v2.md` §3、§6；S2 实际落地的 `mesh`/`material`/`core`/`web` 划分与理由见 D13。
 
 ## Version baseline
 
@@ -68,6 +73,19 @@
 - **D11 多后端预留为硬约束**（崔总 2026-12-29，S1）：除后端实现包及边界层（`gpu/js`、未来 `gpu/native`、`web`/`facade` 的 JS 边界）外，代码不得使用限定后端/平台的 API（`window`/`document`/`navigator.gpu`/`Promise`/`@js.JsValue`/`extern "js"`/`#external`/DOM 对象）；纯层只用纯 MoonBit 与契约类型、平台能力由调用方注入后端。已写入 `AGENTS.md` 硬规则 10，门：`tools/check_pure_layers.sh`。
 
 ## Investigation archive
+
+- **D12 上游差异唯一登记处 `docs/divergences.md`**（崔总 2026-12-30，原话要求：「与上游实现与调用逻辑明显不一致的地方要定义好一个地方专门记录，这个信息要同步到agents.md，确保贯彻下去，回头要整理文档用」）。Decision：`docs/divergences.md` 固定列表格（10 列、`DIV-xxx` 稳定编号、一行一个上游符号）；`AGENTS.md` 硬规则 11 + 变更影响索引要求实现前登记并同步 `tools/parity-evidence.txt` 与重新生成 `docs/parity.md`；`tools/parity.mbtx` fail-closed 校验该表（重复/格式错/必填列空/上游符号或种类不符/moonbaby 符号不存在/差异类型越界 → 失败）并把「有 evidence + 有 DIV」标为 `partial`（Evidence 列写 `docs/divergences.md#DIV-xxx`），deferred 标记改 `deferred:S3+`。Consequence：整理上游差异文档以 `docs/divergences.md` 为单一事实源，`docs/parity.md` 不手改。
+- **D13 S2 异步与包分层、frame graph 与 DOM 边界**（崔总 2026-12-30，S2 spec 问答确认）。Context：上游 Promise、MoonBit 包不能成环、`Mesh extends SceneNode`、`SceneContext` 持有 `RenderTask`、DOM/rAF 不能进纯层。Decision：① 异步统一回调式（`on_done~`/`on_error~`），S2 无异步工作的 `register_scene`/`render_frame`/`start_engine` 同步；② 包分 `mesh`（纯几何数据）+ `material`（纯材质属性）+ `core`（宽包含 engine/scene/camera/light/transform/Mesh/standard 装配/frame graph）+ `web`（js-only DOM 边界）；③ frame graph 做「公开最小 + 独立图」（公开 `FrameGraph`/`Task`/`RenderTask`/`RenderTarget`/`add_task*`/`FrameGraphContext` 家族，不含后处理/MRT/低层 pass API）；④ standard 最小含半球光 + 方向光漫反射，mesh 工厂只做 box+sphere，MSAA `1 | 4` 默认 4，demo 验收用像素读回 + CDP 拖拽。Consequence：写进 `PORTING.md` 的映射规则（Promise→回调/同步、TypedArray→`FixedArray`、union→enum、interface→trait/struct+`set_*`、错误码→`MoonbabyError`/`decode_error`）对后续阶段继续生效。
+- **D14 S2 spec 三个 open question 拍板**（崔总 2026-12-30，v1 批注原话：「1、需要，demo需要一个可以被用户看到的结果，而不是测试脚本能探知到 2、一次性移植 3、这个可以延后」）。Decision：① `create_default_camera(scene)` 纳入 S2（`core`）；② `decode_error` 一次性移植上游 `error-messages` 全表——实测表长 **1532 条**（0 基 code，不是初稿估的 1535），由 `tools/gen_error_messages.mjs` 直接 import pinned `lib/error-messages.js` 的 `decodeLiteError` 用哨兵参数探测生成 `moonbaby/core/generated_error_messages.mbt`（上游 `${aN}` 存储为 `{aN}` 以避免 JS 模板字符串转义问题，运行时插值；生成物与 `node --test tools/error_messages_generator_test.mjs` 进 `tools/ci.sh`）；③ `attach_control` 的 panning 与键盘方向键延后（S2 只有左键旋转 + 滚轮 + 惯性）。
+
+## S2 实测记录（2026-12-30）
+
+- **无头 Chrome swapchain 上屏（`Page.captureScreenshot`）需要 `--use-vulkan=swiftshader`**：现有四旗标 `--enable-unsafe-webgpu --enable-unsafe-swiftshader --enable-features=Vulkan --use-angle=swiftshader` 下，`surface.getCurrentTexture()` 渲染和 `copyTextureToBuffer` 回读像素完全正确（球心 `246,93,70,255`），但 Chrome 合成器截图里 canvas 全白；加上 `--use-vulkan=swiftshader` 后截图与屏幕显示都正常。只给 `--enable-features=Vulkan`（不带 angle swiftshader）则 device 失效、`mapAsync` 报 `A valid external Instance reference no longer exists`。`tools/check_demo.sh` 已带上完整旗标。
+- **`GPUBuffer.unmap()` 会 detach mapped ArrayBuffer**：调用后 `getMappedRange()` 返回的 `Uint8Array.length` 立即变 `0`。必须先读出/拷贝数据再 `unmap()`（mock 不会 detach，所以只有真 Chrome 能暴露这个 bug）。
+- **WebIDL `unsigned long` 带 `[EnforceRange]` 拒收负 JS number**：`DepthStencilState::new` / `MultisampleState::default()` 默认 `stencilReadMask` / `stencilWriteMask` / `multisample.mask = 0xffffffff`，在 MoonBit `Int32` 里是 `-1`，直接 `from_int` 传给 Chrome 报 `Value is outside the 'unsigned long' value range`。修复：`gpu/js` 生成转换器对无符号 WebGPU typedef（`GPUSize32`/`GPUStencilValue`/`GPUSampleMask`/`GPUFlagsConstant` 等）字段输出 `set_u32`（用 `(v.to_int64() & 0xffffffffL).to_double()` 转为无符号 JS number），已加生成器测试与 `gpu/js` 回归测试。
+- **WGSL 同一模块不能有两个同名入口函数**：vertex 和 fragment 都叫 `main` 会报 `redeclaration of 'main'`；moonbaby 用 `vs_main` / `fs_main`（对应 `RenderPipelineDescriptor.vertex.entry_point` / `fragment.entry_point`）。
+- **MoonBit 实体身份、闭包引用与 `.mbti` 形态**：`physical_equal` 对 `&Trait` trait 对象不成立（每次包装产生不同引用），对闭包与具体 struct 成立；因此 `core` 给实体和 task 分配显式整数 `id` 做身份比较（`remove_from_scene`、`add_task_after`、`unregister_frame_graph_context` 等按 id 匹配）。`pub type A = B` 在 `.mbti` 里写成 `#alias(A)` 放在 `pub struct B` 上方，`pub(open) trait T` 单独成行——`tools/parity.mbtx` 的 `scan_mbti` 已支持二者，并支持 `parity-evidence.txt` 显式 `(pkg, symbol)` 映射（例如上游 `LightBase` → moonbaby `Light` 枚举）。`create_engine` 的 `on_done` 在 `gpu/js` 经真实 Promise 异步触发，Node 测试里要同步断言需用同步 thenable（`{ then(cb, err) {...} }`，同 `gpu/js` 测试）。
+
 
 - 2026-12-29 S0 实测（写进 S0 spec 与 `.agents/implementations/` 记录）：headless Chrome 的 WebGPU canvas swap chain 需要 `--enable-features=Vulkan --use-angle=swiftshader`（否则 configure 后 device 立刻 destroyed，`mapAsync` 报 "A valid external Instance reference no longer exists"）；`--virtual-time-budget` 下 `GPUBuffer.mapAsync` 不会在期限内 resolve，故冒烟用 CDP 实时轮询。
 - 2026-12-29 跨渲染后端调研归档：`docs/research-render-backends.md`（MoonBit 多目标、moonwgpu/wgpu_mbt/moonnaga、Godot RenderingDevice、提前抽象成本）。

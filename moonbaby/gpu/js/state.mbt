@@ -193,6 +193,18 @@ fn set_i32(o : @mjs.JsValue, key : String, v : Int32) -> Unit {
 }
 
 ///|
+/// Unsigned 32-bit value (`GPUSize32` / `GPUFlagsConstant` / `GPUSampleMask` /
+/// `GPUStencilValue`) emitted without a negative JS sign extension, so
+/// defaults such as `0xffffffff` reach WebIDL `unsigned long` as 4294967295.
+fn set_u32(o : @mjs.JsValue, key : String, v : Int32) -> Unit {
+  @mjs.JsValue::set(
+    o,
+    key,
+    @mjs.JsValue::from_double((v.to_int64() & 0xffffffffL).to_double()),
+  )
+}
+
+///|
 fn set_i64(o : @mjs.JsValue, key : String, v : Int64) -> Unit {
   @mjs.JsValue::set(o, key, int64_to_js(v))
 }

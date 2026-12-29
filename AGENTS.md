@@ -11,7 +11,7 @@
 
 `moonbaby` 是把 Babylon Lite（`@babylonjs/lite@1.48.0`，Apache-2.0）优雅的 WebGPU 使用体验带到 MoonBit 的库：原生重写（非绑定），对外 API 严格机械映射上游（snake_case），零 npm 运行时依赖。模块：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 规划 `moonbaby` + `@andares/moonkit`。
 
-当前进度 **S1 已完成**：`math/`（上游全部纯数学符号，js+wasm-gc，91 个 parity 符号 `ported`）、`gpu/` 纯 MoonBit WebGPU 形状契约、`gpu/js` 浏览器后端（由固定 TypeScript AST 解析 pinned `@webgpu/types` 生成完整签名 schema、53 个描述符转换器与 111 个逐 overload 调用/属性壳；手写资源表/owner/error scope/Promise 桥）、`gpu/mock` 录制型 mock、`demo/00-smoke`；CI 含 `.mbti` 签名级完整性门与全部覆盖率/复现/冒烟门，S2 可按 PLAN 启动。方案：`docs/plan.md` + `docs/plan-v2.md`；spec：S0 `specs/moonbit-生态引入-babylon-lite-moonbaby-库方案调研.md`，S1 `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`（并入 `specs/S1-gpu-contract.md`）；S2–S9 每阶段先写 spec。
+当前进度 **S2 已完成**（S0–S2 完成）：`math/`、`gpu/`（纯 MoonBit WebGPU 契约）、`gpu/js`（TS AST 生成 + 手写桥）、`gpu/mock`（录制型 mock）为 S1 交付；S2 新增 `mesh/`（纯几何数据 box/sphere）、`material/`（Standard 材质属性与 `Material` 枚举）、`core/`（engine/scene/camera/light/transform/Mesh + 最小 frame graph + MSAA/depth 渲染闭环 + 截图回读 + 全量 1532 条错误文案表，纯层 js+wasm-gc）、`web/`（js-only DOM 边界：create_engine/start_engine/attach_control 等）与第一个真实渲染 demo `demo/01-clear`（4x MSAA 光照球+方块、轨道相机；`tools/check_demo.sh` 验像素 + CDP 拖拽）。API 覆盖：`parity.md` 中 110 个 `ported` + 56 个 `partial`（上游差异唯一登记在 `docs/divergences.md`，见硬规则 11）。方案：`docs/plan.md` + `docs/plan-v2.md`；S3–S9 每阶段先写 spec（下一步 S3 见 `specs/PLAN.md`）。
 
 ## Hard rules (do not violate)
 
@@ -30,15 +30,17 @@
 ## Commands
 
 ```bash
-tools/ci.sh                                  # 全部门：fmt/check/test/纯层/wasm-gc/覆盖率/parity/生成物/冒烟
+tools/ci.sh                                  # 全部门：fmt/check/test/纯层/wasm-gc/覆盖率/parity/生成物/签名门/冒烟/check_demo
 moon check --target js                       # 类型检查（默认 js）
 moon test --target js --deny-warn            # 单元测试 + doc tests
-moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock   # 纯层测试
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/material moonbaby/core   # 纯层测试
 tools/check_pure_layers.sh                   # 纯层无 JS/DOM 泄漏门
 tools/check_coverage.sh                      # 100% 分支覆盖门（全部库包）
-tools/smoke_chrome.sh                        # 无头 Chrome 冒烟（MOONBABY_SMOKE_OK 51,102,153,255）
-tools/build_demo_site.sh && python3 -m http.server -d _site 8080   # 构建并预览 demo 站点
-tools/fetch_upstream.sh && moon run --target native tools/parity.mbtx   # 重新生成 docs/parity.md
+tools/smoke_chrome.sh                        # 无头 Chrome 冒烟（demo/00-smoke，MOONBABY_SMOKE_OK 51,102,153,255）
+tools/check_demo.sh                          # 无头 Chrome 验 demo/01-clear（像素 + CDP 拖拽轨道相机）
+tools/build_demo_site.sh && python3 -m http.server -d _site 8080   # 构建并预览 demo 站点（/00-smoke/、/01-clear/）
+tools/fetch_upstream.sh && moon run --target native tools/parity.mbtx   # 重新生成 docs/parity.md（含 divergences 校验）
+node tools/gen_error_messages.mjs && node --test tools/error_messages_generator_test.mjs   # 重新生成上游错误文案表
 tools/fetch_webgpu_types.sh && tools/fetch_typescript.sh && node tools/gen_gpu_binding.mjs   # 重新生成 WebGPU 绑定
 node --test tools/webgpu_generator_test.mjs                             # 解析器/生成器/签名门正负测试
 node tools/check_webgpu_surface.mjs                                     # WebGPU 签名级契约完整性门（读 .mbti）
@@ -51,20 +53,26 @@ node tools/check_webgpu_surface.mjs                                     # WebGPU
 ```text
 AGENTS.md                  会话入口与索引（本文件）
 README.md                  软链 → moonbaby/README.mbt.md（GitHub 入口）
-moon.work                  工作区 members = ["moonbaby", "moonkit", "demo/00-smoke"]
+moon.work                  工作区 members = ["moonbaby", "moonkit", "demo/00-smoke", "demo/01-clear"]
 moonbaby/                  andares/moonbaby：moon.mod、moon.pkg（根包，仅 README doc test）、README、LICENSE/NOTICE/PORTING
 moonbaby/math/             纯 MoonBit math（Vec2/3/4, Mat4, Quat, Color, Aabb, Ray, Spherical/Polar, Observable*）
 moonbaby/gpu/              纯 MoonBit WebGPU 形状契约（句柄/描述符/枚举/flags/错误/能力/后端 trait/Surface）
 moonbaby/gpu/js/           JS 后端（js-only）：生成签名 schema/描述符转换/逐 overload 调用壳 + 手写资源表/owner/error scope/Promise 桥
 moonbaby/gpu/mock/         纯 MoonBit 录制型 mock（调用日志 + 注入返回/失败）
+moonbaby/mesh/             纯几何数据工厂（create_box_data / create_sphere_data；js+wasm-gc）
+moonbaby/material/         纯材质属性（Material 枚举、StandardMaterialProps；js+wasm-gc）
+moonbaby/core/             纯层核心渲染闭环（engine/scene/camera/light/transform/Mesh、frame graph、standard WGSL、截图、错误表）
+moonbaby/web/              js-only DOM 边界（create_engine/start_engine/stop_engine/resize_engine/set_engine_size/attach_control）
 moonkit/                   andares/moonkit（平级模块）：moon.mod、LICENSE、README.md、js/
-demo/00-smoke/             纯 MoonBit 冒烟页（契约 + gpu/js；下一个真实 demo 在 S2）
+demo/00-smoke/             纯 MoonBit 冒烟页（契约 + gpu/js）
+demo/01-clear/             S2 第一个真实渲染 demo（球+方块光照、4x MSAA、轨道相机；含 README 与 screenshot.png）
 docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / divergences.md / research-render-backends.md
 skills/moonbaby/SKILL.md   moonbaby skill（babylite skill 的配套）
-tools/                     ci / check_coverage / check_pure_layers / smoke_chrome / build_demo_site / fetch_upstream /
+tools/                     ci / check_coverage / check_pure_layers / smoke_chrome / check_demo / build_demo_site / fetch_upstream /
                            fetch_webgpu_types / fetch_typescript(dev-only) / parity.mbtx / parity-evidence.txt / gen_gpu_binding /
-                           webgpu_schema / webgpu_codegen / webgpu_contract_map / webgpu_generator_test / mbti / check_webgpu_surface
-specs/                     PLAN.md + S0 spec + S1 spec（+ S1-gpu-contract 细则）
+                           webgpu_schema / webgpu_codegen / webgpu_contract_map / webgpu_generator_test / mbti / check_webgpu_surface /
+                           gen_error_messages.mjs / error_messages_generator_test.mjs
+specs/                     PLAN.md + S0 / S1（含收口与 gpu-contract）/ S2 spec
 .agents/                   框架材料：memory/（含必读 MBTDEV.md）、uat/、implementations/、framework/
 .github/workflows/ci.yml   CI 门（跑 tools/ci.sh）
 ```
@@ -89,6 +97,7 @@ specs/                     PLAN.md + S0 spec + S1 spec（+ S1-gpu-contract 细�
 | `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md` | S1 spec（已完成）：math、gpu 契约/js/mock、demo 迁移、CI 门 |
 | `specs/调研制定完全完成s1目标所需要做的工作spec-准备继续实施.md` | S1 收口 spec（已完成）：TypeScript AST 生成式绑定与 `.mbti` 签名级门 | S1 回顾、S2 spec 参照 |
 | `specs/S1-gpu-contract.md` | S1 gpu 契约增补细则（已并入 S1 spec） | gpu 契约细节 |
+| `specs/开始进入第三阶段-先调研做spec-注意这一阶段需要做第一个demo了.md` | S2 spec（核心渲染闭环、差异登记机制、`demo/01-clear`） | S2 回顾、S3 spec 参照 |
 | `docs/plan.md` · `docs/plan-v2.md` · `docs/parity.md` · `docs/toolkit.md` · `docs/demos.md` | 调研报告；三张清单 | 接手、决策、查覆盖 |
 
 ### Memory
@@ -109,6 +118,7 @@ specs/                     PLAN.md + S0 spec + S1 spec（+ S1-gpu-contract 细�
 | 调研/路线/里程碑/风险 | `docs/plan.md` · `docs/plan-v2.md` | `specs/PLAN.md`；拍板后写 `.agents/memory/ARCHITECTURE.md` |
 | 上游 API 实现 | 对应包（`math/` 或后续 `core/`…；`gpu/` 非上游公开 API） | `tools/parity-evidence.txt` + `docs/parity.md` 重新生成 + 测试（100% 分支）+ 阶段切换改 `specs/PLAN.md` |
 | 上游 API 偏离（形状 / 调用逻辑） | `docs/divergences.md`（唯一登记处） | 同一改动里更新 `tools/parity-evidence.txt` + 重新生成 `docs/parity.md`；硬规则 11 |
+| 上游错误文案表 | `tools/gen_error_messages.mjs` | 重跑生成器 → `moonbaby/core/generated_error_messages.mbt`（不手改）；`node --test tools/error_messages_generator_test.mjs`（已串入 `tools/ci.sh`） |
 | gpu 契约/后端操作 | `gpu/`、`gpu/js`、`gpu/mock`（三角色同改）；映射规则改 `tools/webgpu_contract_map.mjs` | 纯层门 + 三包 100% 覆盖；生成器重跑（4 个生成文件）+ 生成器测试 + `tools/check_webgpu_surface.mjs` 签名门 |
 | 新增 `moonkit` 工具包 | `moonkit/<pkg>/` | `docs/toolkit.md` + 100% 覆盖 + 先查 core/x/async/moonbitstack |
 | 新增 demo | `demo/<nn-name>/`（嵌套模块 + `moon.work` 成员） | `docs/demos.md` 行（`tools/build_demo_site.sh` 自动收录） |

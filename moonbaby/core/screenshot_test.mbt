@@ -157,7 +157,7 @@ test "capture_screenshot rejects a mapped range that is too small" {
   @core.render_frame(engine, 16.0)
   assert_eq(errors.length(), 1)
   assert_eq(successes.length(), 0)
-  assert_eq(errors[0], "internal: capture_screenshot: mapped range too small")
+  assert_eq(errors[0], "internal: capture_screenshot: mapped range 4 < 512")
 }
 
 ///|
@@ -187,4 +187,43 @@ test "rendering a context without capture requests records no copy" {
   register_noop_context(engine)
   @core.render_frame(engine, 16.0)
   assert_eq(count_of(mock.log(), "copy_texture_to_buffer"), 0)
+}
+
+///|
+test "a capture queued mid-frame waits for the next frame's COPY_SRC configure" {
+  let mock = @mock.MockBackend::new()
+  mock.set_surface_size(64, 1)
+  mock.set_mapped_bytes(patterned_bytes(64, 1, 256))
+  let engine = make_engine(mock)
+  let scene = @core.create_scene_context(engine.surfaces[0])
+  let shots : Array[@core.Screenshot] = []
+  let queued = Ref::{ val: false, }
+  @core.on_before_render(scene, fn(_delta) {
+    if !queued.val {
+      queued.val = true
+      @core.capture_screenshot(
+        engine.surfaces[0],
+        on_done=fn(shot) { shots.push(shot) },
+        on_error=fn(_err) { () },
+      )
+    }
+  })
+  @core.register_scene(scene)
+  @core.render_frame(engine, 16.0)
+  // Frame 1 queued the request inside on_before_render, AFTER pre_frame had
+  // already acquired the swapchain texture without COPY_SRC: no copy allowed.
+  assert_eq(shots.length(), 0)
+  assert_eq(count_of(mock.log(), "copy_texture_to_buffer"), 0)
+  assert_true(!mock.log().contains("usage=17"))
+  @core.render_frame(engine, 16.0)
+  assert_eq(shots.length(), 1)
+  let log = mock.log()
+  let reconfigure_pos = log.find(
+    "surface_configure(format=bgra8unorm,usage=17,alpha=opaque)|",
+  )
+  let copy_pos = log.find("copy_texture_to_buffer(64x1,aspect=all)|")
+  assert_true(reconfigure_pos is Some(_))
+  assert_true(copy_pos is Some(_))
+  assert_true(reconfigure_pos.unwrap() < copy_pos.unwrap())
+  assert_eq(count_of(log, "copy_texture_to_buffer(64x1,aspect=all)|"), 1)
 }

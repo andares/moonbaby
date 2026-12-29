@@ -332,3 +332,14 @@ test('signature gate catches type, optionality, return, enum, flag and reachabil
   );
   assert.ok(runSurfaceCheck(m10).errors.some((e) => e.includes('BUFFER_USAGE_COPY_DST value mismatch')));
 });
+
+test('unsigned 32-bit WebGPU typedefs emit set_u32 (unsigned JS number, not sign-extended Int32)', () => {
+  const model = loadWebgpuModel(root);
+  const { code } = buildDescriptorsCode(model, '// u32 test\n');
+  assert.ok(code.includes('set_u32(o, "stencilReadMask", d.stencil_read_mask)'));
+  assert.ok(code.includes('set_u32(o, "stencilWriteMask", d.stencil_write_mask)'));
+  assert.ok(code.includes('set_u32(o, "mask", d.mask)'));
+  assert.ok(!code.includes('set_i32(o, "stencilReadMask"'));
+  // Signed Int32 fields (depthBias) still use set_i32, and Int64 (GPUSize64) uses set_i64.
+  assert.ok(code.includes('set_i32(o, "depthBias", d.depth_bias)'));
+});

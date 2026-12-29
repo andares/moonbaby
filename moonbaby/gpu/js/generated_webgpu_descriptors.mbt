@@ -211,7 +211,7 @@ fn js_buffer_descriptor(d : @gpu.BufferDescriptor) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
   set_str(o, "label", d.label)
   set_i64(o, "size", d.size)
-  set_i32(o, "usage", d.usage)
+  set_u32(o, "usage", d.usage)
   set_bool(o, "mappedAtCreation", d.mapped_at_creation)
   o
 }
@@ -241,10 +241,10 @@ fn js_texture_descriptor(d : @gpu.TextureDescriptor) -> @mjs.JsValue {
   set_str(o, "label", d.label)
   set_val(o, "size", js_extent3d(d.size))
   set_i32(o, "mipLevelCount", d.mip_level_count)
-  set_i32(o, "sampleCount", d.sample_count)
+  set_u32(o, "sampleCount", d.sample_count)
   set_val(o, "dimension", @mjs.JsValue::from_string(d.dimension.to_string()))
   set_val(o, "format", @mjs.JsValue::from_string(d.format.to_string()))
-  set_i32(o, "usage", d.usage)
+  set_u32(o, "usage", d.usage)
   set_val(
     o,
     "viewFormats",
@@ -421,7 +421,7 @@ fn js_storage_texture_binding_layout(
 fn js_bind_group_layout_entry(d : @gpu.BindGroupLayoutEntry) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
   set_i32(o, "binding", d.binding)
-  set_i32(o, "visibility", d.visibility)
+  set_u32(o, "visibility", d.visibility)
   set_bind_group_layout_resource_fields(o, d.resource)
   o
 }
@@ -536,7 +536,7 @@ fn js_color_target_state(d : @gpu.ColorTargetState) -> @mjs.JsValue {
     "blend",
     map_opt(d.blend, fn(v : @gpu.BlendState) { js_blend_state(v) }),
   )
-  set_i32(o, "writeMask", d.write_mask)
+  set_u32(o, "writeMask", d.write_mask)
   o
 }
 
@@ -654,8 +654,8 @@ fn js_depth_stencil_state(d : @gpu.DepthStencilState) -> @mjs.JsValue {
   )
   set_val(o, "stencilFront", js_stencil_face_state(d.stencil_front))
   set_val(o, "stencilBack", js_stencil_face_state(d.stencil_back))
-  set_i32(o, "stencilReadMask", d.stencil_read_mask)
-  set_i32(o, "stencilWriteMask", d.stencil_write_mask)
+  set_u32(o, "stencilReadMask", d.stencil_read_mask)
+  set_u32(o, "stencilWriteMask", d.stencil_write_mask)
   set_i32(o, "depthBias", d.depth_bias)
   set_f64(o, "depthBiasSlopeScale", d.depth_bias_slope_scale)
   set_f64(o, "depthBiasClamp", d.depth_bias_clamp)
@@ -666,8 +666,8 @@ fn js_depth_stencil_state(d : @gpu.DepthStencilState) -> @mjs.JsValue {
 /// Generated converter for GPUMultisampleState -> @gpu.MultisampleState.
 fn js_multisample_state(d : @gpu.MultisampleState) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
-  set_i32(o, "count", d.count)
-  set_i32(o, "mask", d.mask)
+  set_u32(o, "count", d.count)
+  set_u32(o, "mask", d.mask)
   set_bool(o, "alphaToCoverageEnabled", d.alpha_to_coverage_enabled)
   o
 }
@@ -920,7 +920,7 @@ fn js_query_set_descriptor(d : @gpu.QuerySetDescriptor) -> @mjs.JsValue {
   let o = @mjs.JsValue::object()
   set_str(o, "label", d.label)
   set_val(o, "type", @mjs.JsValue::from_string(d.type_.to_string()))
-  set_i32(o, "count", d.count)
+  set_u32(o, "count", d.count)
   o
 }
 
@@ -969,7 +969,7 @@ fn js_surface_configuration(
   let o = @mjs.JsValue::object()
   set_val(o, "device", self.lookup(d.device.id))
   set_val(o, "format", @mjs.JsValue::from_string(d.format.to_string()))
-  set_i32(o, "usage", d.usage)
+  set_u32(o, "usage", d.usage)
   set_val(
     o,
     "viewFormats",
@@ -1029,7 +1029,7 @@ fn js_render_bundle_encoder_descriptor(
       @mjs.JsValue::from_string(v.to_string())
     }),
   )
-  set_i32(o, "sampleCount", d.sample_count)
+  set_u32(o, "sampleCount", d.sample_count)
   set_bool(o, "depthReadOnly", d.depth_read_only)
   set_bool(o, "stencilReadOnly", d.stencil_read_only)
   o

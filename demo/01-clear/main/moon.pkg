@@ -1,0 +1,15 @@
+import {
+  "andares/moonbaby/core",
+  "andares/moonbaby/web",
+  "andares/moonbaby/mesh",
+  "andares/moonbaby/material",
+  "andares/moonkit/js",
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "js"
+
+options(
+  link: { "js": { "format": "esm" } },
+)

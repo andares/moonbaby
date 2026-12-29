@@ -2,4 +2,5 @@ members = [
   "moonbaby",
   "moonkit",
   "demo/00-smoke",
+  "demo/01-clear",
 ]

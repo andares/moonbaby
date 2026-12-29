@@ -25,7 +25,7 @@ let standard_wgsl_common : String =
   #|
   #|fn mli(i: u32) -> u32 { return mesh.li[i / 4u][i % 4u]; }
   #|
-  #|@vertex fn main(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>) -> VertexOutput {
+  #|@vertex fn vs_main(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>) -> VertexOutput {
   #|  var out: VertexOutput;
   #|  let worldPos4 = mesh.world * vec4<f32>(position, 1.0);
   #|  out.vp = worldPos4.xyz;
@@ -38,7 +38,7 @@ let standard_wgsl_common : String =
 
 ///|
 let standard_wgsl_lit_fragment : String =
-  #|@fragment fn main(input: VertexOutput) -> @location(0) vec4<f32> {
+  #|@fragment fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
   #|  let normalW = normalize(input.vn);
   #|  var diffuseBase = vec3<f32>(0.0, 0.0, 0.0);
   #|  let lc = min(mesh.lc & 255u, 16u);
@@ -59,7 +59,7 @@ let standard_wgsl_lit_fragment : String =
 
 ///|
 let standard_wgsl_unlit_fragment : String =
-  #|@fragment fn main(input: VertexOutput) -> @location(0) vec4<f32> {
+  #|@fragment fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
   #|  let _unused = input.vn;
   #|  let finalDiffuse = clamp(mat.ec.rgb * mat.dc.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
   #|  return vec4<f32>(finalDiffuse, mat.dc.a);

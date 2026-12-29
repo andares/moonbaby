@@ -5,6 +5,15 @@
 
 ## Summary
 
+### 2026-12-30 — S2 核心渲染闭环与第一个真实 demo（`demo/01-clear`）与差异登记机制
+
+- spec：`specs/开始进入第三阶段-先调研做spec-注意这一阶段需要做第一个demo了.md`（v1 批准，崔总批注 3 条 open question 已落实为 D17–D19 / 架构 D14）；证据见 `.agents/implementations/` 对应 change record。
+- 差异登记机制（崔总追加要求）：`docs/divergences.md` 为上游差异唯一登记处，`AGENTS.md` 硬规则 11 + 变更影响索引；`tools/parity.mbtx` fail-closed 校验登记表并产出 `partial` 状态（`docs/divergences.md#DIV-xxx` 链接）与 `deferred:S3+`（支持 `#alias`、`pub(open) trait`、显式 evidence 符号映射）；`tools/parity-evidence.txt` 维护 evidence。
+- 新包：`moonbaby/mesh`（`create_box_data`/`create_sphere_data` 与上游数值一致）、`moonbaby/material`（`Material` enum + `StandardMaterialProps` + `create_standard_material`）、`moonbaby/core`（engine/surface/scene/node/camera/light/mesh、frame graph 最小集 + `FrameGraphContext`、`standard` 半球+方向漫反射 WGSL、MSAA 1|4 默认 4 + `depth24plus` reverse-Z、`render_frame`、`capture_screenshot`、显式 dispose、`create_default_camera`、`MoonbabyError`/`decode_error` + 生成器全量移植 1532 条上游错误文案表）、`moonbaby/web`（`create_engine`/`start_engine`/`stop_engine`/`resize_engine`/`set_engine_size`/`attach_control`/`get_canvas_by_id`/`bind_surface_canvas`）。
+- demo 与验收：`demo/01-clear`（4x MSAA 光照球和方块 + 轨道相机拖拽/滚轮），`tools/check_demo.sh` 无头 Chrome 实测通过（status `MOONBABY_DEMO01_OK`、中心像素与角像素不同、CDP 拖拽后帧 hash 改变），截图存 `demo/01-clear/screenshot.png`；`tools/check_demo.sh` 已串入 `tools/ci.sh`。
+- 顺带修复 `gpu/js` 真实 WebGPU 暴露的问题：无符号 u32 字段生成 `set_u32`（避免 `0xffffffff` 变成 `-1` 触发 WebIDL EnforceRange 异常）；`core` 修复 mid-frame capture 在 `COPY_SRC` 未配置时提前拷贝（对齐上游 `_swapchainCopySrc` 检查）与 `unmap()` 后再读 mapped 数据的问题。
+- 验证：`tools/ci.sh` 全绿（js/wasm-gc 测试、全部库包 100% 分支覆盖、纯层门、`parity.mbtx` 与生成物复现、WebGPU 生成器/签名门、错误表生成器测试与复现、`demo/00-smoke` 冒烟与 `demo/01-clear` 检查）。
+
 ### 2026-12-30 — S1 收口：生成式 WebGPU 绑定、契约 optional/nullable 语义与签名级验收
 
 - spec：`specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`（并入 `specs/S1-gpu-contract.md`）+ 收口 spec `specs/调研制定完全完成s1目标所需要做的工作spec-准备继续实施.md`；证据见 `.agents/implementations/` 收口 change record。
