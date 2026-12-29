@@ -3,6 +3,7 @@
 > 范围：moonbaby 后续是否/如何从「WebGPU 浏览器直绑」扩展到 Vulkan 等原生 3D 渲染层；Godot 的多后端做法；在一致性要求不高时提前抽象渲染 API 层的成本。
 > 事实基线（均按 2026-12-29 可访问版本核对）：本仓库 S0 状态；上游 `@babylonjs/lite` v1.48.0；MoonBit `moon 0.1.20261218` / `moonc v1.0.0-rc3+59b6157b9`；MoonBit 生态的 `moonbitstack/moonwgpu@0.3.2`、`moonbitstack/moonnaga@0.2.2`、`Milky2018/wgpu_mbt@0.16.2`、`moonbit-community/three@0.2.1`；Godot 4.8 文档与 4.6 源码。
 > 标注：文中的「估算」均为工程量级判断，不是实测；版本相关的「目前」均截至上述日期。
+> 落地状态（2026-12-29）：崔总已确认按本报告建议执行；S1 增补工作项见 `specs/S1-gpu-contract.md`，决策记录见 `.agents/memory/ARCHITECTURE.md` D10。
 
 ---
 
@@ -14,7 +15,7 @@
    - `moonbitstack/moonwgpu` + `moonnaga`：纯 MoonBit 的 WebGPU API + HAL 后端分层，**设计非常好、可当参考/未来依赖**；已有 memory/Vulkan/Metal/GLES 后端，234 个测试在 wasm/wasm-gc/js/native 四目标同跑；但 Vulkan 只做 offscreen（无 surface）、D3D12/web 是桩、**moonnaga 的 SPIR-V 后端目前拒绝 `dpdx/dpdy` 导数、`textureStore`、原子操作、`arrayLength` 等 Babylon Lite 着色器实际使用的特性**。短期不能直接拿它跑完整 PBR/阴影。
 3. **上游 Babylon Lite 没有后端抽象。** 在 `@babylonjs/lite` v1.48.0 的 `packages/babylon-lite/src` 中，1,499 个 `.ts` 文件里有 **252 个文件**直接出现 `GPU*` 类型，313 个文件提到 WGSL，58 个文件直接调 `createRenderPipeline`；`EngineContextInternal` 直接持有 `GPUDevice` / `GPUCanvasContext`。因此跨后端的缝必须由 moonbaby 在移植时自己划；上游另有一个 `@babylonjs/lite-gl`（WebGL2 微引擎）和「backend family」类型契约，但只覆盖 effects/sprites/2D 子集，不是完整 3D 场景引擎，不能当作现成的双后端方案。
 4. **Godot 的答案是「是，但漂亮话少说」。** Godot 4 的 `RenderingDevice`（RD）就是 **WebGPU 同级的低层抽象**，上接 Forward+/Mobile 渲染器，下挂 Vulkan / D3D12 / Metal 驱动（`RenderingDeviceDriver` 接口 + 各 API 驱动）。OpenGL Compatibility 是**另一套不走 RD 的渲染器**。着色器从 GLSL 编到 SPIR-V，再按后端转 DXIL（Mesa NIR）或 MSL（SPIRV-Cross）。**官方 Web 导出仍是 WebAssembly + WebGL2（只有 Compatibility），官方明确说不支持 WebGPU**；Forward+/Mobile 不能上 Web。也就是说，Godot 的多后端能力是「native 多 API」而非「Web 与 native 统一」；它接受功能/画质不完全一致，但仍为此维护约 0.9–1.1 万行的 RD 核心（实现 + 头文件）+ Vulkan/D3D12 各约 6 千行级驱动 + 着色器转译管线。
-5. **如果只要求渲染 API 层的部分一致性，提前抽象的成本不高**——前提是抽象选「WebGPU 形状的 MoonBit 界面」而不是「Vulkan/D3D 通吃的自有模型」。当前 `gpu/gpu.mbt` 约 400 行且是 JS 对象直通；在 S1 全量 WebGPU 绑定落地前定下：纯 MoonBit 句柄/描述符/枚举、后端 trait、`Surface` 独立、核心包不出现 `@js.JsValue`，增量大约是 S1 的 15–30%（估算，主要是类型/句柄层、转换与 mock），不是翻倍，更不是重写。
+5. **如果只要求渲染 API 层的部分一致性，提前抽象的成本不高**——前提是抽象选「WebGPU 形状的 MoonBit 界面」而不是「Vulkan/D3D 通吃的自有模型」。当前 `moonbaby/gpu/gpu.mbt` 约 400 行且是 JS 对象直通；在 S1 全量 WebGPU 绑定落地前定下：纯 MoonBit 句柄/描述符/枚举、后端 trait、`Surface` 独立、核心包不出现 `@js.JsValue`，增量大约是 S1 的 15–30%（估算，主要是类型/句柄层、转换与 mock），不是翻倍，更不是重写。
 6. **「一致性不高」能省什么、不能省什么：**
    - 能省：像素级一致、全功能对等、所有特性都支持、原生窗口首期就要有。
    - 不能省：shader 编译路径、资源生命周期、surface/上下文分离、异步模型差异、格式/limits/能力查询、MoonBit 目标拆分与打包、每后端测试。
@@ -26,9 +27,9 @@
 
 ### 1.1 当前仓库（S0）
 
-- `moon.mod`：`preferred_target = "js"`，`supported_targets = "js"`。
-- `gpu/gpu.mbt`：约 400 行（写作时 403 行），S0 的最小 WebGPU 绑定；类型全是 `#external`（在 JS 后端映射为 `any`），函数内部直接写 JS lambda，例如 `GpuQueue::submit` 的命令缓冲参数是 `@js.JsValue`、`canvas_context(canvas : @js.JsValue)`。
-- `gpu/moon.pkg`：`supported_targets = "js"`，依赖 `andares/moonkit/js`（同样是 `extern "js"` 包）。
+- `moonbaby/moon.mod`：`preferred_target = "js"`，`supported_targets = "js"`。
+- `moonbaby/gpu/gpu.mbt`：约 400 行（写作时 403 行），S0 的最小 WebGPU 绑定；类型全是 `#external`（在 JS 后端映射为 `any`），函数内部直接写 JS lambda，例如 `GpuQueue::submit` 的命令缓冲参数是 `@js.JsValue`、`canvas_context(canvas : @js.JsValue)`。
+- `moonbaby/gpu/moon.pkg`：`supported_targets = "js"`，依赖 `andares/moonkit/js`（同样是 `extern "js"` 包）。
 - `docs/plan-v2.md`：S1 计划做「`gpu` 全量 WebGPU 绑定（spec 生成）+ 录制型 mock」；`docs/plan.md` §6.1 已把 `gpu` 描述为「可替换的 seam」，预期远期接 moonwgpu Hal / native wgpu。
 - 总结：**现在正是画缝的时间点**。`gpu` 还很小，上层还没有大量代码依赖它的具体 JS 形态；到 S1 生成完整绑定后，JS 对象类型和描述符构造会渗透到更多调用点，再改成本会高很多。
 
@@ -174,7 +175,7 @@ math / shader(WGSL 模板与组合) / texture / material / mesh / core / frame_g
 5. **异步/错误模型统一**：浏览器 `requestAdapter` / `requestDevice` / `mapAsync` 是 Promise；native 可以是同步或回调。在契约里统一成 MoonBit 回调/异步接口（或引擎层的 async 接口），由 JS 后端内部桥接 Promise。否则 native 会复制一套控制流。
 6. **WGSL 是唯一 shader 源**：仓库已有的 shader 组合器继续产出 WGSL 字符串；native 后端用 wgpu-native（Naga）或 moonnaga 编译。不要学 Godot 先写 GLSL 再逐后端转译；也不要在 shader 模板里写 JS 特有代码。
 7. **核心包纯净**：`math`、`shader`、`texture`、`material`、`mesh`、`core`、`frame_graph` 等不 import `moonkit/js`、不出现 `extern "js"`；浏览器相关只分布在 `gpu/js`、`web`、`facade`。
-8. **目标拆分**：当前 `moon.mod` / `gpu` / `moonkit/js` 都是 `supported_targets = "js"`。要支持 native，至少需要：
+8. **目标拆分**：当前 `moonbaby/moon.mod` / `moonbaby/gpu` / `moonkit/js` 都是 `supported_targets = "js"`。要支持 native，至少需要：
    - 纯 MoonBit 的 `gpu` 契约包（声明支持所有目标）；
    - `gpu/js`（或按文件 `options(targets)`）只在 js 目标编译；
    - `gpu/native` 只在 native 目标编译并带 `native-stub` / 链接 flags；
@@ -192,7 +193,7 @@ math / shader(WGSL 模板与组合) / texture / material / mesh / core / frame_g
 | 自研 Vulkan 驱动 | 数万行级（不推荐） | 参考 Godot 单 Vulkan 驱动 ~6.6k 行 C++，且还需同步/内存/着色器/窗口 |
 | 完整 cross-backend 引擎验证 | 每后端一套像素/调用回归 + 能力矩阵 | 一致性要求低可只测核心子集，但仍需 CI 矩阵 |
 
-估算依据：当前 `gpu/gpu.mbt` 约 400 行；moonwgpu 的 HAL trait 约 180 行、完整 `types` 6,877 行、memory 后端 849 行、Vulkan 后端 3,705 行 MoonBit + 3,123 行 C。**moonbaby 的规模远小于 Godot**，且不需要自研驱动，所以「接口层 + JS 后端 + mock」是一个周末到数个会话量级的改动，不是重构整个 S1；但它必须从第一版全量绑定开始就按契约写，否则后期会回补。
+估算依据：当前 `moonbaby/gpu/gpu.mbt` 约 400 行；moonwgpu 的 HAL trait 约 180 行、完整 `types` 6,877 行、memory 后端 849 行、Vulkan 后端 3,705 行 MoonBit + 3,123 行 C。**moonbaby 的规模远小于 Godot**，且不需要自研驱动，所以「接口层 + JS 后端 + mock」是一个周末到数个会话量级的改动，不是重构整个 S1；但它必须从第一版全量绑定开始就按契约写，否则后期会回补。
 
 ### 4.3 「一致性要求不高」的边界
 
@@ -216,6 +217,8 @@ math / shader(WGSL 模板与组合) / texture / material / mesh / core / frame_g
 
 ### 5.1 S1 就做「薄抽象」，不等待
 
+> 已确认并整理为 S1 增补工作项：`specs/S1-gpu-contract.md`（2026-12-29）。
+
 在 S1 生成完整 WebGPU 绑定与 mock 的同一阶段：
 
 1. **定义 `gpu` 契约包**（纯 MoonBit，所有目标可编译）：句柄类型、描述符/枚举/flags、能力与 limits、错误、后端 trait、`Surface` 接口。先覆盖 Babylon Lite S2–S4 需要的子集（buffer/texture/sampler/shader module/bind group/pipeline/command encoder/render pass/copy/readback），其余接口按同一模式后续加。
@@ -231,7 +234,7 @@ math / shader(WGSL 模板与组合) / texture / material / mesh / core / frame_g
 - **阶段 N2**：需要窗口时再接 `wgpu_mbt` 的 surface（Linux/Windows 目前它只到描述符级验证，需要补真实窗口测试）；或评估 `moonwgpu` 的 Metal surface（macOS）作为第二实现。
 - **备选纯 MoonBit 路径**：若未来希望不依赖外部 `wgpu_native` 二进制，跟踪 `moonwgpu`+`moonnaga` 的 SPIR-V writer 是否补齐 `dpdx/dpdy`、`textureStore`、原子、`arrayLength`、binding arrays，以及 Vulkan surface；条件满足时再考虑把它作为 `gpu/native` 实现（其 HAL 设计可直接复用）。当前它更适合作为**契约设计的参考实现**，不是首选运行时依赖。
 
-### 5.3 需要崔总拍板的问题
+### 5.3 当时提出、现已确认的问题（2026-12-29：按本报告建议执行）
 
 1. **native 是「近期真实目标」还是「保留未来选项」？** 若只是保留选项：S1 只做契约 + JS 后端 + mock，native 一行实现不写；若近期要做：先选 `wgpu_mbt`（wgpu-native 二进制依赖）还是等/投入纯 MoonBit `moonwgpu` 路线。
 2. **原生首期只做 offscreen/readback 是否接受？** 这能把窗口 surface、平台抽象、rAF 的复杂度推迟，成本大幅下降。
@@ -244,9 +247,9 @@ math / shader(WGSL 模板与组合) / texture / material / mesh / core / frame_g
 
 ### 6.1 本仓库
 
-- `moon.mod`：`preferred_target = "js"`、`supported_targets = "js"`。
-- `gpu/gpu.mbt`（约 400 行）：`#external` 类型 + `extern "js"` 内联；`GpuQueue::submit(command_buffer : @js.JsValue)`、`canvas_context(canvas : @js.JsValue)` 显示 JS 对象直接进入公开层。
-- `gpu/moon.pkg`：`supported_targets = "js"`，import `andares/moonkit/js`。
+- `moonbaby/moon.mod`：`preferred_target = "js"`、`supported_targets = "js"`。
+- `moonbaby/gpu/gpu.mbt`（约 400 行）：`#external` 类型 + `extern "js"` 内联；`GpuQueue::submit(command_buffer : @js.JsValue)`、`canvas_context(canvas : @js.JsValue)` 显示 JS 对象直接进入公开层。
+- `moonbaby/gpu/moon.pkg`：`supported_targets = "js"`，import `andares/moonkit/js`。
 - `docs/plan-v2.md`：S0–S9；S1 = math + gpu 全量绑定 + 录制型 mock；S2–S9 为引擎/材质/加载器/动画/发布。
 - `docs/plan.md` §6.1：原方案已把 `gpu` 标为可替换 seam，并提到远期接 moonwgpu Hal / wgpu_mbt。
 
