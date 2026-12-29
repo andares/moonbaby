@@ -27,14 +27,14 @@ test "mock snapshot and S0 clear/readback call sequence" {
   let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
     label: "clear",
     color_attachments: [
-      @gpu.RenderPassColorAttachment::{
+      Some(@gpu.RenderPassColorAttachment::{
         view: canvas_view,
         resolve_target: None,
         clear_value: @gpu.Color::new(0.2, 0.4, 0.6),
         load_op: @gpu.LoadOp::Clear,
         store_op: @gpu.StoreOp::Store,
         depth_slice: None,
-      },
+      }),
     ],
     depth_stencil_attachment: None,
     occlusion_query_set: None,
@@ -60,14 +60,14 @@ test "mock snapshot and S0 clear/readback call sequence" {
   let pass2 = encoder2.begin_render_pass(@gpu.RenderPassDescriptor::{
     label: "clear-tex",
     color_attachments: [
-      @gpu.RenderPassColorAttachment::{
+      Some(@gpu.RenderPassColorAttachment::{
         view: texture.create_view(),
         resolve_target: None,
         clear_value: @gpu.Color::new(0.2, 0.4, 0.6),
         load_op: @gpu.LoadOp::Clear,
         store_op: @gpu.StoreOp::Store,
         depth_slice: None,
-      },
+      }),
     ],
     depth_stencil_attachment: None,
     occlusion_query_set: None,
@@ -149,13 +149,13 @@ test "mock accepts a depth-only render pass" {
     color_attachments: [],
     depth_stencil_attachment: Some(@gpu.RenderPassDepthStencilAttachment::{
       view: texture.create_view(),
-      depth_clear_value: 1.0,
-      depth_load_op: @gpu.LoadOp::Clear,
-      depth_store_op: @gpu.StoreOp::Store,
+      depth_clear_value: Some(1.0),
+      depth_load_op: Some(@gpu.LoadOp::Clear),
+      depth_store_op: Some(@gpu.StoreOp::Store),
       depth_read_only: false,
-      stencil_clear_value: 0,
-      stencil_load_op: @gpu.LoadOp::Clear,
-      stencil_store_op: @gpu.StoreOp::Discard,
+      stencil_clear_value: Some(0),
+      stencil_load_op: Some(@gpu.LoadOp::Clear),
+      stencil_store_op: Some(@gpu.StoreOp::Discard),
       stencil_read_only: true,
     }),
     occlusion_query_set: None,
@@ -311,14 +311,14 @@ test "contract operations through mock cover the full API" {
     ],
   })
   let pl = device.create_pipeline_layout(
-    @gpu.PipelineLayoutDescriptor::new([bgl], label="pl"),
+    @gpu.PipelineLayoutDescriptor::new([Some(bgl)], label="pl"),
   )
   let rp = device.create_render_pipeline(@gpu.RenderPipelineDescriptor::{
     label: "rp",
     layout: Some(pl),
     vertex: @gpu.VertexState::{
       shader_module: shader,
-      entry_point: "vs",
+      entry_point: Some("vs"),
       buffers: [],
       constants: [],
     },
@@ -329,7 +329,7 @@ test "contract operations through mock cover the full API" {
     multisample: @gpu.MultisampleState::default(),
     fragment: Some(@gpu.FragmentState::{
       shader_module: shader,
-      entry_point: "fs",
+      entry_point: Some("fs"),
       targets: [],
       constants: [],
     }),
@@ -339,7 +339,7 @@ test "contract operations through mock cover the full API" {
     layout: None,
     vertex: @gpu.VertexState::{
       shader_module: shader,
-      entry_point: "vs",
+      entry_point: Some("vs"),
       buffers: [],
       constants: [],
     },
@@ -352,14 +352,14 @@ test "contract operations through mock cover the full API" {
     label: "cp",
     layout: Some(pl),
     shader_module: shader,
-    entry_point: "cs",
+    entry_point: Some("cs"),
     constants: [],
   })
   let cp2 = device.create_compute_pipeline(@gpu.ComputePipelineDescriptor::{
     label: "cp2",
     layout: None,
     shader_module: shader,
-    entry_point: "cs",
+    entry_point: Some("cs"),
     constants: [],
   })
   let qs = device.create_query_set(@gpu.QuerySetDescriptor::{
@@ -419,24 +419,24 @@ test "contract operations through mock cover the full API" {
   let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
     label: "p",
     color_attachments: [
-      @gpu.RenderPassColorAttachment::{
+      Some(@gpu.RenderPassColorAttachment::{
         view: _view_default,
         resolve_target: Some(_view_full),
         clear_value: @gpu.Color::new(0.0, 0.0, 0.0),
         load_op: @gpu.LoadOp::Load,
         store_op: @gpu.StoreOp::Store,
         depth_slice: None,
-      },
+      }),
     ],
     depth_stencil_attachment: Some(@gpu.RenderPassDepthStencilAttachment::{
       view: _view_full,
-      depth_clear_value: 1.0,
-      depth_load_op: @gpu.LoadOp::Clear,
-      depth_store_op: @gpu.StoreOp::Discard,
+      depth_clear_value: Some(1.0),
+      depth_load_op: Some(@gpu.LoadOp::Clear),
+      depth_store_op: Some(@gpu.StoreOp::Discard),
       depth_read_only: true,
-      stencil_clear_value: 0,
-      stencil_load_op: @gpu.LoadOp::Clear,
-      stencil_store_op: @gpu.StoreOp::Discard,
+      stencil_clear_value: Some(0),
+      stencil_load_op: Some(@gpu.LoadOp::Clear),
+      stencil_store_op: Some(@gpu.StoreOp::Discard),
       stencil_read_only: true,
     }),
     occlusion_query_set: None,
@@ -447,8 +447,9 @@ test "contract operations through mock cover the full API" {
   pass.set_bind_group(0, Some(bg))
   pass.set_bind_group(1, None)
   pass.set_bind_group(2, Some(bg), dynamic_offsets=[0, 16])
-  pass.set_vertex_buffer(0, buffer)
-  pass.set_vertex_buffer(1, buffer, offset=8L, size=64L)
+  pass.set_vertex_buffer(0, Some(buffer))
+  pass.set_vertex_buffer(2, None)
+  pass.set_vertex_buffer(1, Some(buffer), offset=8L, size=64L)
   pass.set_index_buffer(buffer, @gpu.IndexFormat::Uint16)
   pass.set_index_buffer(buffer, @gpu.IndexFormat::Uint32, offset=4L, size=12L)
   pass.draw(3)
@@ -476,7 +477,8 @@ test "contract operations through mock cover the full API" {
   cpass.end()
   let cpass2 = encoder.begin_compute_pass()
   cpass2.end()
-  encoder.copy_buffer_to_buffer(buffer, 0L, buffer, 16L, 8L)
+  encoder.copy_buffer_to_buffer(buffer, 0L, buffer, 16L)
+  encoder.copy_buffer_to_buffer(buffer, 0L, buffer, 16L, size=8L)
   let buf_info = @gpu.TexelCopyBufferInfo::{
     buffer,
     offset: 0L,
@@ -753,7 +755,7 @@ test "contract extensions through mock" {
     @gpu.BindGroupLayoutDescriptor::new([]),
   )
   let pl = device.create_pipeline_layout(
-    @gpu.PipelineLayoutDescriptor::new([bgl], immediate_size=16),
+    @gpu.PipelineLayoutDescriptor::new([Some(bgl)], immediate_size=16),
   )
   let bg = device.create_bind_group(@gpu.BindGroupDescriptor::{
     label: "bg",
@@ -765,7 +767,7 @@ test "contract extensions through mock" {
     layout: Some(pl),
     vertex: @gpu.VertexState::{
       shader_module: shader,
-      entry_point: "vs",
+      entry_point: Some("vs"),
       buffers: [],
       constants: [],
     },
@@ -778,7 +780,7 @@ test "contract extensions through mock" {
     label: "cp",
     layout: Some(pl),
     shader_module: shader,
-    entry_point: "cs",
+    entry_point: Some("cs"),
     constants: [],
   })
   let rp_layout = rp.get_bind_group_layout(0)
@@ -797,7 +799,7 @@ test "contract extensions through mock" {
       layout: None,
       vertex: @gpu.VertexState::{
         shader_module: shader,
-        entry_point: "vs",
+        entry_point: Some("vs"),
         buffers: [],
         constants: [],
       },
@@ -817,7 +819,7 @@ test "contract extensions through mock" {
       layout: None,
       vertex: @gpu.VertexState::{
         shader_module: shader,
-        entry_point: "vs",
+        entry_point: Some("vs"),
         buffers: [],
         constants: [],
       },
@@ -836,7 +838,7 @@ test "contract extensions through mock" {
       label: "cpa",
       layout: None,
       shader_module: shader,
-      entry_point: "cs",
+      entry_point: Some("cs"),
       constants: [],
     },
     on_done=fn(p) { compute_async.val = p },
@@ -849,7 +851,7 @@ test "contract extensions through mock" {
       label: "cpa2",
       layout: None,
       shader_module: shader,
-      entry_point: "cs",
+      entry_point: Some("cs"),
       constants: [],
     },
     on_done=fn(p) { compute_none.val = p is None },
@@ -863,7 +865,7 @@ test "contract extensions through mock" {
       layout: None,
       vertex: @gpu.VertexState::{
         shader_module: shader,
-        entry_point: "vs",
+        entry_point: Some("vs"),
         buffers: [],
         constants: [],
       },
@@ -937,7 +939,7 @@ test "contract extensions through mock" {
   // render bundle encoder all ops
   let bundle_encoder = device.create_render_bundle_encoder(
     @gpu.RenderBundleEncoderDescriptor::new(
-      [@gpu.TextureFormat::Rgba8Unorm],
+      [Some(@gpu.TextureFormat::Rgba8Unorm)],
       label="bundle",
       depth_stencil_format=Some(@gpu.TextureFormat::Depth24Plus),
       sample_count=1,
@@ -964,8 +966,9 @@ test "contract extensions through mock" {
     offset=4L,
     size=8L,
   )
-  bundle_encoder.set_vertex_buffer(0, buffer)
-  bundle_encoder.set_vertex_buffer(1, buffer, offset=8L, size=16L)
+  bundle_encoder.set_vertex_buffer(0, Some(buffer))
+  bundle_encoder.set_vertex_buffer(2, None)
+  bundle_encoder.set_vertex_buffer(1, Some(buffer), offset=8L, size=16L)
   bundle_encoder.draw(3)
   bundle_encoder.draw(6, instance_count=2, first_vertex=1, first_instance=2)
   bundle_encoder.draw_indexed(6)
@@ -1168,4 +1171,71 @@ test "contract extensions through mock" {
   assert_true(log.contains("render_pass_draw_indirect(buffer="))
   assert_true(log.contains("compute_pass_dispatch_workgroups_indirect(buffer="))
   assert_true(log.contains("surface_get_configuration|"))
+}
+
+///|
+test "mock records optional copy size, finish label and nullable color slots" {
+  let mock = @mock.MockBackend::new()
+  let gpu = mock.gpu()
+  let adapter_ref : Ref[@gpu.Adapter?] = { val: None, }
+  gpu.request_adapter(on_done=fn(a) { adapter_ref.val = a })
+  let device_ref : Ref[@gpu.Device?] = { val: None, }
+  adapter_ref.val.unwrap().request_device(on_done=fn(d) { device_ref.val = d })
+  let device = device_ref.val.unwrap()
+  let tex = device.create_texture(
+    @gpu.TextureDescriptor::new(
+      @gpu.Extent3D::new(4, 4),
+      @gpu.TextureFormat::Rgba8Unorm,
+      @gpu.TEXTURE_USAGE_COPY_SRC,
+    ),
+  )
+  let view = tex.create_view()
+  let buffer = device.create_buffer(
+    @gpu.BufferDescriptor::new(128L, @gpu.BUFFER_USAGE_COPY_SRC),
+  )
+  let encoder = device.create_command_encoder()
+  let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
+    label: "nullable",
+    color_attachments: [
+      None,
+      Some(@gpu.RenderPassColorAttachment::{
+        view,
+        resolve_target: None,
+        clear_value: @gpu.Color::new(0.0, 0.0, 0.0),
+        load_op: @gpu.LoadOp::Clear,
+        store_op: @gpu.StoreOp::Store,
+        depth_slice: None,
+      }),
+    ],
+    depth_stencil_attachment: None,
+    occlusion_query_set: None,
+    timestamp_writes: None,
+    max_draw_count: None,
+  })
+  pass.set_vertex_buffer(0, None)
+  pass.end()
+  encoder.copy_buffer_to_buffer(buffer, 0L, buffer, 64L)
+  encoder.copy_buffer_to_buffer(buffer, 0L, buffer, 64L, size=32L)
+  let _cb0 = encoder.finish()
+  let _cb1 = encoder.finish(descriptor=@gpu.CommandBufferDescriptor::{
+    label: "cmd-labeled",
+  })
+  let _cp_none_entry = device.create_compute_pipeline(@gpu.ComputePipelineDescriptor::{
+    label: "cp-none-entry",
+    layout: None,
+    shader_module: device.create_shader_module(
+      @gpu.ShaderModuleDescriptor::new("wgsl"),
+    ),
+    entry_point: None,
+    constants: [],
+  })
+  let log = mock.log()
+  assert_true(log.contains("entry=none"))
+  assert_true(
+    log.contains("begin_render_pass(label=nullable,colors=2,load=null)|"),
+  )
+  assert_true(log.contains("copy_buffer_to_buffer(src=0,dst=64,size=none)|"))
+  assert_true(log.contains("copy_buffer_to_buffer(src=0,dst=64,size=32)|"))
+  assert_true(log.contains("command_encoder_finish|"))
+  assert_true(log.contains("command_encoder_finish(label=cmd-labeled)|"))
 }

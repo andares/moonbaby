@@ -275,6 +275,14 @@ fn mock_opt_i64(v : Int64?) -> String {
 }
 
 ///|
+fn mock_opt_str(v : String?) -> String {
+  match v {
+    Some(x) => x
+    None => "none"
+  }
+}
+
+///|
 fn mock_opt_i32(v : Int32?) -> String {
   match v {
     Some(x) => x.to_string()
@@ -617,7 +625,7 @@ impl @gpu.GpuBackend for MockBackend with fn device_create_compute_pipeline(
     "create_compute_pipeline(label=" +
     descriptor.label +
     ",entry=" +
-    descriptor.entry_point +
+    mock_opt_str(descriptor.entry_point) +
     ")",
   )
   id
@@ -1162,10 +1170,10 @@ impl @gpu.GpuBackend for MockBackend with fn command_encoder_begin_render_pass(
     ",colors=" +
     descriptor.color_attachments.length().to_string() +
     ",load=" +
-    (if descriptor.color_attachments.length() > 0 {
-      descriptor.color_attachments[0].load_op.to_string()
-    } else {
-      "none"
+    (match descriptor.color_attachments.get(0) {
+      Some(Some(a)) => a.load_op.to_string()
+      Some(None) => "null"
+      None => "none"
     }) +
     ")",
   )
@@ -1202,7 +1210,7 @@ impl @gpu.GpuBackend for MockBackend with fn command_encoder_copy_buffer_to_buff
     ",dst=" +
     destination_offset.to_string() +
     ",size=" +
-    size.to_string() +
+    mock_opt_i64(size) +
     ")",
   )
 }
@@ -1287,9 +1295,13 @@ impl @gpu.GpuBackend for MockBackend with fn command_encoder_clear_buffer(
 impl @gpu.GpuBackend for MockBackend with fn command_encoder_finish(
   self,
   encoder,
+  descriptor,
 ) {
   let id = self.alloc()
-  self.record("command_encoder_finish")
+  match descriptor {
+    Some(d) => self.record("command_encoder_finish(label=" + d.label + ")")
+    None => self.record("command_encoder_finish")
+  }
   self.mark_released(encoder)
   id
 }

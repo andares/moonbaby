@@ -374,13 +374,13 @@ pub(all) struct BindGroupDescriptor {
 ///|
 pub(all) struct PipelineLayoutDescriptor {
   label : String
-  bind_group_layouts : Array[BindGroupLayout]
+  bind_group_layouts : Array[BindGroupLayout?]
   immediate_size : Int32?
 }
 
 ///|
 pub fn PipelineLayoutDescriptor::new(
-  bind_group_layouts : Array[BindGroupLayout],
+  bind_group_layouts : Array[BindGroupLayout?],
   label~ : String = "",
   immediate_size? : Int32,
 ) -> PipelineLayoutDescriptor {
@@ -454,15 +454,15 @@ pub(all) struct ConstantEntry {
 ///|
 pub(all) struct VertexState {
   shader_module : ShaderModule
-  entry_point : String
-  buffers : Array[VertexBufferLayout]
+  entry_point : String?
+  buffers : Array[VertexBufferLayout?]
   constants : Array[ConstantEntry]
 }
 
 ///|
 pub(all) struct FragmentState {
   shader_module : ShaderModule
-  entry_point : String
+  entry_point : String?
   targets : Array[ColorTargetState?]
   constants : Array[ConstantEntry]
 }
@@ -567,11 +567,21 @@ pub(all) struct ComputePipelineDescriptor {
   label : String
   layout : PipelineLayout?
   shader_module : ShaderModule
-  entry_point : String
+  entry_point : String?
   constants : Array[ConstantEntry]
 }
 
 // --- command encoding ---
+
+///|
+pub(all) struct CommandBufferDescriptor {
+  label : String
+}
+
+///|
+pub fn CommandBufferDescriptor::default() -> CommandBufferDescriptor {
+  { label: "", }
+}
 
 ///|
 pub(all) struct CommandEncoderDescriptor {
@@ -596,13 +606,13 @@ pub(all) struct RenderPassColorAttachment {
 ///|
 pub(all) struct RenderPassDepthStencilAttachment {
   view : TextureView
-  depth_clear_value : Double
-  depth_load_op : LoadOp
-  depth_store_op : StoreOp
+  depth_clear_value : Double?
+  depth_load_op : LoadOp?
+  depth_store_op : StoreOp?
   depth_read_only : Bool
-  stencil_clear_value : Int32
-  stencil_load_op : LoadOp
-  stencil_store_op : StoreOp
+  stencil_clear_value : Int32?
+  stencil_load_op : LoadOp?
+  stencil_store_op : StoreOp?
   stencil_read_only : Bool
 }
 
@@ -619,7 +629,7 @@ pub(all) struct PassTimestampWrites {
 ///|
 pub(all) struct RenderPassDescriptor {
   label : String
-  color_attachments : Array[RenderPassColorAttachment]
+  color_attachments : Array[RenderPassColorAttachment?]
   depth_stencil_attachment : RenderPassDepthStencilAttachment?
   occlusion_query_set : QuerySet?
   timestamp_writes : PassTimestampWrites?
@@ -650,7 +660,7 @@ pub(all) struct ExternalTextureDescriptor {
 /// `GPURenderBundleEncoderDescriptor`.
 pub(all) struct RenderBundleEncoderDescriptor {
   label : String
-  color_formats : Array[TextureFormat]
+  color_formats : Array[TextureFormat?]
   depth_stencil_format : TextureFormat?
   sample_count : Int32
   depth_read_only : Bool
@@ -659,7 +669,7 @@ pub(all) struct RenderBundleEncoderDescriptor {
 
 ///|
 pub fn RenderBundleEncoderDescriptor::new(
-  color_formats : Array[TextureFormat],
+  color_formats : Array[TextureFormat?],
   label~ : String = "",
   depth_stencil_format~ : TextureFormat? = None,
   sample_count~ : Int32 = 1,

@@ -5,14 +5,14 @@
 
 ## Layering
 
-现状（2026-12-29，S1 实现与复审中）：
+现状（2026-12-30，S1 完成后）：
 
 | 单元 | 目录 | 说明 |
 | --- | --- | --- |
 | `andares/moonkit/js` | `moonkit/js/` | 工具库首个包：`JsValue`/`JsPromise`/typed-array 桥（js-only package）；**不依赖** `andares/moonbaby` |
 | `andares/moonbaby/math` | `moonbaby/math/` | 纯 MoonBit math（Vec2/3/4、Mat4、Quat、Color3/4、Aabb、Ray、Spherical/Polar、Decomposed、Observable*）；js + wasm-gc |
 | `andares/moonbaby/gpu` | `moonbaby/gpu/` | 纯 MoonBit WebGPU 形状契约（全量公开方法/描述符/枚举+flags/`GpuError`/error scope/`GpuAdapterInfo`/`GpuFeatures`/`GpuLimits`/`GpuBackend`/`Surface`/render bundle/external texture）；js + wasm-gc；生成枚举表 `generated_webgpu_enums.mbt` |
-| `andares/moonbaby/gpu/js` | `moonbaby/gpu/js/` | 浏览器 WebGPU 后端（js-only）：资源表、描述符转换、Promise/错误桥、canvas 入口、生成 schema `generated_webgpu_schema.mbt` |
+| `andares/moonbaby/gpu/js` | `moonbaby/gpu/js/` | 浏览器 WebGPU 后端（js-only）：生成签名 schema、53 个描述符转换器与 111 个逐 overload 调用/属性壳 + 手写资源表/owner/error scope/Promise 桥 |
 | `andares/moonbaby/gpu/mock` | `moonbaby/gpu/mock/` | 纯 MoonBit 录制型 mock 后端（调用日志 + 注入返回/失败）；js + wasm-gc |
 | `andares/moonbaby`（根包） | `moonbaby/moon.pkg` | 无源码，仅让 `README.mbt.md` 作为可执行文档被 `moon test` 检查；js-only |
 | `andares/moonbaby-demo-smoke` | `demo/00-smoke/main/` | 嵌套 demo 模块：契约 + `gpu/js` 冒烟页（js-only） |
@@ -47,7 +47,7 @@
 - **D7 早先决策**（2026-12-29 采纳）：S0–S9 顺序由 agent 定；许可证跟随上游 Apache-2.0（LICENSE 原文 + NOTICE + 非官方声明 + 逐文件 provenance 头）；`docs/plan.md` §13 五项按建议通过。
 - **D8 spec 粒度**（2026-12-29，崔总）：S0 spec 单单元批准；S1 起各自再写 spec。
 - **D9 三张清单与工具库集群**（2026-12-29，崔总）：`docs/parity.md` / `docs/toolkit.md` / `docs/demos.md` 必须持续维护；基础工具库集群 `andares/moonkit`（`moonkit/`），先查 core/x/async/moonbitstack 再自建；es-toolkit 是 TS 库，MoonBit 不能引入（只借鉴 API 设计）。
-- **D10 GPU 契约与跨后端路线**（2026-12-29，崔总确认按调研建议执行）：`gpu` 采用「WebGPU 形状的纯 MoonBit 契约 + 可替换后端」；S1 落契约 + `gpu/js` + `gpu/mock`，不实现 native、不自研 Vulkan 级抽象，WGSL 保持唯一 shader 源；未来 native 首期从 offscreen/readback 开始（优先 wgpu-native / `wgpu_mbt`），窗口 surface 后补；一致性按能力查询与降级处理，不要求跨后端像素一致。依据 `docs/research-render-backends.md`，工作项 `specs/S1-gpu-contract.md`；**S1 已按此落地**（2026-12-29，S1 执行 spec `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`）。**S1 复审进展**：契约补齐 WebGPU 公开方法/描述符/枚举/limits，JS 后端捕获同步异常并路由到 error scope/uncaptured handler、按 owner 清理设备资源与 surface 当前纹理，mock 镜像新增面并追踪已释放句柄；`tools/check_webgpu_surface.mjs` 检查 schema→契约成员存在，`tools/parity.mbtx` 只扫描上游 API 包。**验收未闭合**：`tools/gen_gpu_binding.mjs` 仍只生成枚举/schema，实际描述符与调用壳为手写，尚未满足 spec 的 IDL 生成要求；该完整性门也不校验参数类型与全部重载签名。
+- **D10 GPU 契约与跨后端路线**（2026-12-29，崔总确认按调研建议执行）：`gpu` 采用「WebGPU 形状的纯 MoonBit 契约 + 可替换后端」；S1 落契约 + `gpu/js` + `gpu/mock`，不实现 native、不自研 Vulkan 级抽象，WGSL 保持唯一 shader 源；未来 native 首期从 offscreen/readback 开始（优先 wgpu-native / `wgpu_mbt`），窗口 surface 后补；一致性按能力查询与降级处理，不要求跨后端像素一致。依据 `docs/research-render-backends.md`，工作项 `specs/S1-gpu-contract.md`；**S1 已按此落地**（2026-12-29，S1 执行 spec `specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`）。**S1 复审进展**：契约补齐 WebGPU 公开方法/描述符/枚举/limits，JS 后端捕获同步异常并路由到 error scope/uncaptured handler、按 owner 清理设备资源与 surface 当前纹理，mock 镜像新增面并追踪已释放句柄；`tools/check_webgpu_surface.mjs` 检查 schema→契约成员存在，`tools/parity.mbtx` 只扫描上游 API 包。**验收未闭合**：`tools/gen_gpu_binding.mjs` 仍只生成枚举/schema，实际描述符与调用壳为手写，尚未满足 spec 的 IDL 生成要求；该完整性门也不校验参数类型与全部重载签名。 **S1 收口（2026-12-30，收口 spec `specs/调研制定完全完成s1目标所需要做的工作spec-准备继续实施.md` 批准实施）**：固定 TypeScript `5.9.3` compiler API（`.repos/typescript` tarball + sha256 缓存，无 package.json/node_modules）解析 pinned `@webgpu/types@0.1.74`；AST 模型含 106 个唯一接口（修正旧正则 `GPU\w+` 漏根接口 `GPU` 的缺陷）、声明合并与 `Omit`/`Required` 继承、`Iterable`/`Record`/`Promise`/重载；`gpu/js` 生成 53 个真实描述符转换器与 111 个逐 overload 方法/属性调用壳并由后端直接调用；公开纯契约保留手写语义层（closed one-of enum、optional entryPoint/copy size、nullable 槽位），`tools/webgpu_contract_map.mjs` 作为生成器与 `tools/check_webgpu_surface.mjs` 共享映射，签名门直接读 `pkg.generated.mbti` 核对参数/optional/返回/字段/枚举变体/flag 常量及生成函数从手写后端的可达性。S1 验收完成。
 - **D11 多后端预留为硬约束**（崔总 2026-12-29，S1）：除后端实现包及边界层（`gpu/js`、未来 `gpu/native`、`web`/`facade` 的 JS 边界）外，代码不得使用限定后端/平台的 API（`window`/`document`/`navigator.gpu`/`Promise`/`@js.JsValue`/`extern "js"`/`#external`/DOM 对象）；纯层只用纯 MoonBit 与契约类型、平台能力由调用方注入后端。已写入 `AGENTS.md` 硬规则 10，门：`tools/check_pure_layers.sh`。
 
 ## Investigation archive

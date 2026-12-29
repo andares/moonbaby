@@ -1,480 +1,412 @@
 #!/usr/bin/env node
-// Completeness gate: every public WebGPU method and field from the pinned
-// @webgpu/types schema must be represented by the pure gpu contract (handle
-// methods or descriptor/struct fields), or be listed in an explicit allowlist
-// with the reason why the schema shape is represented differently.
+// Signature-level completeness gate for the WebGPU-shaped `gpu` contract and
+// `gpu/js` generated bindings. Parses the pinned @webgpu/types via TypeScript
+// AST (normalized model), reads public `pkg.generated.mbti` signatures and
+// verifies parameter/field types, optionality, return types, overloads,
+// nullable collection slots, enums, flags, generated-function reachability,
+// and absence of parallel handwritten conversion/invocation tables.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadWebgpuModel, resolveInterface } from './webgpu_schema.mjs';
+import {
+  HANDLE_MAP,
+  DATA_STRUCT,
+  FLAG_SPECS,
+  ABSTRACT_HANDLE_MAP,
+  SPECIAL_INTERFACE_RULES,
+  ENUM_RESOURCE_FIELD_RULES,
+  DESCRIPTOR_GENERATION_SPECS,
+  interfaceClassification,
+  expectedFieldSpec,
+  expectedHandleMethodRules,
+  expectedHandleFieldSpecs,
+  expectedEnumVariants,
+  ASYNC_METHOD_RULES,
+  CUSTOM_METHOD_REASONS,
+} from './webgpu_contract_map.mjs';
+import { parseMbti, normalizeType, normalizeExpectedParam } from './mbti.mjs';
+import { callShellName, propShellName } from './webgpu_codegen.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dts = path.join(root, '.repos/@webgpu/types/dist/index.d.ts');
-const gpuDir = path.join(root, 'moonbaby/gpu');
+function slimParam(p) {
+  return { mode: p.mode, label: p.label, type: normalizeType(p.type) };
+}
 
-const stripComments = (s) =>
-  s
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-    .replace(/\/\/[^\n]*/g, '');
-
-const code = stripComments(fs.readFileSync(dts, 'utf8'));
-
-// --- parse schema interfaces ------------------------------------------------
-const ifaces = new Map();
-for (const m of code.matchAll(
-  /^(?:declare\s+)?interface\s+(GPU\w+)(?:\s+extends\s+([^{]+))?\s*\{/gm,
-)) {
-  const name = m[1];
-  const extendsList = m[2]
-    ? m[2].split(',').map((x) => x.trim()).filter((x) => x)
-    : [];
-  let depth = 0;
-  const start = m.index + m[0].length - 1;
-  let i = start;
-  for (; i < code.length; i++) {
-    if (code[i] === '{') depth++;
-    else if (code[i] === '}') {
-      depth--;
-      if (depth === 0) break;
-    }
+function paramsEqual(actualParams, expectedSpecs) {
+  const exp = expectedSpecs.map(normalizeExpectedParam).map(slimParam);
+  const act = actualParams.map(slimParam);
+  if (act.length !== exp.length) return false;
+  for (let i = 0; i < exp.length; i++) {
+    if (act[i].mode !== exp[i].mode) return false;
+    if (act[i].type !== exp[i].type) return false;
+    if (exp[i].label !== null && act[i].label !== exp[i].label) return false;
   }
-  const body = code.slice(start + 1, i);
-  if (!ifaces.has(name)) {
-    ifaces.set(name, { name, extends: [], methods: [], fields: [] });
+  return true;
+}
+
+function checkMethodSig(mbti, errors, handle, method, expectedParams, expectedReturns, label) {
+  const fn = mbti.fns.get(`${handle}::${method}`);
+  if (!fn) {
+    errors.push(`missing contract method: ${handle}::${method} (${label})`);
+    return;
   }
-  const entry = ifaces.get(name);
-  for (const e of extendsList) {
-    if (!entry.extends.includes(e)) entry.extends.push(e);
+  if (fn.params.length === 0 || fn.params[0].type !== 'Self' && fn.params[0].type !== handle) {
+    errors.push(`method missing Self receiver: ${handle}::${method}`);
+    return;
   }
-  for (const rawLine of body.split('\n')) {
-    const indent = /^( *)(\S.*)$/.exec(rawLine);
-    if (!indent || indent[1].length !== 2) continue;
-    const line = indent[2].trim();
-    let mm;
-    if (
-      (mm = /^(\w+)\s*(?:<.*>)?\s*\(/.exec(line)) ||
-      (mm = /^(\w+)\s*</.exec(line))
-    ) {
-      if (!entry.methods.includes(mm[1])) entry.methods.push(mm[1]);
-    } else if ((mm = /^(?:readonly\s+)?(\w+)\s*\??\s*:/.exec(line))) {
-      if (mm[1] !== '__brand' && !entry.fields.includes(mm[1])) {
-        entry.fields.push(mm[1]);
+  const rest = fn.params.slice(1);
+  if (!paramsEqual(rest, expectedParams) || fn.returns !== normalizeType(expectedReturns)) {
+    const expText = expectedParams
+      .map((p) => {
+        const e = normalizeExpectedParam(p);
+        if (e.mode === 'pos') return e.type;
+        if (e.mode === 'optlabel') return `${e.label}? : ${e.type}`;
+        return `${e.label}~ : ${e.type}`;
+      })
+      .join(', ');
+    errors.push(
+      `signature mismatch: ${handle}::${method} (${label}) expected (${expText}) -> ${expectedReturns}, got ${JSON.stringify(rest.map(slimParam))} -> ${fn.returns}`,
+    );
+  }
+}
+
+// Parse top-level function definitions inside a MoonBit source file into a map
+// name -> body text (used to verify generated functions have real call sites).
+function extractFnBodies(source) {
+  const out = new Map();
+  const re = /^fn ([A-Za-z0-9_]+)\(/gm;
+  let m;
+  while ((m = re.exec(source))) {
+    const name = m[1];
+    const open = source.indexOf('{', m.index);
+    if (open === -1) continue;
+    let depth = 0;
+    let i = open;
+    for (; i < source.length; i++) {
+      if (source[i] === '{') depth++;
+      else if (source[i] === '}') {
+        depth--;
+        if (depth === 0) break;
       }
     }
-  }
-}
-
-function allMethods(name, seen = new Set()) {
-  if (seen.has(name)) return [];
-  seen.add(name);
-  const it = ifaces.get(name);
-  if (!it) return [];
-  const out = [...it.methods];
-  for (const parent of it.extends) {
-    for (const m of allMethods(parent, seen)) {
-      if (!out.includes(m)) out.push(m);
-    }
+    out.set(name, source.slice(open + 1, i));
   }
   return out;
 }
 
-function allFields(name, seen = new Set()) {
-  if (seen.has(name)) return [];
-  seen.add(name);
-  const it = ifaces.get(name);
-  if (!it) return [];
-  const out = [...it.fields];
-  for (const parent of it.extends) {
-    for (const f of allFields(parent, seen)) {
-      if (!out.includes(f)) out.push(f);
-    }
-  }
-  return out;
-}
+export function runSurfaceCheck(inputs) {
+  const { model, mbtiText, backendText, convertText, genDescText, genCallsText } = inputs;
+  const mbti = parseMbti(mbtiText);
+  const errors = [];
 
-// --- parse pure gpu contract sources ---------------------------------------
-const gpuFiles = fs
-  .readdirSync(gpuDir)
-  .filter((f) => f.endsWith('.mbt') && !f.endsWith('_test.mbt'))
-  .map((f) => stripComments(fs.readFileSync(path.join(gpuDir, f), 'utf8')))
-  .join('\n');
-
-function snake(name) {
-  let out = '';
-  for (let i = 0; i < name.length; i++) {
-    const c = name[i];
-    if (i > 0 && c >= 'A' && c <= 'Z') {
-      const prev = name[i - 1];
-      const next = name[i + 1];
-      const boundary =
-        (prev >= 'a' && prev <= 'z') ||
-        (prev >= 'A' && prev <= 'Z' && next && next >= 'a' && next <= 'z') ||
-        (prev >= '0' && prev <= '9' && next && next >= 'a' && next <= 'z');
-      if (boundary) out += '_';
-    }
-    out += c.toLowerCase();
-  }
-  return out;
-}
-
-const handleMethods = new Map();
-for (const m of gpuFiles.matchAll(/^pub fn (\w+)::(\w+)\(/gm)) {
-  const [, type, method] = m;
-  if (!handleMethods.has(type)) handleMethods.set(type, new Set());
-  handleMethods.get(type).add(method);
-}
-const traitMethods = new Set();
-for (const m of gpuFiles.matchAll(/^\s*fn (\w+)\(/gm)) {
-  traitMethods.add(m[1]);
-}
-
-const structFields = new Map();
-for (const m of gpuFiles.matchAll(
-  /pub\(all\) struct (\w+)\s*\{([\s\S]*?)\n\}/g,
-)) {
-  const fields = new Set();
-  for (const line of m[2].split('\n')) {
-    const fm = /^\s+(\w+)\s*:/.exec(line);
-    if (fm) fields.add(fm[1]);
-  }
-  structFields.set(m[1], fields);
-}
-
-const enumVariants = new Map();
-for (const m of gpuFiles.matchAll(
-  /pub\(all\) enum (\w+)\s*\{([\s\S]*?)\n\}/g,
-)) {
-  const variants = new Set();
-  for (const line of m[2].split('\n')) {
-    const vm = /^\s+([A-Z]\w*)\s*(?:\(|$)/.exec(line);
-    if (vm) variants.add(vm[1]);
-  }
-  enumVariants.set(m[1], variants);
-}
-
-const rawIdentifiers = new Set();
-for (const m of gpuFiles.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g)) {
-  rawIdentifiers.add(m[1]);
-}
-
-// --- allowlists and shape mappings -----------------------------------------
-const METHOD_ALLOWLIST = new Map([
-  [
-    'GPUDevice.addEventListener',
-    'browser EventTarget plumbing; contract exposes typed on_uncaptured_error / lost callbacks',
-  ],
-  [
-    'GPUDevice.removeEventListener',
-    'browser EventTarget plumbing; contract exposes typed on_uncaptured_error / lost callbacks',
-  ],
-]);
-
-// Object interfaces that map to a contract handle struct.
-const HANDLE_MAP = {
-  GPU: 'Gpu',
-  GPUAdapter: 'Adapter',
-  GPUBindGroup: 'BindGroup',
-  GPUBindGroupLayout: 'BindGroupLayout',
-  GPUBuffer: 'Buffer',
-  GPUCanvasContext: 'Surface',
-  GPUCommandBuffer: 'CommandBuffer',
-  GPUCommandEncoder: 'CommandEncoder',
-  GPUComputePassEncoder: 'ComputePassEncoder',
-  GPUComputePipeline: 'ComputePipeline',
-  GPUDevice: 'Device',
-  GPUExternalTexture: 'ExternalTexture',
-  GPUPipelineLayout: 'PipelineLayout',
-  GPUQuerySet: 'QuerySet',
-  GPUQueue: 'Queue',
-  GPURenderBundle: 'RenderBundle',
-  GPURenderBundleEncoder: 'RenderBundleEncoder',
-  GPURenderPassEncoder: 'RenderPassEncoder',
-  GPURenderPipeline: 'RenderPipeline',
-  GPUSampler: 'Sampler',
-  GPUShaderModule: 'ShaderModule',
-  GPUTexture: 'Texture',
-  GPUTextureView: 'TextureView',
-};
-// Abstract schema interfaces implemented by more than one handle.
-const ABSTRACT_HANDLE_MAP = {
-  GPUPipelineBase: ['RenderPipeline', 'ComputePipeline'],
-};
-
-const HANDLE_FIELD_ALLOWLIST = new Map([
-  ['label', 'descriptor label; labels are write-only in the contract'],
-  [
-    'canvas',
-    'the canvas element is supplied by the caller to canvas_context(), not read back',
-  ],
-]);
-
-const FIELD_ALIASES = new Map([
-  ['adapterInfo', ['adapter_info']],
-  ['mapState', ['map_state']],
-  ['textureBindingViewDimension', ['texture_binding_view_dimension']],
-  ['wgslLanguageFeatures', ['wgsl_language_features']],
-  ['onuncapturederror', ['on_uncaptured_error']],
-  ['type', ['type_']],
-]);
-
-// Data/descriptor interfaces mapped to their pure MoonBit struct.
-const DATA_STRUCT = {
-  GPUAdapterInfo: 'GpuAdapterInfo',
-  GPUBindGroupDescriptor: 'BindGroupDescriptor',
-  GPUBindGroupEntry: 'BindGroupEntry',
-  GPUBindGroupLayoutDescriptor: 'BindGroupLayoutDescriptor',
-  GPUBindGroupLayoutEntry: 'BindGroupLayoutEntry',
-  GPUBlendComponent: 'BlendComponent',
-  GPUBlendState: 'BlendState',
-  GPUBufferBinding: 'BufferBinding',
-  GPUBufferBindingLayout: 'BufferBindingLayout',
-  GPUBufferDescriptor: 'BufferDescriptor',
-  GPUCanvasConfiguration: 'SurfaceConfiguration',
-  GPUCanvasConfigurationOut: 'SurfaceConfiguration',
-  GPUColorDict: 'Color',
-  GPUColorTargetState: 'ColorTargetState',
-  GPUCompilationMessage: 'CompilationMessage',
-  GPUComputePassDescriptor: 'ComputePassDescriptor',
-  GPUComputePassTimestampWrites: 'PassTimestampWrites',
-  GPUComputePipelineDescriptor: 'ComputePipelineDescriptor',
-  GPUCopyExternalImageDestInfo: 'CopyExternalImageDestInfo',
-  GPUCopyExternalImageSourceInfo: 'CopyExternalImageSourceInfo',
-  GPUDepthStencilState: 'DepthStencilState',
-  GPUDeviceDescriptor: 'RequestDeviceDescriptor',
-  GPUDeviceLostInfo: 'DeviceLostInfo',
-  GPUExtent3DDict: 'Extent3D',
-  GPUExternalTextureDescriptor: 'ExternalTextureDescriptor',
-  GPUFragmentState: 'FragmentState',
-  GPUMultisampleState: 'MultisampleState',
-  GPUOrigin2DDict: 'Origin2D',
-  GPUOrigin3DDict: 'Origin3D',
-  GPUPipelineLayoutDescriptor: 'PipelineLayoutDescriptor',
-  GPUPrimitiveState: 'PrimitiveState',
-  GPUQuerySetDescriptor: 'QuerySetDescriptor',
-  GPURenderBundleEncoderDescriptor: 'RenderBundleEncoderDescriptor',
-  GPURenderPassColorAttachment: 'RenderPassColorAttachment',
-  GPURenderPassDepthStencilAttachment: 'RenderPassDepthStencilAttachment',
-  GPURenderPassDescriptor: 'RenderPassDescriptor',
-  GPURenderPassLayout: 'RenderBundleEncoderDescriptor',
-  GPURenderPassTimestampWrites: 'PassTimestampWrites',
-  GPURenderPipelineDescriptor: 'RenderPipelineDescriptor',
-  GPURequestAdapterOptions: 'RequestAdapterOptions',
-  GPUSamplerBindingLayout: 'SamplerBindingLayout',
-  GPUSupportedLimits: 'GpuLimits',
-  GPUSamplerDescriptor: 'SamplerDescriptor',
-  GPUShaderModuleCompilationHint: 'ShaderModuleCompilationHint',
-  GPUShaderModuleDescriptor: 'ShaderModuleDescriptor',
-  GPUStencilFaceState: 'StencilFaceState',
-  GPUStorageTextureBindingLayout: 'StorageTextureBindingLayout',
-  GPUTexelCopyBufferInfo: 'TexelCopyBufferInfo',
-  GPUTexelCopyBufferLayout: 'TexelCopyBufferLayout',
-  GPUTexelCopyTextureInfo: 'TexelCopyTextureInfo',
-  GPUTextureBindingLayout: 'TextureBindingLayout',
-  GPUTextureDescriptor: 'TextureDescriptor',
-  GPUTextureViewDescriptor: 'TextureViewDescriptor',
-  GPUVertexAttribute: 'VertexAttribute',
-  GPUVertexBufferLayout: 'VertexBufferLayout',
-  GPUVertexState: 'VertexState',
-};
-
-// Interfaces whose schema shape is flattened/represented by another type.
-const DATA_INTERFACE_ALLOWLIST = new Map([
-  [
-    'GPUCanvasToneMapping',
-    'toneMapping.mode is represented as the CanvasToneMappingMode? descriptor field',
-  ],
-  [
-    'GPUCompilationInfo',
-    'compilation messages are delivered directly as Array[CompilationMessage]',
-  ],
-  [
-    'GPUExternalTextureBindingLayout',
-    'empty marker layout; represented by BindGroupLayoutEntryResource::ExternalTexture',
-  ],
-  [
-    'GPUPipelineDescriptorBase',
-    'label/layout are flattened onto RenderPipelineDescriptor / ComputePipelineDescriptor',
-  ],
-  [
-    'GPUPipelineErrorInit',
-    'error initialization is mapped by error_from_js to GpuError { kind, message }',
-  ],
-  [
-    'GPUProgrammableStage',
-    'stage fields (module/entryPoint/constants) are flattened onto VertexState, FragmentState and ComputePipelineDescriptor as shader_module/entry_point/constants',
-  ],
-  [
-    'GPUObjectBase',
-    'label is a descriptor-only field; handles do not expose label readback',
-  ],
-  [
-    'GPUObjectDescriptorBase',
-    'label is a descriptor-only field; checked on the descriptors that extend it',
-  ],
-  [
-    'GPUUncapturedErrorEventInit',
-    'uncaptured errors are delivered as GpuError through the on_uncaptured_error callback',
-  ],
-]);
-
-const DATA_FIELD_ALIASES = new Map([
-  ['defaultQueue', ['default_queue_label']],
-  ['module', ['shader_module']],
-  ['type', ['type_', 'kind']],
-]);
-
-const DATA_FIELD_ALLOWLIST = new Map([
-  [
-    'GPUComputePipelineDescriptor.compute',
-    'stage (module/entryPoint/constants) is flattened onto ComputePipelineDescriptor as shader_module/entry_point/constants',
-  ],
-]);
-
-// Fields represented by enum variants on a specific interface.
-const ENUM_REPRESENTED_FIELDS = {
-  GPUBindGroupLayoutEntry: {
-    enumName: 'BindGroupLayoutEntryResource',
-    variantOf: (field) => {
-      const map = {
-        buffer: 'Buffer',
-        sampler: 'Sampler',
-        texture: 'Texture',
-        storageTexture: 'StorageTexture',
-        externalTexture: 'ExternalTexture',
-      };
-      return map[field];
-    },
-  },
-};
-
-const FLAG_PREFIXES = {
-  GPUBufferUsage: 'BUFFER_USAGE',
-  GPUColorWrite: 'COLOR_WRITE',
-  GPUMapMode: 'MAP_MODE',
-  GPUShaderStage: 'SHADER_STAGE',
-  GPUTextureUsage: 'TEXTURE_USAGE',
-};
-
-// --- checks -----------------------------------------------------------------
-const errors = [];
-const coveredInterfaces = [];
-
-for (const [iface, handleType] of Object.entries(HANDLE_MAP)) {
-  coveredInterfaces.push(iface);
-  const methods = allMethods(iface);
-  const handle = handleMethods.get(handleType) || new Set();
-  for (const method of methods) {
-    const key = `${iface}.${method}`;
-    if (METHOD_ALLOWLIST.has(key)) continue;
-    if (!handle.has(snake(method))) {
-      errors.push(`missing handle method: ${key} (expected ${handleType}::${snake(method)})`);
-    }
-  }
-  for (const field of allFields(iface)) {
-    if (HANDLE_FIELD_ALLOWLIST.has(field)) continue;
-    const names = FIELD_ALIASES.get(field) || [snake(field)];
-    if (!names.some((n) => handle.has(n))) {
-      errors.push(`missing handle accessor: ${iface}.${field} (expected ${handleType}::${names.join(' / ')}${names.length > 1 ? ')' : ''}`);
-    }
-  }
-}
-
-for (const [iface, handleTypes] of Object.entries(ABSTRACT_HANDLE_MAP)) {
-  coveredInterfaces.push(iface);
-  for (const method of allMethods(iface)) {
-    const s = snake(method);
-    for (const handleType of handleTypes) {
-      const handle = handleMethods.get(handleType) || new Set();
-      if (!handle.has(s)) {
-        errors.push(`missing handle method: ${iface}.${method} (expected ${handleType}::${s})`);
+  // 1. Interface classification: no interface can be dropped or unclassified.
+  const counts = { handle: 0, 'data-struct': 0, flags: 0, other: 0 };
+  for (const it of model.interfaces) {
+    try {
+      const cls = interfaceClassification(model, it.name);
+      if (cls.classification === 'handle') counts.handle++;
+      else if (cls.classification === 'data-struct') counts.dataStruct++;
+      else if (cls.classification === 'flags') counts.flags++;
+      else counts.other++;
+      const resolved = resolveInterface(model, it.name);
+      const allowedBases = new Set(['EventTarget', 'Event', 'DOMException']);
+      if (Object.prototype.hasOwnProperty.call(SPECIAL_INTERFACE_RULES, it.name)) {
+        allowedBases.add('EventInit');
       }
+      for (const base of resolved.externalBases) {
+        if (!allowedBases.has(base)) {
+          errors.push(`unaccounted external heritage ${base} on ${it.name}`);
+        }
+      }
+    } catch (e) {
+      errors.push(`interface classification error: ${e.message}`);
     }
   }
-}
 
-for (const [iface, structName] of Object.entries(DATA_STRUCT)) {
-  coveredInterfaces.push(iface);
-  const fields = structFields.get(structName);
-  if (!fields) {
-    errors.push(`missing struct ${structName} for ${iface}`);
-    continue;
-  }
-  for (const field of allFields(iface)) {
-    if (field === '__brand') continue;
-    const enumRep = ENUM_REPRESENTED_FIELDS[iface];
-    if (enumRep) {
-      const variant = enumRep.variantOf(field);
-      if (variant) {
-        if (enumVariants.get(enumRep.enumName)?.has(variant)) continue;
-        errors.push(`missing enum variant ${enumRep.enumName}.${variant} for ${iface}.${field}`);
+  // 2. Handle interfaces: methods, overloads and object properties vs .mbti.
+  for (const [iface, handle] of Object.entries(HANDLE_MAP)) {
+    const r = resolveInterface(model, iface);
+    let mRules;
+    try {
+      mRules = expectedHandleMethodRules(model, iface, handle, r.methods);
+    } catch (e) {
+      errors.push(`method rule derivation failed for ${iface}: ${e.message}`);
+      continue;
+    }
+    for (const mr of mRules) {
+      if (mr.classification === 'exclude') {
+        if (!mr.reason || mr.reason.length < 15) {
+          errors.push(`exclude method without concrete reason: ${mr.key}`);
+        }
         continue;
       }
+      // For generate methods, verify the MoonBit method signature AND each generated raw shell.
+      checkMethodSig(
+        mbti,
+        errors,
+        mr.targetHandle,
+        mr.targetMethod,
+        mr.mbtiParams,
+        mr.mbtiReturns,
+        `${mr.key} [${mr.classification}]`,
+      );
+      if (mr.classification === 'generate') {
+        const ifaceInHandle = Object.keys(HANDLE_MAP).find((k) => HANDLE_MAP[k] === mr.targetHandle && k === iface) || iface;
+        const resolvedForOverloadCount = r.methods.find((m) => m.name === mr.methodName);
+        for (const ov of resolvedForOverloadCount ? resolvedForOverloadCount.overloads : []) {
+          const rawName = callShellName(ifaceInHandle, mr.methodName, ov.ordinal, resolvedForOverloadCount.overloads.length);
+          if (!genCallsText.includes(`fn ${rawName}(`)) {
+            errors.push(`missing generated raw call shell: ${rawName} for ${mr.key} overload ${ov.ordinal}`);
+          }
+        }
+      }
     }
-    if (fields.has(field)) continue;
-    if (fields.has(snake(field))) continue;
-    const aliases = DATA_FIELD_ALIASES.get(field) || [];
-    if (aliases.some((a) => fields.has(a))) continue;
-    if (DATA_FIELD_ALLOWLIST.has(`${iface}.${field}`)) continue;
-    errors.push(`missing struct field: ${iface}.${field} (expected on ${structName})`);
+    const fRules = expectedHandleFieldSpecs(iface, handle, r.fields);
+    for (const fr of fRules) {
+      if (fr.classification === 'exclude') {
+        if (!fr.reason) errors.push(`excluded handle field without reason: ${iface}.${fr.name}`);
+        continue;
+      }
+      checkMethodSig(
+        mbti,
+        errors,
+        fr.handle,
+        fr.method,
+        fr.expected.params,
+        fr.expected.returns,
+        `${iface}.${fr.name} [property]`,
+      );
+      if (fr.classification === 'generate') {
+        const pname = propShellName(iface, fr.name);
+        if (!genCallsText.includes(`fn ${pname}(`)) {
+          errors.push(`missing generated property shell: ${pname}`);
+        }
+      }
+    }
   }
+
+  // Abstract pipeline base interface inheritance explicitly checked on targets.
+  for (const handleType of ABSTRACT_HANDLE_MAP.GPUPipelineBase) {
+    checkMethodSig(
+      mbti,
+      errors,
+      handleType,
+      'get_bind_group_layout',
+      [{ positional: true, type: 'Int32' }],
+      'BindGroupLayout',
+      'GPUPipelineBase.getBindGroupLayout inherited',
+    );
+  }
+
+  // 3. Data / descriptor structs vs .mbti struct fields and enums.
+  for (const [iface, structName] of Object.entries(DATA_STRUCT)) {
+    const fields = mbti.structs.get(structName);
+    if (!fields) {
+      errors.push(`missing contract struct ${structName} for ${iface}`);
+      continue;
+    }
+    const r = resolveInterface(model, iface);
+    for (const f of r.fields) {
+      let exp;
+      try {
+        exp = expectedFieldSpec(iface, f);
+      } catch (e) {
+        errors.push(`field expectation error ${iface}.${f.name}: ${e.message}`);
+        continue;
+      }
+      if (exp.skipEnumField) continue;
+      if (exp.flatten) {
+        for (const sub of exp.flatten) {
+          const got = fields.get(sub.field);
+          if (got !== sub.type) {
+            errors.push(`flattened field mismatch ${structName}.${sub.field} (${iface}.${f.name}): expected ${sub.type}, got ${got}`);
+          }
+        }
+        continue;
+      }
+      const got = fields.get(exp.fieldName);
+      if (got === undefined) {
+        errors.push(`missing struct field ${structName}.${exp.fieldName} (for ${iface}.${fieldLabel(f)})`);
+      } else if (normalizeType(got) !== normalizeType(exp.type)) {
+        errors.push(`struct field type mismatch ${structName}.${exp.fieldName} (${iface}.${fieldLabel(f)}): expected ${exp.type}, got ${got}`);
+      }
+    }
+  }
+
+  // Enum-backed union representations (closed one-of enums).
+  const enumExpectations = expectedEnumVariants();
+  for (const [iface, rule] of Object.entries(ENUM_RESOURCE_FIELD_RULES)) {
+    const structName = DATA_STRUCT[iface];
+    const fields = mbti.structs.get(structName) || new Map();
+    if (fields.get(rule.field) !== rule.type) {
+      errors.push(`enum resource field mismatch ${structName}.${rule.field}: expected ${rule.type}, got ${fields.get(rule.field)}`);
+    }
+  }
+  checkEnumVariants(mbti, errors, 'BindGroupLayoutEntryResource', enumExpectations.BindGroupLayoutEntryResource);
+  checkEnumVariants(mbti, errors, 'BindingResource', enumExpectations.BindingResource);
+
+  // Special adapter interfaces: verify their concrete target signatures exist.
+  for (const [iface, rule] of Object.entries(SPECIAL_INTERFACE_RULES)) {
+    if (rule.classification === 'custom-adapter' && rule.struct) {
+      const fields = mbti.structs.get(rule.struct);
+      if (!fields || fields.get('message') !== 'String') {
+        errors.push(`custom error target ${rule.struct} missing message : String (${iface})`);
+      }
+    }
+    if (rule.classification === 'custom-adapter' && rule.targetMethod) {
+      const { handle, method } = rule.targetMethod;
+      if (!mbti.fns.has(`${handle}::${method}`)) {
+        errors.push(`custom adapter target method missing: ${handle}::${method} (${iface})`);
+      }
+    }
+  }
+  // Also verify concrete custom-adapter method contracts against ASYNC_METHOD_RULES already covered via handles.
+
+  // 4. Flag constants in .mbti (Int32).
+  for (const [iface, prefix] of Object.entries(FLAG_SPECS)) {
+    const it = model.interfaces.find((x) => x.name === iface);
+    for (const f of it ? it.fields : []) {
+      const cname = `${prefix}_${f.name}`;
+      const info = mbti.consts.get(cname);
+      if (!info || info.type !== 'Int32') {
+        errors.push(`flag constant ${cname} missing or wrong type in .mbti (expected Int32, got ${JSON.stringify(info)})`);
+      } else if (!info.value || Number.parseInt(info.value, 0) <= 0) {
+        errors.push(`flag constant ${cname} has missing or non-positive value in .mbti: ${info.value}`);
+      }
+    }
+  }
+
+  // 5. Generated descriptors & call shells: real, reachable from handwritten
+  // backend/adapter code, and not duplicated by handwritten functions.
+  const descFns = extractFnBodies(genDescText);
+  const callFns = extractFnBodies(genCallsText);
+  for (const spec of DESCRIPTOR_GENERATION_SPECS) {
+    if (!descFns.has(spec.fnName)) {
+      errors.push(`generated descriptor missing from file: ${spec.fnName}`);
+    }
+    if (convertText.includes(`fn ${spec.fnName}(`) || backendText.includes(`fn ${spec.fnName}(`)) {
+      errors.push(`handwritten duplicate of generated descriptor: ${spec.fnName}`);
+    }
+  }
+  // Reachability from handwritten roots (`backend.mbt` + `convert.mbt` bodies).
+  const handwrittenRootsText = backendText + '\n' + convertText;
+  const allGenerated = new Map([...descFns, ...callFns]);
+  const reachable = new Set();
+  const queue = [];
+  for (const name of allGenerated.keys()) {
+    if (handwrittenRootsText.includes(name)) {
+      reachable.add(name);
+      queue.push(name);
+    }
+  }
+  while (queue.length > 0) {
+    const cur = queue.pop();
+    const body = allGenerated.get(cur) || '';
+    for (const next of allGenerated.keys()) {
+      if (!reachable.has(next) && body.includes(next)) {
+        reachable.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  for (const name of allGenerated.keys()) {
+    if (!reachable.has(name)) {
+      errors.push(`generated function is not reachable from handwritten backend/converters: ${name}`);
+    }
+  }
+  for (const name of descFns.keys()) {
+    if (!name.startsWith('js_')) errors.push(`unexpected symbol in generated_webgpu_descriptors.mbt: ${name}`);
+  }
+
+  // 6. Handwritten backend must not invoke generated methods via raw self.invoke/js_invoke
+  // bypassing the generated call shells. Only custom-adapter method names are allowed.
+  const customAllowedMethods = new Set();
+  for (const k of Object.keys(ASYNC_METHOD_RULES)) customAllowedMethods.add(k.split('.')[1]);
+  for (const rule of Object.values(CUSTOM_METHOD_REASONS)) {
+    const key = Object.keys(CUSTOM_METHOD_REASONS).find((k) => CUSTOM_METHOD_REASONS[k] === rule);
+    customAllowedMethods.add(key.split('.')[1]);
+  }
+  const methodNameCalls = [
+    ...backendText.matchAll(/self\.invoke\([^)]*?,\s*"([A-Za-z]+)"/g),
+    ...backendText.matchAll(/js_invoke\([^)]*?,\s*"([A-Za-z]+)"/g),
+  ];
+  for (const m of methodNameCalls) {
+    const methodName = m[1];
+    if (!customAllowedMethods.has(methodName)) {
+      errors.push(`backend.mbt invokes WebGPU method "${methodName}" directly instead of generated call shell`);
+    }
+  }
+
+  // Provenance must mention both pinned sources.
+  for (const [label, text] of [
+    ['schema', genDescText],
+    ['calls', genCallsText],
+  ]) {
+    if (!text.includes('@webgpu/types@0.1.74') || !text.includes('typescript@5.9.3')) {
+      errors.push(`provenance header missing pinned versions in ${label}`);
+    }
+  }
+
+  return {
+    errors,
+    summary: {
+      interfaces: model.interfaces.length,
+      handleInterfaces: Object.keys(HANDLE_MAP).length,
+      dataStructs: new Set(Object.values(DATA_STRUCT)).size,
+      flags: Object.keys(FLAG_SPECS).length,
+      descriptorFns: descFns.size,
+      callFns: callFns.size,
+      counts,
+    },
+  };
 }
 
-for (const [iface] of ifaces) {
-  if (DATA_INTERFACE_ALLOWLIST.has(iface)) coveredInterfaces.push(iface);
+function fieldLabel(f) {
+  return f.name;
 }
 
-for (const [iface, prefix] of Object.entries(FLAG_PREFIXES)) {
-  coveredInterfaces.push(iface);
-  const it = ifaces.get(iface);
-  for (const field of it ? it.fields : []) {
-    const constName = `${prefix}_${field}`;
-    if (!rawIdentifiers.has(constName)) {
-      errors.push(`missing flag constant ${constName} for ${iface}.${field}`);
+function checkEnumVariants(mbti, errors, enumName, expected) {
+  const actual = mbti.enums.get(enumName);
+  if (!actual) {
+    errors.push(`missing enum ${enumName}`);
+    return;
+  }
+  for (const exp of expected) {
+    const found = actual.find((v) => v.name === exp.name);
+    if (!found) {
+      errors.push(`missing enum variant ${enumName}.${exp.name}`);
+      continue;
+    }
+    if (JSON.stringify(found.params.map(normalizeType)) !== JSON.stringify(exp.params.map(normalizeType))) {
+      errors.push(`enum variant payload mismatch ${enumName}.${exp.name}: expected ${exp.params.join(',')}, got ${found.params.join(',')}`);
     }
   }
 }
 
-// Every schema interface not intentionally ignored must be accounted for.
-const IGNORED_INTERFACES = new Set([
-  'GPUOrigin2DDictStrict',
-  'GPUExtent3DDictStrict',
-  'GPUBindingCommandsMixin',
-  'GPUCommandsMixin',
-  'GPUDebugCommandsMixin',
-  'GPURenderCommandsMixin',
-  'GPUBufferUsage',
-  'GPUColorWrite',
-  'GPUMapMode',
-  'GPUShaderStage',
-  'GPUTextureUsage',
-  'GPUError',
-  'GPUValidationError',
-  'GPUOutOfMemoryError',
-  'GPUInternalError',
-  'GPUPipelineError',
-  'GPUUncapturedErrorEvent',
-  'GPUUncapturedErrorEventInit',
-  'GPUPipelineErrorInit',
-  'GPUCompilationInfo',
-  'GPUCanvasToneMapping',
-  'GPUExternalTextureBindingLayout',
-  'GPUPipelineDescriptorBase',
-  'GPUProgrammableStage',
-  'GPUObjectBase',
-]);
-const accounted = new Set([...coveredInterfaces, ...IGNORED_INTERFACES]);
-for (const iface of ifaces.keys()) {
-  if (!accounted.has(iface)) {
-    errors.push(`unaccounted schema interface: ${iface}`);
+export function loadGateInputs(rootDir) {
+  const model = loadWebgpuModel(rootDir);
+  const read = (rel) => fs.readFileSync(path.join(rootDir, rel), 'utf8');
+  return {
+    model,
+    mbtiText: read('moonbaby/gpu/pkg.generated.mbti'),
+    backendText: read('moonbaby/gpu/js/backend.mbt'),
+    convertText: read('moonbaby/gpu/js/convert.mbt'),
+    genDescText: read('moonbaby/gpu/js/generated_webgpu_descriptors.mbt'),
+    genCallsText: read('moonbaby/gpu/js/generated_webgpu_calls.mbt'),
+  };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const res = runSurfaceCheck(loadGateInputs(root));
+  if (res.errors.length > 0) {
+    console.error(`check_webgpu_surface: FAIL (${res.errors.length} issues)`);
+    for (const e of res.errors.slice(0, 80)) console.error('  ' + e);
+    process.exit(1);
   }
+  const s = res.summary;
+  console.log(
+    `check_webgpu_surface: OK (${s.interfaces} interfaces, ${s.handleInterfaces} handles, ${s.dataStructs} structs, ${s.descriptorFns} generated descriptors, ${s.callFns} generated call/prop shells verified against .mbti signatures)`,
+  );
 }
-
-if (errors.length > 0) {
-  console.error('check_webgpu_surface: FAIL');
-  for (const e of errors) console.error('  ' + e);
-  process.exit(1);
-}
-
-console.log(
-  `check_webgpu_surface: OK (${Object.keys(HANDLE_MAP).length} handle interfaces, ${Object.keys(DATA_STRUCT).length} descriptor/data interfaces, ${ifaces.size} schema interfaces total)`,
-);

@@ -5,6 +5,13 @@
 
 ## Summary
 
+### 2026-12-30 — S1 收口：生成式 WebGPU 绑定、契约 optional/nullable 语义与签名级验收
+
+- spec：`specs/s0已经完成-s1可以开工-同时加入s1-增补工作项-提前做好webgpu接口抽.md`（并入 `specs/S1-gpu-contract.md`）+ 收口 spec `specs/调研制定完全完成s1目标所需要做的工作spec-准备继续实施.md`；证据见 `.agents/implementations/` 收口 change record。
+- 生成边界：固定 TypeScript 5.9.3 compiler API（`.repos/` + sha256，无 npm 运行时依赖）解析 pinned `@webgpu/types@0.1.74`；生成 33 枚举/25 features（位序保持源码顺序）、106 接口完整签名 schema、53 个描述符转换器与 111 个逐 overload 调用/属性壳；手写部分只保留公开纯契约与后端 owner/error scope/Promise/事件/入口适配及 5 个字段级小 helper。
+- 契约补齐：`copy_buffer_to_buffer` 可选 size（`0L` offset 走 WebGPU shorthand overload）、`CommandBufferDescriptor` 可选 finish descriptor、`entry_point : String?`（None 省略 key）、nullable 集合槽位（`color_attachments` / `color_formats` / `buffers` / `bind_group_layouts` 中 `None` → JS `null`）、read-only depth/stencil 可省略 load/store/clear、`Buffer?` 解绑 vertex buffer；`bind_group_layouts` 允许空槽。
+- 门禁与验证：生成器与 `check_webgpu_surface.mjs` 共用 `webgpu_contract_map.mjs`；签名门读 `.mbti` 比对参数/optional/返回/字段/枚举/flags，检查生成函数可达、无平行手写转换表、无后端绕过生成壳的直接调用；Node `node:test` 8 个测试含负向变异用例。`tools/ci.sh` 全绿（js 51/51、纯包 wasm-gc 33/33、覆盖率 gpu 1171/1171·gpu/js 1990/1990·gpu/mock 700/700·math 345/345·moonkit/js 2/2、生成物可复现、冒烟 `MOONBABY_SMOKE_OK 51,102,153,255`）。
+
 ### 2026-12-29 — S0 仓库骨架、治理文件与 WebGPU 冒烟
 
 - spec：`specs/moonbit-生态引入-babylon-lite-moonbaby-库方案调研.md`（v1 批准）；证据：`.agents/implementations/2026-12-29_2018_s0-skeleton-webgpu-smoke.md`、`.agents/implementations/2026-12-29_2024_s0-flat-module-layout-packaging-fix.md`。

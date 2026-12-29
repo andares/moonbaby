@@ -16,7 +16,7 @@ moonbaby 是 [Babylon Lite](https://doc.babylonjs.com/lite/) 的 MoonBit 移植�
 
 - `andares/moonbaby/math` —— 纯 MoonBit 数学（Vec2/Vec3/Vec4/Mat4/Quat/Color3/Color4/Aabb/Ray/Spherical/Polar/Observable*），支持 js + wasm-gc，100% 分支覆盖。
 - `andares/moonbaby/gpu` —— 纯 MoonBit 的 WebGPU 形状契约，覆盖 WebGPU 公开面（句柄、描述符、枚举/flags、error scope/device lost、limits/features、render bundle、external texture、async pipeline、`GpuBackend` trait、`Surface`）；公开 API 不含 JS/DOM 类型。
-- `andares/moonbaby/gpu/js` —— 浏览器后端（仅 js）：带 owner 清理的资源表、描述符转换、Promise→回调桥、同步异常→`GpuError` 路由、error scope/lost/uncaptured error、canvas 入口，以及从固定版本 `@webgpu/types` 生成的 WebGPU 枚举/schema 表。
+- `andares/moonbaby/gpu/js` —— 浏览器后端（仅 js）：从固定版本 `@webgpu/types` 经固定 TypeScript AST 生成完整签名 schema、53 个描述符转换器与 111 个逐 overload 方法/属性调用壳，配合手写的带 owner 清理资源表、error scope、Promise→回调桥、同步异常→`GpuError` 路由、lost/uncaptured error 与 canvas 入口。
 - `andares/moonbaby/gpu/mock` —— 纯 MoonBit 录制型 mock 后端（有序调用日志、注入返回/失败、已释放句柄追踪），可在 wasm-gc 上测试。
 - `andares/moonkit/js` —— 第一个 MoonBit 工具包（JS 值与 Promise 桥）。
 
@@ -32,7 +32,8 @@ moon test --target js
 moon test --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock   # 纯层
 tools/check_pure_layers.sh     # 纯层无 JS/DOM 泄漏门
 tools/check_coverage.sh        # 100% 分支覆盖门（全部库包）
-node tools/check_webgpu_surface.mjs   # WebGPU schema → 契约完整性门
+node tools/check_webgpu_surface.mjs   # WebGPU 签名级契约完整性门（读 .mbti）
+node --test tools/webgpu_generator_test.mjs   # 绑定生成器 / 签名门测试
 tools/smoke_chrome.sh          # 无头 Chrome + WebGPU 清屏 + 像素回读
 tools/ci.sh                    # 全部门：fmt、check、test、纯层、wasm-gc、coverage、parity、生成物、smoke
 ```

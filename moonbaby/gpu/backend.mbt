@@ -370,7 +370,7 @@ pub(open) trait GpuBackend {
     source_offset : Int64,
     destination : Int32,
     destination_offset : Int64,
-    size : Int64,
+    size : Int64?,
   ) -> Unit
 
   ///|
@@ -430,7 +430,11 @@ pub(open) trait GpuBackend {
   fn command_encoder_insert_debug_marker(Self, encoder : Int32, marker : String) -> Unit
 
   ///|
-  fn command_encoder_finish(Self, encoder : Int32) -> Int32
+  fn command_encoder_finish(
+    Self,
+    encoder : Int32,
+    descriptor : CommandBufferDescriptor?,
+  ) -> Int32
 
   // --- render pass ---
 
@@ -453,7 +457,7 @@ pub(open) trait GpuBackend {
     Self,
     pass : Int32,
     slot : Int32,
-    buffer : Int32,
+    buffer : Int32?,
     offset : Int64?,
     size : Int64?,
   ) -> Unit
@@ -660,7 +664,7 @@ pub(open) trait GpuBackend {
     Self,
     encoder : Int32,
     slot : Int32,
-    buffer : Int32,
+    buffer : Int32?,
     offset : Int64?,
     size : Int64?,
   ) -> Unit

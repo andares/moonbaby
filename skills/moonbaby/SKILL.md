@@ -31,7 +31,7 @@ There is no 3D scene API yet (the first real render demo lands in S2). Packages 
 
 - `andares/moonbaby/math` — pure MoonBit math mirroring upstream: `Vec2`/`Vec3`/`Vec4`/`Mat4`/`Quat`/`Color3`/`Color4`/`Aabb`/`Ray`/`SphericalCoordinates`/`PolarCoordinates`/`DecomposedTransform`/`ObservableVec3`/`ObservableQuat` and the upstream `*InPlace`/`*ToRef`/`*IntoBuffer` functions. js + wasm-gc.
 - `andares/moonbaby/gpu` — pure MoonBit WebGPU-shaped contract covering the public WebGPU surface: handles (`Gpu`, `Adapter`, `Device`, `Queue`, `Buffer`, `Texture`, `TextureView`, `Sampler`, `ShaderModule`, `BindGroupLayout`, `BindGroup`, `PipelineLayout`, `RenderPipeline`, `ComputePipeline`, `CommandEncoder`, `RenderPassEncoder`, `ComputePassEncoder`, `CommandBuffer`, `RenderBundleEncoder`, `RenderBundle`, `QuerySet`, `ExternalTexture`, `Surface`), descriptors, enums/flags, `GpuError`, `GpuFeatures`/`GpuLimits`, async `on_done~`/`on_error?` callbacks, error scopes/lost/uncaptured errors, `Gpu::from_backend` / `Surface::from_backend`, and `pub(open) trait GpuBackend`.
-- `andares/moonbaby/gpu/js` — browser backend (js-only): `navigator_gpu() -> Gpu?`, `canvas_context(canvas) -> Surface?`, `external_image(source) -> ExternalImageSource`, owner-tracked resource table, descriptor conversion, Promise/sync-exception → `GpuError` bridge, error scopes/lost/uncaptured errors; generated WebGPU enum tables + interface schema (`tools/gen_gpu_binding.mjs`).
+- `andares/moonbaby/gpu/js` — browser backend (js-only): `navigator_gpu() -> Gpu?`, `canvas_context(canvas) -> Surface?`, `external_image(source) -> ExternalImageSource`, owner-tracked resource table, Promise/sync-exception → `GpuError` bridge, error scopes/lost/uncaptured errors; generated enums/features, full signature schema, 53 descriptor converters and 111 per-overload method/property call shells from pinned `@webgpu/types` via TypeScript AST (`tools/gen_gpu_binding.mjs`; public pure contract stays handwritten — `entry_point : String?` omits key, optional copy `size`, `CommandBufferDescriptor`, `None` slots map to JS `null`, `Buffer?` vertex buffer unbinds).
 - `andares/moonbaby/gpu/mock` — pure MoonBit recording mock (`MockBackend::new`, `gpu()`, `surface()`, `external_image_source()`, `log()`, `call_count()`, `released_count()`, outcome/feature/limit/message/error-scope/lost/wgsl injection, `trigger_uncaptured_error`) for backend tests.
 - `andares/moonkit/js` — JS bridge: `JsValue` (object/array/null/undefined/get/set/from_*/as_*/from_bytes), `bytes_of_array_buffer`, `JsPromise::{then, on_error}`.
 
@@ -45,7 +45,8 @@ moon test --target js
 moon test --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock   # pure layers
 tools/check_pure_layers.sh   # no JS/DOM leakage in pure layers
 tools/check_coverage.sh      # 100% branch coverage gate (all library packages)
-node tools/check_webgpu_surface.mjs   # pinned @webgpu/types → gpu contract completeness gate
+node tools/check_webgpu_surface.mjs   # signature-level gpu contract gate (reads .mbti)
+node --test tools/webgpu_generator_test.mjs   # generator / signature gate tests
 tools/smoke_chrome.sh        # headless Chrome (WebGPU/SwiftShader) DOM check
 tools/ci.sh                  # fmt, check, test, pure layers, wasm-gc, coverage, parity, generated files, smoke
 tools/build_demo_site.sh && python3 -m http.server -d _site 8080

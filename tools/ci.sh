@@ -50,12 +50,19 @@ tools/fetch_upstream.sh
 moon run --target native tools/parity.mbtx
 git diff --exit-code -- docs/parity.md
 
-echo "== generated WebGPU binding/enums up to date"
+echo "== generated WebGPU bindings up to date (TypeScript AST + pinned @webgpu/types)"
 tools/fetch_webgpu_types.sh
+tools/fetch_typescript.sh
+node --test tools/webgpu_generator_test.mjs
 node tools/gen_gpu_binding.mjs
-git diff --exit-code -- moonbaby/gpu/generated_webgpu_enums.mbt moonbaby/gpu/js/generated_webgpu_schema.mbt
+git diff --exit-code -- \
+  moonbaby/gpu/generated_webgpu_enums.mbt \
+  moonbaby/gpu/js/generated_webgpu_schema.mbt \
+  moonbaby/gpu/js/generated_webgpu_descriptors.mbt \
+  moonbaby/gpu/js/generated_webgpu_calls.mbt
 
-echo "== WebGPU surface completeness"
+echo "== WebGPU signature-level contract completeness"
+moon check --deny-warn --target js
 node tools/check_webgpu_surface.mjs
 
 echo "== headless Chrome WebGPU smoke"

@@ -404,6 +404,11 @@ pub struct CommandBuffer {
 }
 pub fn CommandBuffer::release(Self) -> Unit
 
+pub(all) struct CommandBufferDescriptor {
+  label : String
+}
+pub fn CommandBufferDescriptor::default() -> Self
+
 pub struct CommandEncoder {
   backend : &GpuBackend
   id : Int32
@@ -411,11 +416,11 @@ pub struct CommandEncoder {
 pub fn CommandEncoder::begin_compute_pass(Self, descriptor? : ComputePassDescriptor) -> ComputePassEncoder
 pub fn CommandEncoder::begin_render_pass(Self, RenderPassDescriptor) -> RenderPassEncoder
 pub fn CommandEncoder::clear_buffer(Self, Buffer, offset? : Int64, size? : Int64) -> Unit
-pub fn CommandEncoder::copy_buffer_to_buffer(Self, Buffer, Int64, Buffer, Int64, Int64) -> Unit
+pub fn CommandEncoder::copy_buffer_to_buffer(Self, Buffer, Int64, Buffer, Int64, size? : Int64) -> Unit
 pub fn CommandEncoder::copy_buffer_to_texture(Self, TexelCopyBufferInfo, TexelCopyTextureInfo, Extent3D) -> Unit
 pub fn CommandEncoder::copy_texture_to_buffer(Self, TexelCopyTextureInfo, TexelCopyBufferInfo, Extent3D) -> Unit
 pub fn CommandEncoder::copy_texture_to_texture(Self, TexelCopyTextureInfo, TexelCopyTextureInfo, Extent3D) -> Unit
-pub fn CommandEncoder::finish(Self) -> CommandBuffer
+pub fn CommandEncoder::finish(Self, descriptor? : CommandBufferDescriptor) -> CommandBuffer
 pub fn CommandEncoder::insert_debug_marker(Self, String) -> Unit
 pub fn CommandEncoder::pop_debug_group(Self) -> Unit
 pub fn CommandEncoder::push_debug_group(Self, String) -> Unit
@@ -492,7 +497,7 @@ pub(all) struct ComputePipelineDescriptor {
   label : String
   layout : PipelineLayout?
   shader_module : ShaderModule
-  entry_point : String
+  entry_point : String?
   constants : Array[ConstantEntry]
 }
 
@@ -627,7 +632,7 @@ pub fn FilterMode::to_string(Self) -> String
 
 pub(all) struct FragmentState {
   shader_module : ShaderModule
-  entry_point : String
+  entry_point : String?
   targets : Array[ColorTargetState?]
   constants : Array[ConstantEntry]
 }
@@ -798,10 +803,10 @@ pub fn PipelineLayout::release(Self) -> Unit
 
 pub(all) struct PipelineLayoutDescriptor {
   label : String
-  bind_group_layouts : Array[BindGroupLayout]
+  bind_group_layouts : Array[BindGroupLayout?]
   immediate_size : Int32?
 }
-pub fn PipelineLayoutDescriptor::new(Array[BindGroupLayout], label? : String, immediate_size? : Int32) -> Self
+pub fn PipelineLayoutDescriptor::new(Array[BindGroupLayout?], label? : String, immediate_size? : Int32) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PowerPreference {
@@ -891,17 +896,17 @@ pub fn RenderBundleEncoder::set_bind_group(Self, Int32, BindGroup?, dynamic_offs
 pub fn RenderBundleEncoder::set_immediates(Self, Int32, Bytes, data_offset? : Int64, data_size? : Int64) -> Unit
 pub fn RenderBundleEncoder::set_index_buffer(Self, Buffer, IndexFormat, offset? : Int64, size? : Int64) -> Unit
 pub fn RenderBundleEncoder::set_pipeline(Self, RenderPipeline) -> Unit
-pub fn RenderBundleEncoder::set_vertex_buffer(Self, Int32, Buffer, offset? : Int64, size? : Int64) -> Unit
+pub fn RenderBundleEncoder::set_vertex_buffer(Self, Int32, Buffer?, offset? : Int64, size? : Int64) -> Unit
 
 pub(all) struct RenderBundleEncoderDescriptor {
   label : String
-  color_formats : Array[TextureFormat]
+  color_formats : Array[TextureFormat?]
   depth_stencil_format : TextureFormat?
   sample_count : Int32
   depth_read_only : Bool
   stencil_read_only : Bool
 }
-pub fn RenderBundleEncoderDescriptor::new(Array[TextureFormat], label? : String, depth_stencil_format? : TextureFormat?, sample_count? : Int32, depth_read_only? : Bool, stencil_read_only? : Bool) -> Self
+pub fn RenderBundleEncoderDescriptor::new(Array[TextureFormat?], label? : String, depth_stencil_format? : TextureFormat?, sample_count? : Int32, depth_read_only? : Bool, stencil_read_only? : Bool) -> Self
 
 pub(all) struct RenderPassColorAttachment {
   view : TextureView
@@ -914,19 +919,19 @@ pub(all) struct RenderPassColorAttachment {
 
 pub(all) struct RenderPassDepthStencilAttachment {
   view : TextureView
-  depth_clear_value : Double
-  depth_load_op : LoadOp
-  depth_store_op : StoreOp
+  depth_clear_value : Double?
+  depth_load_op : LoadOp?
+  depth_store_op : StoreOp?
   depth_read_only : Bool
-  stencil_clear_value : Int32
-  stencil_load_op : LoadOp
-  stencil_store_op : StoreOp
+  stencil_clear_value : Int32?
+  stencil_load_op : LoadOp?
+  stencil_store_op : StoreOp?
   stencil_read_only : Bool
 }
 
 pub(all) struct RenderPassDescriptor {
   label : String
-  color_attachments : Array[RenderPassColorAttachment]
+  color_attachments : Array[RenderPassColorAttachment?]
   depth_stencil_attachment : RenderPassDepthStencilAttachment?
   occlusion_query_set : QuerySet?
   timestamp_writes : PassTimestampWrites?
@@ -956,7 +961,7 @@ pub fn RenderPassEncoder::set_index_buffer(Self, Buffer, IndexFormat, offset? : 
 pub fn RenderPassEncoder::set_pipeline(Self, RenderPipeline) -> Unit
 pub fn RenderPassEncoder::set_scissor_rect(Self, Int32, Int32, Int32, Int32) -> Unit
 pub fn RenderPassEncoder::set_stencil_reference(Self, Int32) -> Unit
-pub fn RenderPassEncoder::set_vertex_buffer(Self, Int32, Buffer, offset? : Int64, size? : Int64) -> Unit
+pub fn RenderPassEncoder::set_vertex_buffer(Self, Int32, Buffer?, offset? : Int64, size? : Int64) -> Unit
 pub fn RenderPassEncoder::set_viewport(Self, Double, Double, Double, Double, Double, Double) -> Unit
 
 pub struct RenderPipeline {
@@ -1439,8 +1444,8 @@ pub fn VertexFormat::to_string(Self) -> String
 
 pub(all) struct VertexState {
   shader_module : ShaderModule
-  entry_point : String
-  buffers : Array[VertexBufferLayout]
+  entry_point : String?
+  buffers : Array[VertexBufferLayout?]
   constants : Array[ConstantEntry]
 }
 
@@ -1520,7 +1525,7 @@ pub(open) trait GpuBackend {
   fn compute_pipeline_get_bind_group_layout(Self, Int32, Int32) -> Int32
   fn command_encoder_begin_render_pass(Self, Int32, RenderPassDescriptor) -> Int32
   fn command_encoder_begin_compute_pass(Self, Int32, ComputePassDescriptor?) -> Int32
-  fn command_encoder_copy_buffer_to_buffer(Self, Int32, Int32, Int64, Int32, Int64, Int64) -> Unit
+  fn command_encoder_copy_buffer_to_buffer(Self, Int32, Int32, Int64, Int32, Int64, Int64?) -> Unit
   fn command_encoder_copy_buffer_to_texture(Self, Int32, TexelCopyBufferInfo, TexelCopyTextureInfo, Extent3D) -> Unit
   fn command_encoder_copy_texture_to_buffer(Self, Int32, TexelCopyTextureInfo, TexelCopyBufferInfo, Extent3D) -> Unit
   fn command_encoder_copy_texture_to_texture(Self, Int32, TexelCopyTextureInfo, TexelCopyTextureInfo, Extent3D) -> Unit
@@ -1529,10 +1534,10 @@ pub(open) trait GpuBackend {
   fn command_encoder_push_debug_group(Self, Int32, String) -> Unit
   fn command_encoder_pop_debug_group(Self, Int32) -> Unit
   fn command_encoder_insert_debug_marker(Self, Int32, String) -> Unit
-  fn command_encoder_finish(Self, Int32) -> Int32
+  fn command_encoder_finish(Self, Int32, CommandBufferDescriptor?) -> Int32
   fn render_pass_set_pipeline(Self, Int32, Int32) -> Unit
   fn render_pass_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?, Int64?, Int32?) -> Unit
-  fn render_pass_set_vertex_buffer(Self, Int32, Int32, Int32, Int64?, Int64?) -> Unit
+  fn render_pass_set_vertex_buffer(Self, Int32, Int32, Int32?, Int64?, Int64?) -> Unit
   fn render_pass_set_index_buffer(Self, Int32, Int32, IndexFormat, Int64?, Int64?) -> Unit
   fn render_pass_draw(Self, Int32, Int32, Int32?, Int32?, Int32?) -> Unit
   fn render_pass_draw_indexed(Self, Int32, Int32, Int32?, Int32?, Int32?, Int32?) -> Unit
@@ -1563,7 +1568,7 @@ pub(open) trait GpuBackend {
   fn render_bundle_encoder_set_bind_group(Self, Int32, Int32, Int32?, Array[Int32]?, Int64?, Int32?) -> Unit
   fn render_bundle_encoder_set_immediates(Self, Int32, Int32, Bytes, Int64?, Int64?) -> Unit
   fn render_bundle_encoder_set_index_buffer(Self, Int32, Int32, IndexFormat, Int64?, Int64?) -> Unit
-  fn render_bundle_encoder_set_vertex_buffer(Self, Int32, Int32, Int32, Int64?, Int64?) -> Unit
+  fn render_bundle_encoder_set_vertex_buffer(Self, Int32, Int32, Int32?, Int64?, Int64?) -> Unit
   fn render_bundle_encoder_draw(Self, Int32, Int32, Int32?, Int32?, Int32?) -> Unit
   fn render_bundle_encoder_draw_indexed(Self, Int32, Int32, Int32?, Int32?, Int32?, Int32?) -> Unit
   fn render_bundle_encoder_draw_indirect(Self, Int32, Int32, Int64) -> Unit

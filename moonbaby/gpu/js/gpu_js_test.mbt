@@ -50,7 +50,7 @@ extern "js" fn fake_install() -> Unit =
   #|    setBindGroup(index, group, offsets, start, length) {
   #|      calls.push('pass.setBindGroup:' + index + ':' + (group === null ? 'null' : (group === undefined ? 'u' : 'g')) + ':' + (offsets === undefined ? 'u' : (offsets.constructor === Uint32Array ? 'u32:' : 'array:') + offsets.length) + ':start-' + (start === undefined ? 'u' : start) + ':length-' + (length === undefined ? 'u' : length));
   #|    },
-  #|    setVertexBuffer(slot) { calls.push('pass.setVertexBuffer:' + slot); },
+  #|    setVertexBuffer(slot, buf) { calls.push('pass.setVertexBuffer:' + slot + ':' + (buf === null ? 'null' : 'buf')); },
   #|    setIndexBuffer(_b, format) { calls.push('pass.setIndexBuffer:' + format); },
   #|    draw(count, instance) { calls.push('draw:' + count + ':' + (instance === undefined ? 'u' : instance)); },
   #|    drawIndexed(count) { calls.push('drawIndexed:' + count); },
@@ -89,7 +89,7 @@ extern "js" fn fake_install() -> Unit =
   #|    },
   #|    setImmediates(start, data, offset, size) { calls.push('bundle.setImmediates:' + start + ':' + data.length + ':offset-' + (offset === undefined ? 'u' : offset) + ':size-' + (size === undefined ? 'u' : size)); },
   #|    setIndexBuffer(_b, format) { calls.push('bundle.setIndexBuffer:' + format); },
-  #|    setVertexBuffer(slot) { calls.push('bundle.setVertexBuffer:' + slot); },
+  #|    setVertexBuffer(slot, buf) { calls.push('bundle.setVertexBuffer:' + slot + ':' + (buf === null ? 'null' : 'buf')); },
   #|    draw(count) { calls.push('bundle.draw:' + count); },
   #|    drawIndexed(count) { calls.push('bundle.drawIndexed:' + count); },
   #|    drawIndirect(_b, offset) { calls.push('bundle.drawIndirect:' + offset); },
@@ -101,12 +101,16 @@ extern "js" fn fake_install() -> Unit =
   #|  });
   #|  const makeEncoder = () => ({
   #|    beginRenderPass(desc) {
-  #|      const load = desc.colorAttachments.length > 0 ? desc.colorAttachments[0].loadOp : 'none';
-  #|      calls.push('beginRenderPass:' + desc.colorAttachments.length + ':' + (desc.depthStencilAttachment ? 'depth' : 'nodepth') + ':' + load + ':' + (desc.occlusionQuerySet ? 'oq' : 'nooq') + ':' + (desc.timestampWrites ? 'ts' : 'nots') + ':' + (desc.maxDrawCount === undefined ? 'u' : desc.maxDrawCount));
+  #|      const load = desc.colorAttachments.length > 0 ? (desc.colorAttachments[0] ? desc.colorAttachments[0].loadOp : 'null-slot') : 'none';
+  #|      const nullColors = desc.colorAttachments.filter((a) => a === null).length;
+  #|      const ds = desc.depthStencilAttachment;
+  #|      const dsTag = ds ? ((ds.depthLoadOp === undefined && ds.depthClearValue === undefined && ds.stencilClearValue === undefined) ? 'omit' : 'present') : 'none';
+  #|      const dsRo = ds && ds.depthReadOnly ? '-ro' : '';
+  #|      calls.push('beginRenderPass:' + desc.colorAttachments.length + ':' + (ds ? 'depth' : 'nodepth') + ':' + load + ':' + (desc.occlusionQuerySet ? 'oq' : 'nooq') + ':' + (desc.timestampWrites ? 'ts' : 'nots') + ':' + (desc.maxDrawCount === undefined ? 'u' : desc.maxDrawCount) + ':nulls-' + nullColors + ':ds-' + dsTag + dsRo);
   #|      return makePass();
   #|    },
   #|    beginComputePass(desc) { calls.push('beginComputePass:' + (desc ? desc.label + ':' + (desc.timestampWrites ? 'ts' : 'nots') : 'u')); return makeComputePass(); },
-  #|    copyBufferToBuffer() { calls.push('copyBufferToBuffer'); },
+  #|    copyBufferToBuffer(...args) { calls.push('copyBufferToBuffer:' + args.length + ':size-' + (args[args.length - 1] === undefined ? 'u' : args[args.length - 1])); },
   #|    copyBufferToTexture() { calls.push('copyBufferToTexture'); },
   #|    copyTextureToBuffer() { calls.push('copyTextureToBuffer'); },
   #|    copyTextureToTexture() { calls.push('copyTextureToTexture'); },
@@ -115,7 +119,7 @@ extern "js" fn fake_install() -> Unit =
   #|    pushDebugGroup(label) { calls.push('encoder.pushDebugGroup:' + label); },
   #|    popDebugGroup() { calls.push('encoder.popDebugGroup'); },
   #|    insertDebugMarker(marker) { calls.push('encoder.insertDebugMarker:' + marker); },
-  #|    finish() { calls.push('finish'); return { kind: 'command-buffer' }; },
+  #|    finish(desc) { calls.push('finish:' + (desc ? desc.label : (desc === undefined ? 'u' : 'null'))); return { kind: 'command-buffer' }; },
   #|  });
   #|  const makeBuffer = (desc) => ({
   #|    size: desc.size,
@@ -183,12 +187,12 @@ extern "js" fn fake_install() -> Unit =
   #|      calls.push('createBindGroup:' + desc.entries.length + ':' + resources.join(','));
   #|      return { kind: 'bg' };
   #|    },
-  #|    createPipelineLayout(desc) { calls.push('createPipelineLayout:' + desc.bindGroupLayouts.length + ':' + (desc.immediateSize === undefined ? 'u' : desc.immediateSize)); return { kind: 'pl' }; },
-  #|    createRenderPipeline(desc) { calls.push('createRenderPipeline:' + (desc.depthStencil ? 'depth' : 'nodepth') + ':' + (desc.fragment ? desc.fragment.targets.length : 'nofrag')); return { getBindGroupLayout(i) { calls.push('rp.getBindGroupLayout:' + i); return { kind: 'layout' }; } }; },
-  #|    createComputePipeline(desc) { calls.push('createComputePipeline:' + desc.compute.entryPoint + ':top-' + (desc.entryPoint === undefined ? 'u' : 'bad')); return { getBindGroupLayout(i) { calls.push('cp.getBindGroupLayout:' + i); return { kind: 'layout' }; } }; },
+  #|    createPipelineLayout(desc) { calls.push('createPipelineLayout:' + desc.bindGroupLayouts.length + ':' + (desc.immediateSize === undefined ? 'u' : desc.immediateSize) + ':nulls-' + desc.bindGroupLayouts.filter((x) => x === null).length); return { kind: 'pl' }; },
+  #|    createRenderPipeline(desc) { const vEntry = desc.vertex.entryPoint === undefined ? 'u' : desc.vertex.entryPoint; const vbuf = desc.vertex.buffers.map((b) => b === null ? 'null' : 'laid').join(','); calls.push('createRenderPipeline:' + (desc.depthStencil ? 'depth' : 'nodepth') + ':' + (desc.fragment ? desc.fragment.targets.length : 'nofrag') + ':entry-' + vEntry + ':vbuf-' + vbuf); return { getBindGroupLayout(i) { calls.push('rp.getBindGroupLayout:' + i); return { kind: 'layout' }; } }; },
+  #|    createComputePipeline(desc) { calls.push('createComputePipeline:' + (desc.compute.entryPoint === undefined ? 'no-entry' : desc.compute.entryPoint) + ':top-' + (desc.entryPoint === undefined ? 'u' : 'bad')); return { getBindGroupLayout(i) { calls.push('cp.getBindGroupLayout:' + i); return { kind: 'layout' }; } }; },
   #|    createRenderPipelineAsync(desc) { calls.push('createRenderPipelineAsync:' + desc.label); return asyncOutcome(() => ({ getBindGroupLayout(i) { calls.push('rpa.getBindGroupLayout:' + i); return { kind: 'layout' }; } })); },
   #|    createComputePipelineAsync(desc) { calls.push('createComputePipelineAsync:' + desc.label); return asyncOutcome(() => ({ getBindGroupLayout(i) { calls.push('cpa.getBindGroupLayout:' + i); return { kind: 'layout' }; } })); },
-  #|    createRenderBundleEncoder(desc) { calls.push('createRenderBundleEncoder:' + desc.label + ':' + desc.colorFormats.length + ':' + (desc.depthStencilFormat || 'none') + ':' + desc.sampleCount + ':' + desc.depthReadOnly + ':' + desc.stencilReadOnly); return makeBundleEncoder(); },
+  #|    createRenderBundleEncoder(desc) { calls.push('createRenderBundleEncoder:' + desc.label + ':' + desc.colorFormats.length + ':nulls-' + desc.colorFormats.filter((f) => f === null).length + ':' + (desc.depthStencilFormat || 'none') + ':' + desc.sampleCount + ':' + desc.depthReadOnly + ':' + desc.stencilReadOnly); return makeBundleEncoder(); },
   #|    importExternalTexture(desc) { calls.push('importExternalTexture:' + desc.label + ':' + desc.source.kind + ':' + (desc.colorSpace || 'none')); return { kind: 'external-texture' }; },
   #|    createCommandEncoder(desc) { calls.push('createCommandEncoder:' + (desc ? desc.label : 'u')); return makeEncoder(); },
   #|    createQuerySet(desc) { calls.push('createQuerySet:' + desc.type + ':' + desc.count); return { type: globalThis.__mbQueryMode === 'bad' ? 'bogus' : desc.type, count: desc.count, destroy() { calls.push('queryset.destroy'); } }; },
@@ -210,6 +214,7 @@ extern "js" fn fake_install() -> Unit =
   #|    limits: { maxTextureDimension2D: 16384, maxBindGroups: 4 },
   #|    info: { vendor: 'fake', architecture: 'arch', device: 'device', description: 'desc', subgroupMinSize: 8, subgroupMaxSize: 16, isFallbackAdapter: false },
   #|    requestDevice(desc) {
+  #|      globalThis.__mbLastLimits = desc ? desc.requiredLimits : null;
   #|      calls.push('requestDevice:' + (desc ? desc.label + ':' + desc.requiredFeatures.length : 'u'));
   #|      const m = globalThis.__mbDeviceMode;
   #|      if (m === 'null') return resolveWith(null);
@@ -489,7 +494,7 @@ test "full contract flow through the js backend" {
     ],
   })
   let pl = device.create_pipeline_layout(
-    @gpu.PipelineLayoutDescriptor::new([bgl]),
+    @gpu.PipelineLayoutDescriptor::new([Some(bgl)]),
   )
   let bg_explicit_size = device.create_bind_group(@gpu.BindGroupDescriptor::{
     label: "bg-explicit-size",
@@ -508,10 +513,10 @@ test "full contract flow through the js backend" {
     layout: Some(pl),
     vertex: @gpu.VertexState::{
       shader_module: shader,
-      entry_point: "vs",
+      entry_point: Some("vs"),
       constants: [@gpu.ConstantEntry::{ key: "speed", value: 1.5, }],
       buffers: [
-        @gpu.VertexBufferLayout::{
+        Some(@gpu.VertexBufferLayout::{
           array_stride: 32L,
           step_mode: @gpu.VertexStepMode::Vertex,
           attributes: [
@@ -521,7 +526,7 @@ test "full contract flow through the js backend" {
               shader_location: 0,
             },
           ],
-        },
+        }),
       ],
     },
     primitive: @gpu.PrimitiveState::{
@@ -537,7 +542,7 @@ test "full contract flow through the js backend" {
     multisample: @gpu.MultisampleState::default(),
     fragment: Some(@gpu.FragmentState::{
       shader_module: shader,
-      entry_point: "fs",
+      entry_point: Some("fs"),
       constants: [],
       targets: [
         Some(
@@ -555,7 +560,7 @@ test "full contract flow through the js backend" {
     layout: None,
     vertex: @gpu.VertexState::{
       shader_module: shader,
-      entry_point: "vs",
+      entry_point: Some("vs"),
       buffers: [],
       constants: [],
     },
@@ -568,7 +573,7 @@ test "full contract flow through the js backend" {
     label: "cp",
     layout: Some(pl),
     shader_module: shader,
-    entry_point: "cs",
+    entry_point: Some("cs"),
     constants: [],
   })
   let query_set = device.create_query_set(@gpu.QuerySetDescriptor::{
@@ -583,24 +588,24 @@ test "full contract flow through the js backend" {
   let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
     label: "pass",
     color_attachments: [
-      @gpu.RenderPassColorAttachment::{
+      Some(@gpu.RenderPassColorAttachment::{
         view: view_default,
         resolve_target: Some(view_full),
         clear_value: @gpu.Color::new(0.2, 0.4, 0.6),
         load_op: @gpu.LoadOp::Clear,
         store_op: @gpu.StoreOp::Store,
         depth_slice: None,
-      },
+      }),
     ],
     depth_stencil_attachment: Some(@gpu.RenderPassDepthStencilAttachment::{
       view: view_default,
-      depth_clear_value: 1.0,
-      depth_load_op: @gpu.LoadOp::Clear,
-      depth_store_op: @gpu.StoreOp::Store,
+      depth_clear_value: Some(1.0),
+      depth_load_op: Some(@gpu.LoadOp::Clear),
+      depth_store_op: Some(@gpu.StoreOp::Store),
       depth_read_only: false,
-      stencil_clear_value: 0,
-      stencil_load_op: @gpu.LoadOp::Load,
-      stencil_store_op: @gpu.StoreOp::Discard,
+      stencil_clear_value: Some(0),
+      stencil_load_op: Some(@gpu.LoadOp::Load),
+      stencil_store_op: Some(@gpu.StoreOp::Discard),
       stencil_read_only: true,
     }),
     occlusion_query_set: None,
@@ -611,8 +616,9 @@ test "full contract flow through the js backend" {
   pass.set_bind_group(0, Some(bg))
   pass.set_bind_group(1, None)
   pass.set_bind_group(2, Some(bg), dynamic_offsets=[0, 16])
-  pass.set_vertex_buffer(0, buffer)
-  pass.set_vertex_buffer(1, buffer, offset=8L, size=64L)
+  pass.set_vertex_buffer(0, Some(buffer))
+  pass.set_vertex_buffer(1, Some(buffer), offset=8L, size=64L)
+  pass.set_vertex_buffer(2, None)
   pass.set_index_buffer(buffer, @gpu.IndexFormat::Uint16)
   pass.set_index_buffer(buffer, @gpu.IndexFormat::Uint32, offset=4L, size=16L)
   pass.draw(3)
@@ -643,7 +649,9 @@ test "full contract flow through the js backend" {
   cpass.set_pipeline(compute_pipeline)
   let cpass_default = encoder.begin_compute_pass()
   cpass_default.end()
-  encoder.copy_buffer_to_buffer(buffer, 0L, buffer, 256L, 16L)
+  encoder.copy_buffer_to_buffer(buffer, 0L, buffer, 256L)
+  encoder.copy_buffer_to_buffer(buffer, 0L, buffer, 0L)
+  encoder.copy_buffer_to_buffer(buffer, 16L, buffer, 0L, size=16L)
   let copy_buffer = @gpu.TexelCopyBufferInfo::{
     buffer,
     offset: 0L,
@@ -680,6 +688,11 @@ test "full contract flow through the js backend" {
   encoder.clear_buffer(buffer)
   encoder.clear_buffer(buffer, offset=0L, size=16L)
   let command_buffer = encoder.finish()
+  let labeled_encoder = device.create_command_encoder()
+  let labeled_buffer = labeled_encoder.finish(descriptor=@gpu.CommandBufferDescriptor::{
+    label: "labeled-cb",
+  })
+  labeled_buffer.release()
   encoder.clear_buffer(buffer)
   queue.submit([command_buffer])
   queue.write_buffer(buffer, 0L, b"\x01\x02")
@@ -782,7 +795,8 @@ test "full contract flow through the js backend" {
   assert_true(log.contains("beginComputePass:"))
   assert_true(log.contains("compute.setBindGroup:1:null:u:start-u:length-u"))
   assert_true(log.contains("dispatch:4:u"))
-  assert_true(log.contains("copyBufferToBuffer"))
+  assert_true(log.contains("copyBufferToBuffer:5:size-u"))
+  assert_true(log.contains("copyBufferToBuffer:5:size-16"))
   assert_true(log.contains("copyBufferToTexture"))
   assert_true(log.contains("copyTextureToBuffer"))
   assert_true(log.contains("copyTextureToTexture"))
@@ -803,6 +817,9 @@ test "full contract flow through the js backend" {
   assert_eq(fake_count("pass.setPipeline"), 1)
   assert_eq(fake_count("compute.setPipeline"), 1)
   assert_eq(fake_count("clearBuffer"), 2)
+  assert_true(log.contains("pass.setVertexBuffer:0:buf"))
+  assert_true(log.contains("pass.setVertexBuffer:2:null"))
+  assert_true(log.contains("finish:labeled-cb"))
   assert_eq(fake_count("getMappedRange"), 3)
   fake_clear_navigator()
 }
@@ -882,23 +899,226 @@ test "error and null paths" {
 }
 
 ///|
+test "optional storage limits serialize Some values and omit None" {
+  fake_install()
+  let gpu = @js.navigator_gpu().unwrap()
+  let adapter_ref : Ref[@gpu.Adapter?] = { val: None, }
+  gpu.request_adapter(on_done=fn(a) { adapter_ref.val = a })
+  let adapter = adapter_ref.val.unwrap()
+  let base_limits = @gpu.GpuLimits::default()
+  let some_limits = @gpu.GpuLimits::{
+    ..base_limits,
+    max_storage_buffers_in_vertex_stage: Some(8L),
+    max_storage_buffers_in_fragment_stage: Some(4L),
+    max_storage_textures_in_vertex_stage: Some(6L),
+    max_storage_textures_in_fragment_stage: Some(3L),
+  }
+  let desc_some = @gpu.RequestDeviceDescriptor::{
+    ..@gpu.RequestDeviceDescriptor::default(),
+    required_limits: some_limits,
+  }
+  adapter.request_device(descriptor=desc_some, on_done=fn(_) {  })
+  assert_eq(fake_last_limits_prop("maxStorageBuffersInVertexStage"), "8")
+  assert_eq(fake_last_limits_prop("maxStorageBuffersInFragmentStage"), "4")
+  assert_eq(fake_last_limits_prop("maxStorageTexturesInVertexStage"), "6")
+  assert_eq(fake_last_limits_prop("maxStorageTexturesInFragmentStage"), "3")
+  adapter.request_device(on_done=fn(_) {  })
+  assert_eq(fake_last_limits_prop("maxStorageBuffersInVertexStage"), "none")
+  fake_clear_navigator()
+}
+
+///|
+extern "js" fn fake_last_limits_prop(prop : String) -> String = "(p) => { const s = globalThis.__mbLastLimits; return s && s[p] !== undefined ? String(s[p]) : 'none'; }"
+
+///|
+test "optional and nullable descriptor shapes reach WebGPU verbatim" {
+  fake_install()
+  let gpu = @js.navigator_gpu().unwrap()
+  let adapter_ref : Ref[@gpu.Adapter?] = { val: None, }
+  gpu.request_adapter(on_done=fn(a) { adapter_ref.val = a })
+  let device_ref : Ref[@gpu.Device?] = { val: None, }
+  adapter_ref.val.unwrap().request_device(on_done=fn(d) { device_ref.val = d })
+  let device = device_ref.val.unwrap()
+  let bgl = device.create_bind_group_layout(
+    @gpu.BindGroupLayoutDescriptor::new([]),
+  )
+  let pl = device.create_pipeline_layout(
+    @gpu.PipelineLayoutDescriptor::new([None, Some(bgl)]),
+  )
+  let shader = device.create_shader_module(
+    @gpu.ShaderModuleDescriptor::new("@vertex fn vs() {}"),
+  )
+  // entry_point None -> entryPoint undefined on vertex/compute; buffers has null slot
+  let rp = device.create_render_pipeline(@gpu.RenderPipelineDescriptor::{
+    label: "omitted-entry",
+    layout: Some(pl),
+    vertex: @gpu.VertexState::{
+      shader_module: shader,
+      entry_point: None,
+      buffers: [
+        None,
+        Some(@gpu.VertexBufferLayout::{
+          array_stride: 16L,
+          step_mode: @gpu.VertexStepMode::Vertex,
+          attributes: [],
+        }),
+      ],
+      constants: [],
+    },
+    primitive: @gpu.PrimitiveState::default(),
+    depth_stencil: None,
+    multisample: @gpu.MultisampleState::default(),
+    fragment: Some(@gpu.FragmentState::{
+      shader_module: shader,
+      entry_point: Some("fs"),
+      targets: [],
+      constants: [],
+    }),
+  })
+  rp.release()
+  let cp = device.create_compute_pipeline(@gpu.ComputePipelineDescriptor::{
+    label: "cp-no-entry",
+    layout: None,
+    shader_module: shader,
+    entry_point: None,
+    constants: [],
+  })
+  cp.release()
+  // read-only depth/stencil attachment omitting load/store/clear values; nullable color slot
+  let tex = device.create_texture(
+    @gpu.TextureDescriptor::new(
+      @gpu.Extent3D::new(2, 2),
+      @gpu.TextureFormat::Depth24Plus,
+      @gpu.TEXTURE_USAGE_RENDER_ATTACHMENT,
+    ),
+  )
+  let view = tex.create_view()
+  let encoder = device.create_command_encoder()
+  let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
+    label: "readonly",
+    color_attachments: [
+      None,
+      Some(@gpu.RenderPassColorAttachment::{
+        view,
+        resolve_target: None,
+        clear_value: @gpu.Color::new(0.0, 0.0, 0.0),
+        load_op: @gpu.LoadOp::Load,
+        store_op: @gpu.StoreOp::Store,
+        depth_slice: None,
+      }),
+    ],
+    depth_stencil_attachment: Some(@gpu.RenderPassDepthStencilAttachment::{
+      view,
+      depth_clear_value: None,
+      depth_load_op: None,
+      depth_store_op: None,
+      depth_read_only: true,
+      stencil_clear_value: None,
+      stencil_load_op: None,
+      stencil_store_op: None,
+      stencil_read_only: true,
+    }),
+    occlusion_query_set: None,
+    timestamp_writes: None,
+    max_draw_count: None,
+  })
+  pass.end()
+  encoder.copy_buffer_to_buffer(
+    viewless_buffer(device),
+    0L,
+    viewless_buffer(device),
+    0L,
+  )
+  let _cb = encoder.finish()
+  let be = device.create_render_bundle_encoder(
+    @gpu.RenderBundleEncoderDescriptor::new(
+      [None, Some(@gpu.TextureFormat::Rgba8Unorm)],
+      label="nullable-formats",
+    ),
+  )
+  let _bundle = be.finish(descriptor=@gpu.RenderBundleDescriptor::{
+    label: "rb-default",
+  })
+  // shorthand region copy (offsets 0L) + explicit None size via map render
+  let log = fake_calls()
+  assert_true(
+    log.contains("createRenderPipeline:nodepth:0:entry-u:vbuf-null,laid"),
+  )
+  assert_true(log.contains("createComputePipeline:no-entry"))
+  assert_true(log.contains("createPipelineLayout:2:u:nulls-1"))
+  assert_true(log.contains("createPipelineLayout"))
+  assert_true(log.contains("beginRenderPass:2:depth:null-slot:"))
+  assert_true(log.contains(":nulls-1:ds-omit-ro"))
+  assert_true(log.contains("copyBufferToBuffer:3:size-u"))
+  assert_true(log.contains("finish:u"))
+  assert_true(
+    log.contains(
+      "createRenderBundleEncoder:nullable-formats:2:nulls-1:none:1:false:false",
+    ),
+  )
+  fake_clear_navigator()
+}
+
+///|
+fn viewless_buffer(device : @gpu.Device) -> @gpu.Buffer {
+  device.create_buffer(
+    @gpu.BufferDescriptor::new(64L, @gpu.BUFFER_USAGE_COPY_SRC),
+  )
+}
+
+///|
 test "generated webgpu schema and feature tables" {
+  assert_eq(@js.webgpu_source_version(), "0.1.74")
+  assert_eq(@js.webgpu_parser_version(), "5.9.3")
   let interfaces = @js.webgpu_interfaces()
-  assert_true(interfaces.length() > 100)
-  let found_device : Ref[Bool] = { val: false, }
-  let found_create_buffer : Ref[Bool] = { val: false, }
+  assert_eq(interfaces.length(), 106)
+  let mut found_device = false
+  let mut found_create_buffer = false
+  let mut found_copy_overloads = false
+  let mut found_gpu_root = false
   for it in interfaces {
+    if it.name == "GPU" {
+      found_gpu_root = true
+    }
     if it.name == "GPUDevice" {
-      found_device.val = true
+      found_device = true
       for m in it.methods {
-        if m == "createBuffer" {
-          found_create_buffer.val = true
+        if m.name == "createBuffer" {
+          found_create_buffer = true
+          assert_eq(m.overloads.length(), 1)
+          assert_eq(m.overloads[0].params.length(), 1)
+          assert_false(m.overloads[0].params[0].optional)
+        }
+      }
+    }
+    if it.name == "GPURenderPassEncoder" {
+      for m in it.methods {
+        if m.name == "setBindGroup" {
+          assert_eq(m.overloads.length(), 2)
+          assert_true(m.overloads[0].params[1].nullable)
+          assert_true(m.overloads[0].params[1].optional)
+        }
+      }
+    }
+    if it.name == "GPUCommandEncoder" {
+      for m in it.methods {
+        if m.name == "copyBufferToBuffer" {
+          found_copy_overloads = true
+          assert_eq(m.overloads.length(), 2)
+          assert_eq(m.overloads[0].params.length(), 3)
+          assert_eq(m.overloads[1].params.length(), 5)
+          assert_true(m.overloads[1].params[4].optional)
         }
       }
     }
   }
-  assert_true(found_device.val)
-  assert_true(found_create_buffer.val)
+  assert_false(
+    interfaces[0].fields.length() == 0 && interfaces[0].fields[0].nullable,
+  )
+  assert_true(found_gpu_root)
+  assert_true(found_device)
+  assert_true(found_create_buffer)
+  assert_true(found_copy_overloads)
   let names = @gpu.all_feature_names()
   assert_true(names.length() > 20)
   let mut bits = 0L
@@ -1146,7 +1366,7 @@ test "js backend full operation surface" {
     @gpu.BindGroupLayoutDescriptor::new([]),
   )
   let pl = device.create_pipeline_layout(
-    @gpu.PipelineLayoutDescriptor::new([bgl], immediate_size=16),
+    @gpu.PipelineLayoutDescriptor::new([Some(bgl)], immediate_size=16),
   )
   let shader = device.create_shader_module(
     @gpu.ShaderModuleDescriptor::new("@vertex fn vs() {}", label="hinted", compilation_hints=[
@@ -1244,7 +1464,7 @@ test "js backend full operation surface" {
     layout: Some(pl),
     vertex: @gpu.VertexState::{
       shader_module: shader,
-      entry_point: "vs",
+      entry_point: Some("vs"),
       buffers: [],
       constants: [@gpu.ConstantEntry::{ key: "scale", value: 2.0, }],
     },
@@ -1258,7 +1478,7 @@ test "js backend full operation surface" {
     label: "cp",
     layout: Some(pl),
     shader_module: shader,
-    entry_point: "cs",
+    entry_point: Some("cs"),
     constants: [@gpu.ConstantEntry::{ key: "gain", value: 0.5, }],
   }
   let cp = device.create_compute_pipeline(cp_desc)
@@ -1371,7 +1591,7 @@ test "js backend full operation surface" {
   // render bundle encoder full surface
   let be = device.create_render_bundle_encoder(
     @gpu.RenderBundleEncoderDescriptor::new(
-      [@gpu.TextureFormat::Rgba8Unorm],
+      [Some(@gpu.TextureFormat::Rgba8Unorm)],
       label="bundle",
       depth_stencil_format=Some(@gpu.TextureFormat::Depth24Plus),
       sample_count=1,
@@ -1393,8 +1613,9 @@ test "js backend full operation surface" {
   be.set_immediates(0, b"\x01\x02", data_offset=1L, data_size=1L)
   be.set_index_buffer(buffer, @gpu.IndexFormat::Uint16)
   be.set_index_buffer(buffer, @gpu.IndexFormat::Uint32, offset=4L, size=8L)
-  be.set_vertex_buffer(0, buffer)
-  be.set_vertex_buffer(1, buffer, offset=8L, size=16L)
+  be.set_vertex_buffer(0, Some(buffer))
+  be.set_vertex_buffer(2, None)
+  be.set_vertex_buffer(1, Some(buffer), offset=8L, size=16L)
   be.draw(3)
   be.draw(6, instance_count=2, first_vertex=1, first_instance=2)
   be.draw_indexed(6)
@@ -1423,14 +1644,14 @@ test "js backend full operation surface" {
   let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
     label: "extras",
     color_attachments: [
-      @gpu.RenderPassColorAttachment::{
+      Some(@gpu.RenderPassColorAttachment::{
         view,
         resolve_target: None,
         clear_value: @gpu.Color::new(0.1, 0.2, 0.3),
         load_op: @gpu.LoadOp::Clear,
         store_op: @gpu.StoreOp::Store,
         depth_slice: Some(0),
-      },
+      }),
     ],
     depth_stencil_attachment: None,
     occlusion_query_set: Some(qs),
@@ -1594,11 +1815,14 @@ test "js backend full operation surface" {
     log.contains("copyExternalImageToTexture:external-image:no-origin:true"),
   )
   assert_true(
-    log.contains("createRenderBundleEncoder:bundle:1:depth24plus:1:true:false"),
+    log.contains(
+      "createRenderBundleEncoder:bundle:1:nulls-0:depth24plus:1:true:false",
+    ),
   )
   assert_true(log.contains("bundle.setImmediates:0:2:offset-u:size-u"))
   assert_true(log.contains("bundle.setImmediates:0:2:offset-1:size-1"))
   assert_true(log.contains("bundle.draw:6"))
+  assert_true(log.contains("bundle.setVertexBuffer:2:null"))
   assert_true(log.contains("bundle.finish:bundle"))
   assert_true(log.contains("bundle.finish:u"))
   assert_true(log.contains("beginRenderPass:1:nodepth:clear:oq:ts:100"))

@@ -166,6 +166,14 @@ fn bind_group_id(group : BindGroup?) -> Int32? {
   }
 }
 
+///|
+fn buffer_id(buffer : Buffer?) -> Int32? {
+  match buffer {
+    Some(b) => Some(b.id)
+    None => None
+  }
+}
+
 // --- Gpu ---
 
 ///|
@@ -600,13 +608,16 @@ pub fn CommandEncoder::begin_compute_pass(
 }
 
 ///|
+/// Copies `size` bytes (or to the end of `source` when omitted) between
+/// buffers. WebGPU's three-argument shorthand is this region form with
+/// `source_offset = 0L` and `destination_offset = 0L`.
 pub fn CommandEncoder::copy_buffer_to_buffer(
   self : CommandEncoder,
   source : Buffer,
   source_offset : Int64,
   destination : Buffer,
   destination_offset : Int64,
-  size : Int64,
+  size? : Int64,
 ) -> Unit {
   self.backend.command_encoder_copy_buffer_to_buffer(
     self.id,
@@ -674,10 +685,13 @@ pub fn CommandEncoder::clear_buffer(
 }
 
 ///|
-pub fn CommandEncoder::finish(self : CommandEncoder) -> CommandBuffer {
+pub fn CommandEncoder::finish(
+  self : CommandEncoder,
+  descriptor? : CommandBufferDescriptor,
+) -> CommandBuffer {
   CommandBuffer::{
     backend: self.backend,
-    id: self.backend.command_encoder_finish(self.id),
+    id: self.backend.command_encoder_finish(self.id, descriptor),
   }
 }
 
@@ -716,17 +730,18 @@ pub fn RenderPassEncoder::set_bind_group(
 }
 
 ///|
+/// Sets (or unbinds with `None`) the vertex buffer bound to `slot`.
 pub fn RenderPassEncoder::set_vertex_buffer(
   self : RenderPassEncoder,
   slot : Int32,
-  buffer : Buffer,
+  buffer : Buffer?,
   offset? : Int64,
   size? : Int64,
 ) -> Unit {
   self.backend.render_pass_set_vertex_buffer(
     self.id,
     slot,
-    buffer.id,
+    buffer_id(buffer),
     offset,
     size,
   )

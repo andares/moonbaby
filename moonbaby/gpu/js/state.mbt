@@ -27,6 +27,21 @@ fn opt_i64_js(v : Int64?) -> @mjs.JsValue {
 }
 
 ///|
+fn opt_offsets_js(values : Array[Int32]?) -> @mjs.JsValue {
+  opt_js(
+    map_opt(values, fn(l : Array[Int32]) {
+      js_array_of(l, @mjs.JsValue::from_int)
+    }),
+  )
+}
+
+///|
+fn u32_offsets_js(values : Array[Int32]?) -> @mjs.JsValue {
+  let list = values.unwrap_or([])
+  js_uint32_array(FixedArray::makei(list.length(), fn(i) { list[i] }))
+}
+
+///|
 fn[T] opt_is_some(v : T?) -> Bool {
   match v {
     Some(_) => true
@@ -203,6 +218,21 @@ fn set_if_some(o : @mjs.JsValue, key : String, v : @mjs.JsValue?) -> Unit {
     Some(x) => @mjs.JsValue::set(o, key, x)
     None => ()
   }
+}
+
+///|
+/// Builds a JS array preserving nullable slots as `null` (`None` -> `null`).
+fn[T] js_nullable_array(
+  items : Array[T?],
+  f : (T) -> @mjs.JsValue,
+) -> @mjs.JsValue {
+  let fixed = FixedArray::makei(items.length(), fn(i) {
+    match items[i] {
+      Some(x) => f(x)
+      None => @mjs.JsValue::null()
+    }
+  })
+  @mjs.JsValue::from_fixed_array(fixed)
 }
 
 ///|

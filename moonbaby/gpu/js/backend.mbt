@@ -78,6 +78,15 @@ fn JsBackend::lookup(self : JsBackend, id : Int32) -> @mjs.JsValue {
 }
 
 ///|
+/// Looks up an optional handle; `None` maps to JS `null` (WebGPU unbind value).
+fn JsBackend::lookup_or_null(self : JsBackend, id : Int32?) -> @mjs.JsValue {
+  match id {
+    Some(id) => self.lookup(id)
+    None => @mjs.JsValue::null()
+  }
+}
+
+///|
 fn JsBackend::owner_of(self : JsBackend, id : Int32) -> Int32 {
   self.owners.get(id).unwrap_or(0)
 }
@@ -247,44 +256,6 @@ fn bind_group_arg(self : JsBackend, id : Int32?) -> @mjs.JsValue {
 }
 
 ///|
-fn offsets_arg(offsets : Array[Int32]?, data_overload : Bool) -> @mjs.JsValue {
-  match offsets {
-    Some(list) =>
-      if data_overload {
-        js_uint32_array(FixedArray::makei(list.length(), fn(i) { list[i] }))
-      } else {
-        js_array_of(list, @mjs.JsValue::from_int)
-      }
-    None => @mjs.JsValue::undefined()
-  }
-}
-
-///|
-fn bind_group_args(
-  self : JsBackend,
-  index : Int32,
-  bind_group : Int32?,
-  dynamic_offsets : Array[Int32]?,
-  dynamic_offsets_data_start : Int64?,
-  dynamic_offsets_data_length : Int32?,
-) -> FixedArray[@mjs.JsValue] {
-  let data_overload = opt_is_some(dynamic_offsets_data_start) ||
-    opt_is_some(dynamic_offsets_data_length)
-  let offsets = offsets_arg(dynamic_offsets, data_overload)
-  if data_overload {
-    [
-      @mjs.JsValue::from_int(index),
-      bind_group_arg(self, bind_group),
-      offsets,
-      opt_i64_js(dynamic_offsets_data_start),
-      opt_i32_js(dynamic_offsets_data_length),
-    ]
-  } else {
-    [@mjs.JsValue::from_int(index), bind_group_arg(self, bind_group), offsets]
-  }
-}
-
-///|
 fn map_state_from_js(v : @mjs.JsValue) -> @gpu.BufferMapState {
   match @gpu.BufferMapState::of_string(v.as_string()) {
     Some(s) => s
@@ -362,7 +333,7 @@ impl @gpu.GpuBackend for JsBackend with fn request_adapter(
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn preferred_canvas_format(self) {
-  let raw = self.invoke(0, raw_navigator_gpu(), "getPreferredCanvasFormat", [])
+  let raw = call_gpu_get_preferred_canvas_format(self, 0, raw_navigator_gpu())
   @gpu.TextureFormat::of_string(raw.as_string()).unwrap_or(
     @gpu.TextureFormat::Bgra8Unorm,
   )
@@ -370,7 +341,7 @@ impl @gpu.GpuBackend for JsBackend with fn preferred_canvas_format(self) {
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn wgsl_language_features(self) {
-  let value = self.get_prop(0, raw_navigator_gpu(), "wgslLanguageFeatures")
+  let value = prop_gpu_wgsl_language_features(self, 0, raw_navigator_gpu())
   names_from_csv(js_collect_names(value))
 }
 
@@ -399,24 +370,28 @@ impl @gpu.GpuBackend for JsBackend with fn adapter_request_device(
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn adapter_features(self, adapter) {
-  features_from_js(self.get_prop(adapter, self.lookup(adapter), "features"))
+  features_from_js(
+    prop_gpu_adapter_features(self, adapter, self.lookup(adapter)),
+  )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn adapter_limits(self, adapter) {
-  limits_from_js(self.get_prop(adapter, self.lookup(adapter), "limits"))
+  limits_from_js(prop_gpu_adapter_limits(self, adapter, self.lookup(adapter)))
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn adapter_info(self, adapter) {
-  adapter_info_from_js(self.get_prop(adapter, self.lookup(adapter), "info"))
+  adapter_info_from_js(
+    prop_gpu_adapter_info(self, adapter, self.lookup(adapter)),
+  )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn resource_release(self, kind, id) {
   match kind {
     Surface => {
-      let _ = self.invoke(id, self.lookup(id), "unconfigure", [])
+      let _ = call_gpu_canvas_context_unconfigure(self, id, self.lookup(id))
       match self.surface_textures.remove_and_get(id) {
         Some(tex) => self.release_id(tex)
         None => ()
@@ -435,7 +410,7 @@ impl @gpu.GpuBackend for JsBackend with fn device_queue(self, device) {
     None => {
       let queue = self.register_owned(
         device,
-        self.get_prop(device, self.lookup(device), "queue"),
+        prop_gpu_device_queue(self, device, self.lookup(device)),
       )
       self.device_queues.set(device, queue)
       queue
@@ -445,18 +420,18 @@ impl @gpu.GpuBackend for JsBackend with fn device_queue(self, device) {
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn device_features(self, device) {
-  features_from_js(self.get_prop(device, self.lookup(device), "features"))
+  features_from_js(prop_gpu_device_features(self, device, self.lookup(device)))
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn device_limits(self, device) {
-  limits_from_js(self.get_prop(device, self.lookup(device), "limits"))
+  limits_from_js(prop_gpu_device_limits(self, device, self.lookup(device)))
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn device_adapter_info(self, device) {
   adapter_info_from_js(
-    self.get_prop(device, self.lookup(device), "adapterInfo"),
+    prop_gpu_device_adapter_info(self, device, self.lookup(device)),
   )
 }
 
@@ -468,9 +443,7 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_buffer(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createBuffer", [
-      js_buffer_descriptor(descriptor),
-    ]),
+    call_gpu_device_create_buffer(self, device, self.lookup(device), descriptor),
   )
 }
 
@@ -482,9 +455,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_texture(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createTexture", [
-      js_texture_descriptor(descriptor),
-    ]),
+    call_gpu_device_create_texture(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -494,10 +470,14 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_sampler(
   device,
   descriptor,
 ) {
-  let desc = opt_js(map_opt(descriptor, js_sampler_descriptor))
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createSampler", [desc]),
+    call_gpu_device_create_sampler(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -509,9 +489,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_shader_module(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createShaderModule", [
-      js_shader_module_descriptor(self, descriptor),
-    ]),
+    call_gpu_device_create_shader_module(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -523,9 +506,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_bind_group_layout(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createBindGroupLayout", [
-      js_bind_group_layout_descriptor(descriptor),
-    ]),
+    call_gpu_device_create_bind_group_layout(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -537,9 +523,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_bind_group(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createBindGroup", [
-      js_bind_group_descriptor(self, descriptor),
-    ]),
+    call_gpu_device_create_bind_group(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -551,9 +540,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_pipeline_layout(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createPipelineLayout", [
-      js_pipeline_layout_descriptor(self, descriptor),
-    ]),
+    call_gpu_device_create_pipeline_layout(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -565,9 +557,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_render_pipeline(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createRenderPipeline", [
-      js_render_pipeline_descriptor(self, descriptor),
-    ]),
+    call_gpu_device_create_render_pipeline(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -579,9 +574,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_compute_pipeline(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createComputePipeline", [
-      js_compute_pipeline_descriptor(self, descriptor),
-    ]),
+    call_gpu_device_create_compute_pipeline(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -639,10 +637,14 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_command_encoder(
   device,
   descriptor,
 ) {
-  let desc = opt_js(map_opt(descriptor, js_command_encoder_descriptor))
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createCommandEncoder", [desc]),
+    call_gpu_device_create_command_encoder(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -654,9 +656,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_render_bundle_encoder(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createRenderBundleEncoder", [
-      js_render_bundle_encoder_descriptor(descriptor),
-    ]),
+    call_gpu_device_create_render_bundle_encoder(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -668,9 +673,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_create_query_set(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "createQuerySet", [
-      js_query_set_descriptor(descriptor),
-    ]),
+    call_gpu_device_create_query_set(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
@@ -682,15 +690,18 @@ impl @gpu.GpuBackend for JsBackend with fn device_import_external_texture(
 ) {
   self.register_owned(
     device,
-    self.invoke(device, self.lookup(device), "importExternalTexture", [
-      js_external_texture_descriptor(self, descriptor),
-    ]),
+    call_gpu_device_import_external_texture(
+      self,
+      device,
+      self.lookup(device),
+      descriptor,
+    ),
   )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn device_destroy(self, device) {
-  let _ = self.invoke(device, self.lookup(device), "destroy", [])
+  let _ = call_gpu_device_destroy(self, device, self.lookup(device))
   match self.device_queues.remove_and_get(device) {
     Some(queue) => self.release_id(queue)
     None => ()
@@ -722,7 +733,7 @@ impl @gpu.GpuBackend for JsBackend with fn device_destroy(self, device) {
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn device_lost(self, device, on_done) {
-  let promise = self.get_prop(device, self.lookup(device), "lost")
+  let promise = prop_gpu_device_lost(self, device, self.lookup(device))
   js_promise_then(
     promise,
     fn(info) { on_done(device_lost_info_from_js(info)) },
@@ -758,9 +769,12 @@ impl @gpu.GpuBackend for JsBackend with fn device_push_error_scope(
   device,
   filter,
 ) {
-  let _ = self.invoke(device, self.lookup(device), "pushErrorScope", [
-    @mjs.JsValue::from_string(filter.to_string()),
-  ])
+  let _ = call_gpu_device_push_error_scope(
+    self,
+    device,
+    self.lookup(device),
+    filter,
+  )
   self.push_scope(device, filter)
 }
 
@@ -804,8 +818,12 @@ impl @gpu.GpuBackend for JsBackend with fn queue_submit(
   queue,
   command_buffers,
 ) {
-  let buffers = js_array_of(command_buffers, fn(id) { self.lookup(id) })
-  let _ = self.invoke(queue, self.lookup(queue), "submit", [buffers])
+  let _ = call_gpu_queue_submit(
+    self,
+    queue,
+    self.lookup(queue),
+    js_array_of(command_buffers, fn(id) { self.lookup(id) }),
+  )
 }
 
 ///|
@@ -818,14 +836,16 @@ impl @gpu.GpuBackend for JsBackend with fn queue_write_buffer(
   data_offset,
   size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
+  let _ = call_gpu_queue_write_buffer(
+    self,
+    queue,
+    self.lookup(queue),
     self.lookup(buffer),
-    int64_to_js(buffer_offset),
-    @mjs.JsValue::from_bytes(data),
-    opt_i64_js(data_offset),
-    opt_i64_js(size),
-  ]
-  let _ = self.invoke(queue, self.lookup(queue), "writeBuffer", args)
+    buffer_offset,
+    data,
+    data_offset,
+    size,
+  )
 }
 
 ///|
@@ -837,13 +857,15 @@ impl @gpu.GpuBackend for JsBackend with fn queue_write_texture(
   data_layout,
   size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    js_texel_copy_texture_info(self, destination),
-    @mjs.JsValue::from_bytes(data),
-    js_texel_copy_buffer_layout(data_layout),
-    js_extent3d(size),
-  ]
-  let _ = self.invoke(queue, self.lookup(queue), "writeTexture", args)
+  let _ = call_gpu_queue_write_texture(
+    self,
+    queue,
+    self.lookup(queue),
+    destination,
+    data,
+    data_layout,
+    size,
+  )
 }
 
 ///|
@@ -865,16 +887,13 @@ impl @gpu.GpuBackend for JsBackend with fn queue_copy_external_image_to_texture(
   destination,
   copy_size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    js_copy_external_image_source_info(self, source),
-    js_copy_external_image_dest_info(self, destination),
-    js_extent3d(copy_size),
-  ]
-  let _ = self.invoke(
+  let _ = call_gpu_queue_copy_external_image_to_texture(
+    self,
     queue,
     self.lookup(queue),
-    "copyExternalImageToTexture",
-    args,
+    source,
+    destination,
+    copy_size,
   )
 }
 
@@ -920,28 +939,30 @@ impl @gpu.GpuBackend for JsBackend with fn buffer_get_mapped_range(
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn buffer_unmap(self, buffer) {
-  let _ = self.invoke(buffer, self.lookup(buffer), "unmap", [])
+  let _ = call_gpu_buffer_unmap(self, buffer, self.lookup(buffer))
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn buffer_destroy(self, buffer) {
-  let _ = self.invoke(buffer, self.lookup(buffer), "destroy", [])
+  let _ = call_gpu_buffer_destroy(self, buffer, self.lookup(buffer))
   self.release_id(buffer)
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn buffer_map_state(self, buffer) {
-  map_state_from_js(self.get_prop(buffer, self.lookup(buffer), "mapState"))
+  map_state_from_js(
+    prop_gpu_buffer_map_state(self, buffer, self.lookup(buffer)),
+  )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn buffer_size(self, buffer) {
-  self.get_prop(buffer, self.lookup(buffer), "size").as_double().to_int64()
+  prop_gpu_buffer_size(self, buffer, self.lookup(buffer)).as_double().to_int64()
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn buffer_usage(self, buffer) {
-  self.get_prop(buffer, self.lookup(buffer), "usage").as_int()
+  prop_gpu_buffer_usage(self, buffer, self.lookup(buffer)).as_int()
 }
 
 ///|
@@ -950,27 +971,31 @@ impl @gpu.GpuBackend for JsBackend with fn texture_create_view(
   texture,
   descriptor,
 ) {
-  let desc = opt_js(map_opt(descriptor, js_texture_view_descriptor))
   self.register_owned(
     self.owner_of(texture),
-    self.invoke(texture, self.lookup(texture), "createView", [desc]),
+    call_gpu_texture_create_view(
+      self,
+      texture,
+      self.lookup(texture),
+      descriptor,
+    ),
   )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn texture_destroy(self, texture) {
-  let _ = self.invoke(texture, self.lookup(texture), "destroy", [])
+  let _ = call_gpu_texture_destroy(self, texture, self.lookup(texture))
   self.release_id(texture)
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn texture_width(self, texture) {
-  self.get_prop(texture, self.lookup(texture), "width").as_int()
+  prop_gpu_texture_width(self, texture, self.lookup(texture)).as_int()
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn texture_height(self, texture) {
-  self.get_prop(texture, self.lookup(texture), "height").as_int()
+  prop_gpu_texture_height(self, texture, self.lookup(texture)).as_int()
 }
 
 ///|
@@ -978,7 +1003,7 @@ impl @gpu.GpuBackend for JsBackend with fn texture_depth_or_array_layers(
   self,
   texture,
 ) {
-  self.get_prop(texture, self.lookup(texture), "depthOrArrayLayers").as_int()
+  prop_gpu_texture_depth_or_array_layers(self, texture, self.lookup(texture)).as_int()
 }
 
 ///|
@@ -986,29 +1011,31 @@ impl @gpu.GpuBackend for JsBackend with fn texture_mip_level_count(
   self,
   texture,
 ) {
-  self.get_prop(texture, self.lookup(texture), "mipLevelCount").as_int()
+  prop_gpu_texture_mip_level_count(self, texture, self.lookup(texture)).as_int()
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn texture_sample_count(self, texture) {
-  self.get_prop(texture, self.lookup(texture), "sampleCount").as_int()
+  prop_gpu_texture_sample_count(self, texture, self.lookup(texture)).as_int()
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn texture_dimension(self, texture) {
   texture_dimension_from_js(
-    self.get_prop(texture, self.lookup(texture), "dimension"),
+    prop_gpu_texture_dimension(self, texture, self.lookup(texture)),
   )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn texture_format(self, texture) {
-  texture_format_from_js(self.get_prop(texture, self.lookup(texture), "format"))
+  texture_format_from_js(
+    prop_gpu_texture_format(self, texture, self.lookup(texture)),
+  )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn texture_usage(self, texture) {
-  self.get_prop(texture, self.lookup(texture), "usage").as_int()
+  prop_gpu_texture_usage(self, texture, self.lookup(texture)).as_int()
 }
 
 ///|
@@ -1017,7 +1044,11 @@ impl @gpu.GpuBackend for JsBackend with fn texture_binding_view_dimension(
   texture,
 ) {
   opt_texture_view_dimension_from_js(
-    self.get_prop(texture, self.lookup(texture), "textureBindingViewDimension"),
+    prop_gpu_texture_texture_binding_view_dimension(
+      self,
+      texture,
+      self.lookup(texture),
+    ),
   )
 }
 
@@ -1057,18 +1088,20 @@ impl @gpu.GpuBackend for JsBackend with fn shader_module_get_compilation_info(
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn query_set_destroy(self, query_set) {
-  let _ = self.invoke(query_set, self.lookup(query_set), "destroy", [])
+  let _ = call_gpu_query_set_destroy(self, query_set, self.lookup(query_set))
   self.release_id(query_set)
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn query_set_type(self, query_set) {
-  query_type_from_js(self.get_prop(query_set, self.lookup(query_set), "type"))
+  query_type_from_js(
+    prop_gpu_query_set_type(self, query_set, self.lookup(query_set)),
+  )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn query_set_count(self, query_set) {
-  self.get_prop(query_set, self.lookup(query_set), "count").as_int()
+  prop_gpu_query_set_count(self, query_set, self.lookup(query_set)).as_int()
 }
 
 ///|
@@ -1079,9 +1112,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_pipeline_get_bind_group_layout
 ) {
   self.register_owned(
     self.owner_of(pipeline),
-    self.invoke(pipeline, self.lookup(pipeline), "getBindGroupLayout", [
-      @mjs.JsValue::from_int(index),
-    ]),
+    call_gpu_render_pipeline_get_bind_group_layout(
+      self,
+      pipeline,
+      self.lookup(pipeline),
+      index,
+    ),
   )
 }
 
@@ -1093,9 +1129,12 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pipeline_get_bind_group_layou
 ) {
   self.register_owned(
     self.owner_of(pipeline),
-    self.invoke(pipeline, self.lookup(pipeline), "getBindGroupLayout", [
-      @mjs.JsValue::from_int(index),
-    ]),
+    call_gpu_compute_pipeline_get_bind_group_layout(
+      self,
+      pipeline,
+      self.lookup(pipeline),
+      index,
+    ),
   )
 }
 
@@ -1107,9 +1146,12 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_begin_render_pass(
 ) {
   self.register_owned(
     self.owner_of(encoder),
-    self.invoke(encoder, self.lookup(encoder), "beginRenderPass", [
-      js_render_pass_descriptor(self, descriptor),
-    ]),
+    call_gpu_command_encoder_begin_render_pass(
+      self,
+      encoder,
+      self.lookup(encoder),
+      descriptor,
+    ),
   )
 }
 
@@ -1119,12 +1161,14 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_begin_compute_pass(
   encoder,
   descriptor,
 ) {
-  let desc = opt_js(
-    map_opt(descriptor, fn(d) { js_compute_pass_descriptor(self, d) }),
-  )
   self.register_owned(
     self.owner_of(encoder),
-    self.invoke(encoder, self.lookup(encoder), "beginComputePass", [desc]),
+    call_gpu_command_encoder_begin_compute_pass(
+      self,
+      encoder,
+      self.lookup(encoder),
+      descriptor,
+    ),
   )
 }
 
@@ -1138,14 +1182,28 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_copy_buffer_to_buffer
   destination_offset,
   size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    self.lookup(source),
-    int64_to_js(source_offset),
-    self.lookup(destination),
-    int64_to_js(destination_offset),
-    int64_to_js(size),
-  ]
-  let _ = self.invoke(encoder, self.lookup(encoder), "copyBufferToBuffer", args)
+  let obj = self.lookup(encoder)
+  if source_offset == 0L && destination_offset == 0L {
+    let _ = call_gpu_command_encoder_copy_buffer_to_buffer_ov0(
+      self,
+      encoder,
+      obj,
+      self.lookup(source),
+      self.lookup(destination),
+      size,
+    )
+  } else {
+    let _ = call_gpu_command_encoder_copy_buffer_to_buffer_ov1(
+      self,
+      encoder,
+      obj,
+      self.lookup(source),
+      source_offset,
+      self.lookup(destination),
+      destination_offset,
+      size,
+    )
+  }
 }
 
 ///|
@@ -1156,16 +1214,13 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_copy_buffer_to_textur
   destination,
   copy_size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    js_texel_copy_buffer_info(self, source),
-    js_texel_copy_texture_info(self, destination),
-    js_extent3d(copy_size),
-  ]
-  let _ = self.invoke(
+  let _ = call_gpu_command_encoder_copy_buffer_to_texture(
+    self,
     encoder,
     self.lookup(encoder),
-    "copyBufferToTexture",
-    args,
+    source,
+    destination,
+    copy_size,
   )
 }
 
@@ -1177,16 +1232,13 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_copy_texture_to_buffe
   destination,
   copy_size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    js_texel_copy_texture_info(self, source),
-    js_texel_copy_buffer_info(self, destination),
-    js_extent3d(copy_size),
-  ]
-  let _ = self.invoke(
+  let _ = call_gpu_command_encoder_copy_texture_to_buffer(
+    self,
     encoder,
     self.lookup(encoder),
-    "copyTextureToBuffer",
-    args,
+    source,
+    destination,
+    copy_size,
   )
 }
 
@@ -1198,16 +1250,13 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_copy_texture_to_textu
   destination,
   copy_size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    js_texel_copy_texture_info(self, source),
-    js_texel_copy_texture_info(self, destination),
-    js_extent3d(copy_size),
-  ]
-  let _ = self.invoke(
+  let _ = call_gpu_command_encoder_copy_texture_to_texture(
+    self,
     encoder,
     self.lookup(encoder),
-    "copyTextureToTexture",
-    args,
+    source,
+    destination,
+    copy_size,
   )
 }
 
@@ -1219,12 +1268,14 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_clear_buffer(
   offset,
   size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
+  let _ = call_gpu_command_encoder_clear_buffer(
+    self,
+    encoder,
+    self.lookup(encoder),
     self.lookup(buffer),
-    opt_i64_js(offset),
-    opt_i64_js(size),
-  ]
-  let _ = self.invoke(encoder, self.lookup(encoder), "clearBuffer", args)
+    offset,
+    size,
+  )
 }
 
 ///|
@@ -1237,14 +1288,16 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_resolve_query_set(
   destination,
   destination_offset,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
+  let _ = call_gpu_command_encoder_resolve_query_set(
+    self,
+    encoder,
+    self.lookup(encoder),
     self.lookup(query_set),
-    @mjs.JsValue::from_int(first_query),
-    @mjs.JsValue::from_int(query_count),
+    first_query,
+    query_count,
     self.lookup(destination),
-    int64_to_js(destination_offset),
-  ]
-  let _ = self.invoke(encoder, self.lookup(encoder), "resolveQuerySet", args)
+    destination_offset,
+  )
 }
 
 ///|
@@ -1253,9 +1306,12 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_push_debug_group(
   encoder,
   label,
 ) {
-  let _ = self.invoke(encoder, self.lookup(encoder), "pushDebugGroup", [
-    @mjs.JsValue::from_string(label),
-  ])
+  let _ = call_gpu_command_encoder_push_debug_group(
+    self,
+    encoder,
+    self.lookup(encoder),
+    label,
+  )
 }
 
 ///|
@@ -1263,7 +1319,11 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_pop_debug_group(
   self,
   encoder,
 ) {
-  let _ = self.invoke(encoder, self.lookup(encoder), "popDebugGroup", [])
+  let _ = call_gpu_command_encoder_pop_debug_group(
+    self,
+    encoder,
+    self.lookup(encoder),
+  )
 }
 
 ///|
@@ -1272,17 +1332,29 @@ impl @gpu.GpuBackend for JsBackend with fn command_encoder_insert_debug_marker(
   encoder,
   marker,
 ) {
-  let _ = self.invoke(encoder, self.lookup(encoder), "insertDebugMarker", [
-    @mjs.JsValue::from_string(marker),
-  ])
+  let _ = call_gpu_command_encoder_insert_debug_marker(
+    self,
+    encoder,
+    self.lookup(encoder),
+    marker,
+  )
 }
 
 ///|
-impl @gpu.GpuBackend for JsBackend with fn command_encoder_finish(self, encoder) {
+impl @gpu.GpuBackend for JsBackend with fn command_encoder_finish(
+  self,
+  encoder,
+  descriptor,
+) {
   let owner = self.owner_of(encoder)
   let command_buffer = self.register_owned(
     owner,
-    self.invoke(encoder, self.lookup(encoder), "finish", []),
+    call_gpu_command_encoder_finish(
+      self,
+      encoder,
+      self.lookup(encoder),
+      descriptor,
+    ),
   )
   self.release_id(encoder)
   command_buffer
@@ -1294,9 +1366,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_pipeline(
   pass,
   pipeline,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "setPipeline", [
+  let _ = call_gpu_render_pass_encoder_set_pipeline(
+    self,
+    pass,
+    self.lookup(pass),
     self.lookup(pipeline),
-  ])
+  )
 }
 
 ///|
@@ -1309,10 +1384,29 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_bind_group(
   dynamic_offsets_data_start,
   dynamic_offsets_data_length,
 ) {
-  let args = bind_group_args(
-    self, index, bind_group, dynamic_offsets, dynamic_offsets_data_start, dynamic_offsets_data_length,
-  )
-  let _ = self.invoke(pass, self.lookup(pass), "setBindGroup", args)
+  let obj = self.lookup(pass)
+  if opt_is_some(dynamic_offsets_data_start) ||
+    opt_is_some(dynamic_offsets_data_length) {
+    let _ = call_gpu_render_pass_encoder_set_bind_group_ov1(
+      self,
+      pass,
+      obj,
+      index,
+      bind_group_arg(self, bind_group),
+      dynamic_offsets,
+      dynamic_offsets_data_start.unwrap_or(0L),
+      dynamic_offsets_data_length.unwrap_or(0),
+    )
+  } else {
+    let _ = call_gpu_render_pass_encoder_set_bind_group_ov0(
+      self,
+      pass,
+      obj,
+      index,
+      bind_group_arg(self, bind_group),
+      dynamic_offsets,
+    )
+  }
 }
 
 ///|
@@ -1324,13 +1418,15 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_vertex_buffer(
   offset,
   size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(slot),
-    self.lookup(buffer),
-    opt_i64_js(offset),
-    opt_i64_js(size),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "setVertexBuffer", args)
+  let _ = call_gpu_render_pass_encoder_set_vertex_buffer(
+    self,
+    pass,
+    self.lookup(pass),
+    slot,
+    self.lookup_or_null(buffer),
+    offset,
+    size,
+  )
 }
 
 ///|
@@ -1342,13 +1438,15 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_index_buffer(
   offset,
   size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
+  let _ = call_gpu_render_pass_encoder_set_index_buffer(
+    self,
+    pass,
+    self.lookup(pass),
     self.lookup(buffer),
-    @mjs.JsValue::from_string(index_format.to_string()),
-    opt_i64_js(offset),
-    opt_i64_js(size),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "setIndexBuffer", args)
+    index_format,
+    offset,
+    size,
+  )
 }
 
 ///|
@@ -1360,13 +1458,15 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_draw(
   first_vertex,
   first_instance,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(vertex_count),
-    opt_i32_js(instance_count),
-    opt_i32_js(first_vertex),
-    opt_i32_js(first_instance),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "draw", args)
+  let _ = call_gpu_render_pass_encoder_draw(
+    self,
+    pass,
+    self.lookup(pass),
+    vertex_count,
+    instance_count,
+    first_vertex,
+    first_instance,
+  )
 }
 
 ///|
@@ -1379,14 +1479,16 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_draw_indexed(
   base_vertex,
   first_instance,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(index_count),
-    opt_i32_js(instance_count),
-    opt_i32_js(first_index),
-    opt_i32_js(base_vertex),
-    opt_i32_js(first_instance),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "drawIndexed", args)
+  let _ = call_gpu_render_pass_encoder_draw_indexed(
+    self,
+    pass,
+    self.lookup(pass),
+    index_count,
+    instance_count,
+    first_index,
+    base_vertex,
+    first_instance,
+  )
 }
 
 ///|
@@ -1396,11 +1498,13 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_draw_indirect(
   indirect_buffer,
   indirect_offset,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
+  let _ = call_gpu_render_pass_encoder_draw_indirect(
+    self,
+    pass,
+    self.lookup(pass),
     self.lookup(indirect_buffer),
-    int64_to_js(indirect_offset),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "drawIndirect", args)
+    indirect_offset,
+  )
 }
 
 ///|
@@ -1410,11 +1514,13 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_draw_indexed_indirect(
   indirect_buffer,
   indirect_offset,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
+  let _ = call_gpu_render_pass_encoder_draw_indexed_indirect(
+    self,
+    pass,
+    self.lookup(pass),
     self.lookup(indirect_buffer),
-    int64_to_js(indirect_offset),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "drawIndexedIndirect", args)
+    indirect_offset,
+  )
 }
 
 ///|
@@ -1428,15 +1534,17 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_viewport(
   min_depth,
   max_depth,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_double(x),
-    @mjs.JsValue::from_double(y),
-    @mjs.JsValue::from_double(width),
-    @mjs.JsValue::from_double(height),
-    @mjs.JsValue::from_double(min_depth),
-    @mjs.JsValue::from_double(max_depth),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "setViewport", args)
+  let _ = call_gpu_render_pass_encoder_set_viewport(
+    self,
+    pass,
+    self.lookup(pass),
+    x,
+    y,
+    width,
+    height,
+    min_depth,
+    max_depth,
+  )
 }
 
 ///|
@@ -1448,13 +1556,15 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_scissor_rect(
   width,
   height,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(x),
-    @mjs.JsValue::from_int(y),
-    @mjs.JsValue::from_int(width),
-    @mjs.JsValue::from_int(height),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "setScissorRect", args)
+  let _ = call_gpu_render_pass_encoder_set_scissor_rect(
+    self,
+    pass,
+    self.lookup(pass),
+    x,
+    y,
+    width,
+    height,
+  )
 }
 
 ///|
@@ -1463,9 +1573,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_blend_constant(
   pass,
   color,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "setBlendConstant", [
-    js_color(color),
-  ])
+  let _ = call_gpu_render_pass_encoder_set_blend_constant(
+    self,
+    pass,
+    self.lookup(pass),
+    color,
+  )
 }
 
 ///|
@@ -1474,9 +1587,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_stencil_reference(
   pass,
   reference,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "setStencilReference", [
-    @mjs.JsValue::from_int(reference),
-  ])
+  let _ = call_gpu_render_pass_encoder_set_stencil_reference(
+    self,
+    pass,
+    self.lookup(pass),
+    reference,
+  )
 }
 
 ///|
@@ -1485,9 +1601,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_begin_occlusion_query(
   pass,
   query_index,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "beginOcclusionQuery", [
-    @mjs.JsValue::from_int(query_index),
-  ])
+  let _ = call_gpu_render_pass_encoder_begin_occlusion_query(
+    self,
+    pass,
+    self.lookup(pass),
+    query_index,
+  )
 }
 
 ///|
@@ -1495,7 +1614,11 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_end_occlusion_query(
   self,
   pass,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "endOcclusionQuery", [])
+  let _ = call_gpu_render_pass_encoder_end_occlusion_query(
+    self,
+    pass,
+    self.lookup(pass),
+  )
 }
 
 ///|
@@ -1504,8 +1627,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_execute_bundles(
   pass,
   bundles,
 ) {
-  let raw = js_array_of(bundles, fn(id) { self.lookup(id) })
-  let _ = self.invoke(pass, self.lookup(pass), "executeBundles", [raw])
+  let _ = call_gpu_render_pass_encoder_execute_bundles(
+    self,
+    pass,
+    self.lookup(pass),
+    js_array_of(bundles, fn(id) { self.lookup(id) }),
+  )
 }
 
 ///|
@@ -1517,13 +1644,15 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_set_immediates(
   data_offset,
   data_size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(range_start),
-    @mjs.JsValue::from_bytes(data),
-    opt_i64_js(data_offset),
-    opt_i64_js(data_size),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "setImmediates", args)
+  let _ = call_gpu_render_pass_encoder_set_immediates(
+    self,
+    pass,
+    self.lookup(pass),
+    range_start,
+    data,
+    data_offset,
+    data_size,
+  )
 }
 
 ///|
@@ -1532,9 +1661,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_push_debug_group(
   pass,
   label,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "pushDebugGroup", [
-    @mjs.JsValue::from_string(label),
-  ])
+  let _ = call_gpu_render_pass_encoder_push_debug_group(
+    self,
+    pass,
+    self.lookup(pass),
+    label,
+  )
 }
 
 ///|
@@ -1542,7 +1674,11 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_pop_debug_group(
   self,
   pass,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "popDebugGroup", [])
+  let _ = call_gpu_render_pass_encoder_pop_debug_group(
+    self,
+    pass,
+    self.lookup(pass),
+  )
 }
 
 ///|
@@ -1551,14 +1687,17 @@ impl @gpu.GpuBackend for JsBackend with fn render_pass_insert_debug_marker(
   pass,
   marker,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "insertDebugMarker", [
-    @mjs.JsValue::from_string(marker),
-  ])
+  let _ = call_gpu_render_pass_encoder_insert_debug_marker(
+    self,
+    pass,
+    self.lookup(pass),
+    marker,
+  )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn render_pass_end(self, pass) {
-  let _ = self.invoke(pass, self.lookup(pass), "end", [])
+  let _ = call_gpu_render_pass_encoder_end(self, pass, self.lookup(pass))
   self.release_id(pass)
 }
 
@@ -1568,9 +1707,12 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_set_pipeline(
   pass,
   pipeline,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "setPipeline", [
+  let _ = call_gpu_compute_pass_encoder_set_pipeline(
+    self,
+    pass,
+    self.lookup(pass),
     self.lookup(pipeline),
-  ])
+  )
 }
 
 ///|
@@ -1583,10 +1725,29 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_set_bind_group(
   dynamic_offsets_data_start,
   dynamic_offsets_data_length,
 ) {
-  let args = bind_group_args(
-    self, index, bind_group, dynamic_offsets, dynamic_offsets_data_start, dynamic_offsets_data_length,
-  )
-  let _ = self.invoke(pass, self.lookup(pass), "setBindGroup", args)
+  let obj = self.lookup(pass)
+  if opt_is_some(dynamic_offsets_data_start) ||
+    opt_is_some(dynamic_offsets_data_length) {
+    let _ = call_gpu_compute_pass_encoder_set_bind_group_ov1(
+      self,
+      pass,
+      obj,
+      index,
+      bind_group_arg(self, bind_group),
+      dynamic_offsets,
+      dynamic_offsets_data_start.unwrap_or(0L),
+      dynamic_offsets_data_length.unwrap_or(0),
+    )
+  } else {
+    let _ = call_gpu_compute_pass_encoder_set_bind_group_ov0(
+      self,
+      pass,
+      obj,
+      index,
+      bind_group_arg(self, bind_group),
+      dynamic_offsets,
+    )
+  }
 }
 
 ///|
@@ -1597,12 +1758,14 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_dispatch_workgroups(
   y,
   z,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(x),
-    opt_i32_js(y),
-    opt_i32_js(z),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "dispatchWorkgroups", args)
+  let _ = call_gpu_compute_pass_encoder_dispatch_workgroups(
+    self,
+    pass,
+    self.lookup(pass),
+    x,
+    y,
+    z,
+  )
 }
 
 ///|
@@ -1612,15 +1775,12 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_dispatch_workgroups_indi
   indirect_buffer,
   indirect_offset,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    self.lookup(indirect_buffer),
-    int64_to_js(indirect_offset),
-  ]
-  let _ = self.invoke(
+  let _ = call_gpu_compute_pass_encoder_dispatch_workgroups_indirect(
+    self,
     pass,
     self.lookup(pass),
-    "dispatchWorkgroupsIndirect",
-    args,
+    self.lookup(indirect_buffer),
+    indirect_offset,
   )
 }
 
@@ -1633,13 +1793,15 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_set_immediates(
   data_offset,
   data_size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(range_start),
-    @mjs.JsValue::from_bytes(data),
-    opt_i64_js(data_offset),
-    opt_i64_js(data_size),
-  ]
-  let _ = self.invoke(pass, self.lookup(pass), "setImmediates", args)
+  let _ = call_gpu_compute_pass_encoder_set_immediates(
+    self,
+    pass,
+    self.lookup(pass),
+    range_start,
+    data,
+    data_offset,
+    data_size,
+  )
 }
 
 ///|
@@ -1648,9 +1810,12 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_push_debug_group(
   pass,
   label,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "pushDebugGroup", [
-    @mjs.JsValue::from_string(label),
-  ])
+  let _ = call_gpu_compute_pass_encoder_push_debug_group(
+    self,
+    pass,
+    self.lookup(pass),
+    label,
+  )
 }
 
 ///|
@@ -1658,7 +1823,11 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_pop_debug_group(
   self,
   pass,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "popDebugGroup", [])
+  let _ = call_gpu_compute_pass_encoder_pop_debug_group(
+    self,
+    pass,
+    self.lookup(pass),
+  )
 }
 
 ///|
@@ -1667,14 +1836,17 @@ impl @gpu.GpuBackend for JsBackend with fn compute_pass_insert_debug_marker(
   pass,
   marker,
 ) {
-  let _ = self.invoke(pass, self.lookup(pass), "insertDebugMarker", [
-    @mjs.JsValue::from_string(marker),
-  ])
+  let _ = call_gpu_compute_pass_encoder_insert_debug_marker(
+    self,
+    pass,
+    self.lookup(pass),
+    marker,
+  )
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn compute_pass_end(self, pass) {
-  let _ = self.invoke(pass, self.lookup(pass), "end", [])
+  let _ = call_gpu_compute_pass_encoder_end(self, pass, self.lookup(pass))
   self.release_id(pass)
 }
 
@@ -1684,9 +1856,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_set_pipeline(
   encoder,
   pipeline,
 ) {
-  let _ = self.invoke(encoder, self.lookup(encoder), "setPipeline", [
+  let _ = call_gpu_render_bundle_encoder_set_pipeline(
+    self,
+    encoder,
+    self.lookup(encoder),
     self.lookup(pipeline),
-  ])
+  )
 }
 
 ///|
@@ -1699,10 +1874,29 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_set_bind_group(
   dynamic_offsets_data_start,
   dynamic_offsets_data_length,
 ) {
-  let args = bind_group_args(
-    self, index, bind_group, dynamic_offsets, dynamic_offsets_data_start, dynamic_offsets_data_length,
-  )
-  let _ = self.invoke(encoder, self.lookup(encoder), "setBindGroup", args)
+  let obj = self.lookup(encoder)
+  if opt_is_some(dynamic_offsets_data_start) ||
+    opt_is_some(dynamic_offsets_data_length) {
+    let _ = call_gpu_render_bundle_encoder_set_bind_group_ov1(
+      self,
+      encoder,
+      obj,
+      index,
+      bind_group_arg(self, bind_group),
+      dynamic_offsets,
+      dynamic_offsets_data_start.unwrap_or(0L),
+      dynamic_offsets_data_length.unwrap_or(0),
+    )
+  } else {
+    let _ = call_gpu_render_bundle_encoder_set_bind_group_ov0(
+      self,
+      encoder,
+      obj,
+      index,
+      bind_group_arg(self, bind_group),
+      dynamic_offsets,
+    )
+  }
 }
 
 ///|
@@ -1714,13 +1908,15 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_set_immediates(
   data_offset,
   data_size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(range_start),
-    @mjs.JsValue::from_bytes(data),
-    opt_i64_js(data_offset),
-    opt_i64_js(data_size),
-  ]
-  let _ = self.invoke(encoder, self.lookup(encoder), "setImmediates", args)
+  let _ = call_gpu_render_bundle_encoder_set_immediates(
+    self,
+    encoder,
+    self.lookup(encoder),
+    range_start,
+    data,
+    data_offset,
+    data_size,
+  )
 }
 
 ///|
@@ -1732,13 +1928,15 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_set_index_buffe
   offset,
   size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
+  let _ = call_gpu_render_bundle_encoder_set_index_buffer(
+    self,
+    encoder,
+    self.lookup(encoder),
     self.lookup(buffer),
-    @mjs.JsValue::from_string(index_format.to_string()),
-    opt_i64_js(offset),
-    opt_i64_js(size),
-  ]
-  let _ = self.invoke(encoder, self.lookup(encoder), "setIndexBuffer", args)
+    index_format,
+    offset,
+    size,
+  )
 }
 
 ///|
@@ -1750,13 +1948,15 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_set_vertex_buff
   offset,
   size,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(slot),
-    self.lookup(buffer),
-    opt_i64_js(offset),
-    opt_i64_js(size),
-  ]
-  let _ = self.invoke(encoder, self.lookup(encoder), "setVertexBuffer", args)
+  let _ = call_gpu_render_bundle_encoder_set_vertex_buffer(
+    self,
+    encoder,
+    self.lookup(encoder),
+    slot,
+    self.lookup_or_null(buffer),
+    offset,
+    size,
+  )
 }
 
 ///|
@@ -1768,13 +1968,15 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_draw(
   first_vertex,
   first_instance,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(vertex_count),
-    opt_i32_js(instance_count),
-    opt_i32_js(first_vertex),
-    opt_i32_js(first_instance),
-  ]
-  let _ = self.invoke(encoder, self.lookup(encoder), "draw", args)
+  let _ = call_gpu_render_bundle_encoder_draw(
+    self,
+    encoder,
+    self.lookup(encoder),
+    vertex_count,
+    instance_count,
+    first_vertex,
+    first_instance,
+  )
 }
 
 ///|
@@ -1787,14 +1989,16 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_draw_indexed(
   base_vertex,
   first_instance,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    @mjs.JsValue::from_int(index_count),
-    opt_i32_js(instance_count),
-    opt_i32_js(first_index),
-    opt_i32_js(base_vertex),
-    opt_i32_js(first_instance),
-  ]
-  let _ = self.invoke(encoder, self.lookup(encoder), "drawIndexed", args)
+  let _ = call_gpu_render_bundle_encoder_draw_indexed(
+    self,
+    encoder,
+    self.lookup(encoder),
+    index_count,
+    instance_count,
+    first_index,
+    base_vertex,
+    first_instance,
+  )
 }
 
 ///|
@@ -1804,11 +2008,13 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_draw_indirect(
   indirect_buffer,
   indirect_offset,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
+  let _ = call_gpu_render_bundle_encoder_draw_indirect(
+    self,
+    encoder,
+    self.lookup(encoder),
     self.lookup(indirect_buffer),
-    int64_to_js(indirect_offset),
-  ]
-  let _ = self.invoke(encoder, self.lookup(encoder), "drawIndirect", args)
+    indirect_offset,
+  )
 }
 
 ///|
@@ -1818,15 +2024,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_draw_indexed_in
   indirect_buffer,
   indirect_offset,
 ) {
-  let args : FixedArray[@mjs.JsValue] = [
-    self.lookup(indirect_buffer),
-    int64_to_js(indirect_offset),
-  ]
-  let _ = self.invoke(
+  let _ = call_gpu_render_bundle_encoder_draw_indexed_indirect(
+    self,
     encoder,
     self.lookup(encoder),
-    "drawIndexedIndirect",
-    args,
+    self.lookup(indirect_buffer),
+    indirect_offset,
   )
 }
 
@@ -1836,9 +2039,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_push_debug_grou
   encoder,
   label,
 ) {
-  let _ = self.invoke(encoder, self.lookup(encoder), "pushDebugGroup", [
-    @mjs.JsValue::from_string(label),
-  ])
+  let _ = call_gpu_render_bundle_encoder_push_debug_group(
+    self,
+    encoder,
+    self.lookup(encoder),
+    label,
+  )
 }
 
 ///|
@@ -1846,7 +2052,11 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_pop_debug_group
   self,
   encoder,
 ) {
-  let _ = self.invoke(encoder, self.lookup(encoder), "popDebugGroup", [])
+  let _ = call_gpu_render_bundle_encoder_pop_debug_group(
+    self,
+    encoder,
+    self.lookup(encoder),
+  )
 }
 
 ///|
@@ -1855,9 +2065,12 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_insert_debug_ma
   encoder,
   marker,
 ) {
-  let _ = self.invoke(encoder, self.lookup(encoder), "insertDebugMarker", [
-    @mjs.JsValue::from_string(marker),
-  ])
+  let _ = call_gpu_render_bundle_encoder_insert_debug_marker(
+    self,
+    encoder,
+    self.lookup(encoder),
+    marker,
+  )
 }
 
 ///|
@@ -1867,10 +2080,14 @@ impl @gpu.GpuBackend for JsBackend with fn render_bundle_encoder_finish(
   descriptor,
 ) {
   let owner = self.owner_of(encoder)
-  let desc = opt_js(map_opt(descriptor, js_render_bundle_descriptor))
   let bundle = self.register_owned(
     owner,
-    self.invoke(encoder, self.lookup(encoder), "finish", [desc]),
+    call_gpu_render_bundle_encoder_finish(
+      self,
+      encoder,
+      self.lookup(encoder),
+      descriptor,
+    ),
   )
   self.release_id(encoder)
   bundle
@@ -1882,15 +2099,22 @@ impl @gpu.GpuBackend for JsBackend with fn surface_configure(
   surface,
   config,
 ) {
-  let _ = self.invoke(surface, self.lookup(surface), "configure", [
-    js_surface_configuration(self, config),
-  ])
+  let _ = call_gpu_canvas_context_configure(
+    self,
+    surface,
+    self.lookup(surface),
+    config,
+  )
   self.surface_devices.set(surface, config.device.id)
 }
 
 ///|
 impl @gpu.GpuBackend for JsBackend with fn surface_unconfigure(self, surface) {
-  let _ = self.invoke(surface, self.lookup(surface), "unconfigure", [])
+  let _ = call_gpu_canvas_context_unconfigure(
+    self,
+    surface,
+    self.lookup(surface),
+  )
   match self.surface_textures.remove_and_get(surface) {
     Some(tex) => self.release_id(tex)
     None => ()
@@ -1904,11 +2128,10 @@ impl @gpu.GpuBackend for JsBackend with fn surface_get_current_texture(
   surface,
 ) {
   let device = self.surface_devices.get(surface).unwrap_or(0)
-  let texture = self.invoke(
+  let texture = call_gpu_canvas_context_get_current_texture(
+    self,
     surface,
     self.lookup(surface),
-    "getCurrentTexture",
-    [],
   )
   let id = self.register_owned(device, texture)
   match self.surface_textures.remove_and_get(surface) {

@@ -601,14 +601,14 @@ pub fn RenderBundleEncoder::set_index_buffer(
 pub fn RenderBundleEncoder::set_vertex_buffer(
   self : RenderBundleEncoder,
   slot : Int32,
-  buffer : Buffer,
+  buffer : Buffer?,
   offset? : Int64,
   size? : Int64,
 ) -> Unit {
   self.backend.render_bundle_encoder_set_vertex_buffer(
     self.id,
     slot,
-    buffer.id,
+    buffer_id(buffer),
     offset,
     size,
   )

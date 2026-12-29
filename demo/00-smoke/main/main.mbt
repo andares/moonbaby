@@ -41,14 +41,14 @@ fn clear_pass(
   let pass = encoder.begin_render_pass(@gpu.RenderPassDescriptor::{
     label,
     color_attachments: [
-      @gpu.RenderPassColorAttachment::{
+      Some(@gpu.RenderPassColorAttachment::{
         view,
         resolve_target: None,
         clear_value: @gpu.Color::new(CLEAR_R, CLEAR_G, CLEAR_B, a=CLEAR_A),
         load_op: @gpu.LoadOp::Clear,
         store_op: @gpu.StoreOp::Store,
         depth_slice: None,
-      },
+      }),
     ],
     depth_stencil_attachment: None,
     occlusion_query_set: None,
