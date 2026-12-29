@@ -1,0 +1,285 @@
+// Ported from @babylonjs/lite@1.48.0 (Apache-2.0): src/engine/engine.ts,
+// src/engine/surface.ts.
+
+///|
+/// Per-surface options (subset of upstream `SurfaceOptions`).
+pub(all) struct SurfaceOptions {
+  msaa_samples : Int32
+  alpha_mode : @gpu.CanvasAlphaMode
+  format : @gpu.TextureFormat?
+  max_device_pixel_ratio : Double?
+}
+
+///|
+/// Upstream `EngineOptions extends SurfaceOptions`; S2 keeps the surface
+/// subset, so `EngineOptions` is an alias (see docs/divergences.md).
+pub type EngineOptions = SurfaceOptions
+
+///|
+/// Creates surface options with the upstream defaults: 4x MSAA, an opaque
+/// canvas, the preferred canvas format and an unclamped device pixel ratio.
+/// `msaa_samples` must be 1 or 4 (WebGPU's only permitted sample counts).
+pub fn SurfaceOptions::new(
+  msaa_samples? : Int32,
+  alpha_mode? : @gpu.CanvasAlphaMode,
+  format? : @gpu.TextureFormat,
+  max_device_pixel_ratio? : Double,
+) -> SurfaceOptions {
+  {
+    msaa_samples: msaa_samples.unwrap_or(4),
+    alpha_mode: alpha_mode.unwrap_or(@gpu.CanvasAlphaMode::Opaque),
+    format,
+    max_device_pixel_ratio,
+  }
+}
+
+///|
+/// A surface: the canvas swapchain plus the rendering contexts that draw into
+/// it. Upstream's `SurfaceContext` also carries the DOM canvas; moonbaby keeps
+/// the contract `Surface` handle instead (see docs/divergences.md).
+pub struct SurfaceContext {
+  engine : EngineContext
+  surface : @gpu.Surface
+  format : @gpu.TextureFormat
+  alpha_mode : @gpu.CanvasAlphaMode
+  msaa_samples : Int32
+  mut max_device_pixel_ratio : Double?
+  sc_rt : RenderTarget
+  contexts : Array[RenderingContext]
+  mut frame_texture : @gpu.Texture?
+  mut frame_view : @gpu.TextureView?
+  mut width : Int32
+  mut height : Int32
+  mut copy_src : Bool
+  capture_queue : Array[CaptureRequest]
+  mut capture_staging : @gpu.Buffer?
+}
+
+///|
+/// Clamps the effective device pixel ratio used for this surface's swapchain
+/// backing store (`None` = unclamped).
+pub fn SurfaceContext::set_max_device_pixel_ratio(
+  self : SurfaceContext,
+  ratio : Double?,
+) -> Unit {
+  self.max_device_pixel_ratio = ratio
+}
+
+///|
+/// The engine: the device plus every attached surface (index 0 is the primary
+/// surface created with the engine).
+pub struct EngineContext {
+  device : @gpu.Device
+  surfaces : Array[SurfaceContext]
+  mut draw_call_count : Int32
+  mut current_encoder : @gpu.CommandEncoder?
+  gpu_error_handlers : Array[(Int32, (@gpu.GpuError) -> Unit)]
+  mut next_handler_id : Int32
+  mut disposed : Bool
+}
+
+///|
+/// A rendering context registered on a surface (upstream `RenderingContext`):
+/// a scene or a scene-less frame graph.
+pub(all) enum RenderingContext {
+  Scene(SceneContext)
+  FrameGraph(FrameGraphContext)
+}
+
+///|
+/// Identity of the registered context (scene id or frame-graph context id).
+pub fn RenderingContext::id(self : RenderingContext) -> Int32 {
+  match self {
+    Scene(scene) => scene.id
+    FrameGraph(ctx) => ctx.id
+  }
+}
+
+///|
+pub fn RenderingContext::clear_color(self : RenderingContext) -> @gpu.Color {
+  match self {
+    Scene(scene) => scene.clear_color
+    FrameGraph(ctx) => ctx.clear_color
+  }
+}
+
+///|
+pub fn RenderingContext::update(
+  self : RenderingContext,
+  delta_ms : Double,
+) -> Unit {
+  match self {
+    Scene(scene) => scene.update(delta_ms)
+    FrameGraph(ctx) => ctx.update(delta_ms)
+  }
+}
+
+///|
+pub fn RenderingContext::record(self : RenderingContext) -> Int32 {
+  match self {
+    Scene(scene) => scene.frame_graph.execute()
+    FrameGraph(ctx) => ctx.frame_graph.execute()
+  }
+}
+
+///|
+pub fn RenderingContext::dispose(self : RenderingContext) -> Unit {
+  match self {
+    Scene(scene) => scene.dispose_frame_graph()
+    FrameGraph(ctx) => ctx.frame_graph.dispose()
+  }
+}
+
+///|
+/// Creates an engine on an already-acquired contract surface: requests an
+/// adapter and a device, configures the surface and installs the uncaptured
+/// error handler. `moonbaby/web`'s `create_engine(canvas, …)` wraps this with
+/// the DOM boundary.
+pub fn create_engine_with(
+  gpu : @gpu.Gpu,
+  surface : @gpu.Surface,
+  options? : EngineOptions,
+  on_done~ : (EngineContext) -> Unit,
+  on_error~ : (MoonbabyError) -> Unit,
+) -> Unit {
+  let opts = match options {
+    Some(o) => o
+    None => SurfaceOptions::new()
+  }
+  gpu.request_adapter(
+    on_done=fn(adapter) {
+      match adapter {
+        None => on_error(MoonbabyError::lite(70))
+        Some(adapter) =>
+          adapter.request_device(
+            on_done=fn(device) {
+              match device {
+                None =>
+                  on_error(
+                    MoonbabyError::gpu(
+                      @gpu.GpuError::new(
+                        @gpu.GpuErrorKind::Unsupported,
+                        "WebGPU device not available",
+                      ),
+                    ),
+                  )
+                Some(device) => {
+                  let format = match opts.format {
+                    Some(f) => f
+                    None => gpu.preferred_canvas_format()
+                  }
+                  surface.configure(
+                    @gpu.SurfaceConfiguration::new(
+                      device,
+                      format,
+                      alpha_mode=opts.alpha_mode,
+                    ),
+                  )
+                  let engine = EngineContext::{
+                    device,
+                    surfaces: [],
+                    draw_call_count: 0,
+                    current_encoder: None,
+                    gpu_error_handlers: [],
+                    next_handler_id: 0,
+                    disposed: false,
+                  }
+                  device.on_uncaptured_error(fn(err) {
+                    for entry in engine.gpu_error_handlers {
+                      (entry.1)(err)
+                    }
+                  })
+                  let sc_rt = create_render_target(RenderTargetDescriptor::{
+                    lbl: Some("swapchain"),
+                    format: Some(format),
+                    d_format: None,
+                    depth_clear_value: None,
+                    depth_compare: None,
+                    samples: 1,
+                    size: RenderTargetSize::Pixels(0, 0),
+                  })
+                  sc_rt.eager = true
+                  let surface_ctx = SurfaceContext::{
+                    engine,
+                    surface,
+                    format,
+                    alpha_mode: opts.alpha_mode,
+                    msaa_samples: opts.msaa_samples,
+                    max_device_pixel_ratio: opts.max_device_pixel_ratio,
+                    sc_rt,
+                    contexts: [],
+                    frame_texture: None,
+                    frame_view: None,
+                    width: 0,
+                    height: 0,
+                    copy_src: false,
+                    capture_queue: [],
+                    capture_staging: None,
+                  }
+                  sc_rt.size = RenderTargetSize::Surface(surface_ctx)
+                  engine.surfaces.push(surface_ctx)
+                  on_done(engine)
+                }
+              }
+            },
+            on_error=fn(err) { on_error(MoonbabyError::gpu(err)) },
+          )
+      }
+    },
+    on_error=fn(err) { on_error(MoonbabyError::gpu(err)) },
+  )
+}
+
+///|
+/// Registers a callback for WebGPU errors no error scope caught. Returns a
+/// function that removes the callback again.
+pub fn on_engine_gpu_error(
+  engine : EngineContext,
+  callback : (@gpu.GpuError) -> Unit,
+) -> () -> Unit {
+  let id = engine.next_handler_id
+  engine.next_handler_id = id + 1
+  engine.gpu_error_handlers.push((id, callback))
+  fn() {
+    let mut index = -1
+    for i in 0..<engine.gpu_error_handlers.length() {
+      if engine.gpu_error_handlers[i].0 == id {
+        index = i
+      }
+    }
+    if index >= 0 {
+      let _ = engine.gpu_error_handlers.remove(index)
+    }
+  }
+}
+
+///|
+/// Releases all engine-owned GPU resources (the device and every attached
+/// surface's swapchain context). Rendering contexts own their own GPU
+/// resources and dispose them separately.
+pub fn dispose_engine(engine : EngineContext) -> Unit {
+  if engine.disposed {
+    return
+  }
+  engine.disposed = true
+  for surface in engine.surfaces {
+    match surface.frame_view {
+      Some(view) => view.release()
+      None => ()
+    }
+    surface.frame_view = None
+    surface.frame_texture = None
+    match surface.capture_staging {
+      Some(staging) => staging.destroy()
+      None => ()
+    }
+    surface.capture_staging = None
+    surface.capture_queue.clear()
+    surface.contexts.clear()
+    surface.surface.unconfigure()
+  }
+  engine.surfaces.clear()
+  engine.device.destroy()
+  engine.gpu_error_handlers.clear()
+  engine.current_encoder = None
+}

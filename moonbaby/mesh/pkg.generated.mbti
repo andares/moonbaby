@@ -2,10 +2,47 @@
 package "andares/moonbaby/mesh"
 
 // Values
+pub fn create_box_data(options? : BoxOptions) -> BoxData
+
+pub fn create_sphere_data(options? : SphereOptions) -> SphereMeshData
 
 // Errors
 
 // Types and methods
+pub(all) struct BoxData {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  uvs : FixedArray[Double]
+  indices : FixedArray[Int32]
+  vertex_count : Int32
+  index_count : Int32
+}
+
+pub(all) struct BoxOptions {
+  size : Double?
+  width : Double?
+  height : Double?
+  depth : Double?
+}
+pub fn BoxOptions::new(size? : Double, width? : Double, height? : Double, depth? : Double) -> Self
+
+pub(all) struct SphereMeshData {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  uvs : FixedArray[Double]
+  indices : FixedArray[Int32]
+  vertex_count : Int32
+  index_count : Int32
+}
+
+pub(all) struct SphereOptions {
+  segments : Int32?
+  diameter : Double?
+  diameter_x : Double?
+  diameter_y : Double?
+  diameter_z : Double?
+}
+pub fn SphereOptions::new(segments? : Int32, diameter? : Double, diameter_x? : Double, diameter_y? : Double, diameter_z? : Double) -> Self
 
 // Type aliases
 

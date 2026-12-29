@@ -1,0 +1,216 @@
+// Ported from @babylonjs/lite@1.48.0 (Apache-2.0): src/mesh/mesh.ts,
+// src/mesh/mesh-factories.ts.
+
+///|
+/// GPU buffers owned by a mesh.
+pub struct MeshGpu {
+  positions : @gpu.Buffer
+  normals : @gpu.Buffer
+  indices : @gpu.Buffer
+  vertex_count : Int32
+  index_count : Int32
+}
+
+///|
+/// A mesh: transform hierarchy, material and GPU geometry. Plain data — a mesh
+/// never references the scene it is added to.
+pub struct Mesh {
+  state : NodeState
+  id : Int32
+  mut material : @material.Material?
+  mut bound_min : @math.Vec3Tuple?
+  mut bound_max : @math.Vec3Tuple?
+  gpu : MeshGpu
+  mut disposed : Bool
+}
+
+///|
+/// Packs `values` as little-endian f32 bytes.
+fn f32_bytes(values : FixedArray[Double]) -> Bytes {
+  let buffer = @buffer.Buffer::Buffer(capacity=values.length() * 4)
+  for value in values {
+    buffer.write_float_le(@float.Float::from_double(value))
+  }
+  buffer.to_bytes()
+}
+
+///|
+/// Packs `values` as little-endian u32 bytes.
+fn u32_bytes(values : FixedArray[Int32]) -> Bytes {
+  let buffer = @buffer.Buffer::Buffer(capacity=values.length() * 4)
+  for value in values {
+    buffer.write_uint_le(value.reinterpret_as_uint())
+  }
+  buffer.to_bytes()
+}
+
+///|
+fn create_vertex_buffer(
+  device : @gpu.Device,
+  queue : @gpu.Queue,
+  values : FixedArray[Double],
+  label : String,
+) -> @gpu.Buffer {
+  let buffer = device.create_buffer(
+    @gpu.BufferDescriptor::new(
+      (values.length() * 4).to_int64(),
+      @gpu.BUFFER_USAGE_VERTEX | @gpu.BUFFER_USAGE_COPY_DST,
+      label~,
+    ),
+  )
+  queue.write_buffer(buffer, 0L, f32_bytes(values))
+  buffer
+}
+
+///|
+fn create_index_buffer(
+  device : @gpu.Device,
+  queue : @gpu.Queue,
+  values : FixedArray[Int32],
+  label : String,
+) -> @gpu.Buffer {
+  let buffer = device.create_buffer(
+    @gpu.BufferDescriptor::new(
+      (values.length() * 4).to_int64(),
+      @gpu.BUFFER_USAGE_INDEX | @gpu.BUFFER_USAGE_COPY_DST,
+      label~,
+    ),
+  )
+  queue.write_buffer(buffer, 0L, u32_bytes(values))
+  buffer
+}
+
+///|
+/// Uploads geometry to GPU buffers and returns a Mesh. The caller must assign
+/// a material before the mesh is rendered; `uvs` is accepted for API parity
+/// but S2's shader does not sample textures yet.
+pub fn create_mesh_from_data(
+  engine : EngineContext,
+  name : String,
+  positions : FixedArray[Double],
+  normals : FixedArray[Double],
+  indices : FixedArray[Int32],
+  uvs? : FixedArray[Double],
+) -> Mesh {
+  let _ = uvs
+  let device = engine.device
+  let queue = device.queue()
+  let positions_buffer = create_vertex_buffer(
+    device,
+    queue,
+    positions,
+    name + "-positions",
+  )
+  let normals_buffer = create_vertex_buffer(
+    device,
+    queue,
+    normals,
+    name + "-normals",
+  )
+  let indices_buffer = create_index_buffer(
+    device,
+    queue,
+    indices,
+    name + "-indices",
+  )
+  let (min, max) = @math.compute_aabb(positions)
+  let bound_min = if min.0.is_finite() { Some(min) } else { None }
+  let bound_max = if min.0.is_finite() { Some(max) } else { None }
+  {
+    state: NodeState::new(name),
+    id: next_entity_id(),
+    material: None,
+    bound_min,
+    bound_max,
+    gpu: MeshGpu::{
+      positions: positions_buffer,
+      normals: normals_buffer,
+      indices: indices_buffer,
+      vertex_count: positions.length() / 3,
+      index_count: indices.length(),
+    },
+    disposed: false,
+  }
+}
+
+///|
+/// Create a box mesh. Caller must assign material.
+pub fn create_box(engine : EngineContext, options? : @mesh.BoxOptions) -> Mesh {
+  let data = match options {
+    Some(o) => @mesh.create_box_data(options=o)
+    None => @mesh.create_box_data()
+  }
+  create_mesh_from_data(
+    engine,
+    "box",
+    data.positions,
+    data.normals,
+    data.indices,
+    uvs=data.uvs,
+  )
+}
+
+///|
+/// Create a sphere mesh. Caller must assign material.
+pub fn create_sphere(
+  engine : EngineContext,
+  options? : @mesh.SphereOptions,
+) -> Mesh {
+  let data = match options {
+    Some(o) => @mesh.create_sphere_data(options=o)
+    None => @mesh.create_sphere_data()
+  }
+  create_mesh_from_data(
+    engine,
+    "sphere",
+    data.positions,
+    data.normals,
+    data.indices,
+    uvs=data.uvs,
+  )
+}
+
+///|
+/// Assigns the mesh's material (upstream writes `mesh.material` directly).
+pub fn Mesh::set_material(self : Mesh, material : @material.Material) -> Unit {
+  self.material = Some(material)
+}
+
+///|
+/// Releases the mesh's GPU buffers and retires it for good: a disposed mesh
+/// can no longer be added to a scene.
+fn Mesh::release_gpu(self : Mesh) -> Unit {
+  if !self.disposed {
+    self.disposed = true
+    self.gpu.positions.destroy()
+    self.gpu.normals.destroy()
+    self.gpu.indices.destroy()
+  }
+}
+
+///|
+pub impl SceneNode for Mesh with fn node_state(self) -> NodeState {
+  self.state
+}
+
+///|
+pub impl SceneNode for Mesh with fn as_entity(self) -> SceneEntity {
+  SceneEntity::Mesh(self)
+}
+
+///|
+pub extend Mesh with SceneNode::{
+  name,
+  set_name,
+  children,
+  parent,
+  set_parent,
+  position,
+  rotation_quaternion,
+  scaling,
+  visible,
+  set_visible,
+  world_matrix,
+  world_matrix_version,
+  as_entity,
+}

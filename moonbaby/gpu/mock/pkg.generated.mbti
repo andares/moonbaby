@@ -35,6 +35,8 @@ pub struct MockBackend {
   buffer_states : Map[Int32, @gpu.BufferMapState]
   texture_descriptors : Map[Int32, @gpu.TextureDescriptor]
   query_set_descriptors : Map[Int32, @gpu.QuerySetDescriptor]
+  surface_width : @ref.Ref[Int32]
+  surface_height : @ref.Ref[Int32]
 }
 pub fn MockBackend::call_count(Self) -> Int32
 pub fn MockBackend::external_image_source(Self) -> @gpu.ExternalImageSource
@@ -54,6 +56,7 @@ pub fn MockBackend::set_pipeline_outcome(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_pop_error_scope(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_request_adapter(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_request_device(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_surface_size(Self, Int32, Int32) -> Unit
 pub fn MockBackend::set_wgsl_language_features(Self, Array[String]) -> Unit
 pub fn MockBackend::surface(Self) -> @gpu.Surface
 pub fn MockBackend::trigger_uncaptured_error(Self, @gpu.GpuError) -> Unit

@@ -1,11 +1,27 @@
 // Generated file, DON'T EDIT IT
 package "andares/moonbaby/material"
 
+import {
+  "andares/moonbaby/math",
+}
+
 // Values
+pub fn create_standard_material() -> StandardMaterialProps
 
 // Errors
 
 // Types and methods
+pub(all) enum Material {
+  Standard(StandardMaterialProps)
+}
+
+pub(all) struct StandardMaterialProps {
+  mut diffuse_color : @math.Color3
+  mut emissive_color : @math.Color3
+  mut alpha : Double
+  mut disable_lighting : Bool
+  mut back_face_culling : Bool
+}
 
 // Type aliases
 

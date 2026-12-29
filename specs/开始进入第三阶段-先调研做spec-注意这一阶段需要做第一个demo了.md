@@ -73,7 +73,7 @@ S2 是第一个必须做出「实体 + 生命周期 + 渲染闭环」的阶段�
 - **D15**：新增纯包（`mesh` / `material` / `core`）进 `tools/check_pure_layers.sh` 与 `tools/ci.sh` 的 wasm-gc 门；`moonbaby/web` 用 Node fake DOM 达到 100% 分支覆盖；所有库包保持 100% 分支覆盖。
 - **D16**：不新增 `moonkit` 包。f32 / u32 字节打包用 `moonbitlang/core/buffer`（已实测有 `Buffer::write_float_le` / `write_uint_le` / `to_bytes`）；若实施中发现确实需要新工具包，按工具库规则先查 core/x/async/moonbitstack，再登记 `docs/toolkit.md`。
 - **D17（崔总，v1 批注）**：`create_default_camera(scene)` 纳入 S2。理由：demo 需要一个用户看得到的结果，而不是只有测试脚本能探知的读数。
-- **D18（崔总，v1 批注）**：`decode_error` 一次性移植上游 `error-messages` 全表（1535 条，0 基索引 code），由生成器从 pinned 上游产出 MoonBit 表并带 provenance；生成物可复现并进 CI 门。`enable_error_decoding` 仍不做。
+- **D18（崔总，v1 批注）**：`decode_error` 一次性移植上游 `error-messages` 全表（1532 条，0 基索引 code），由生成器从 pinned 上游产出 MoonBit 表并带 provenance；生成物可复现并进 CI 门。`enable_error_decoding` 仍不做。
 - **D19（崔总，v1 批注）**：`attach_control` 的 panning（右键拖拽）与键盘方向键延后，S2 只做左键拖拽旋转 + 滚轮缩放 + 惯性。
 
 ## Approach

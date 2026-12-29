@@ -1239,3 +1239,35 @@ test "mock records optional copy size, finish label and nullable color slots" {
   assert_true(log.contains("command_encoder_finish|"))
   assert_true(log.contains("command_encoder_finish(label=cmd-labeled)|"))
 }
+
+///|
+test "mock swapchain texture reports the configured size and format" {
+  let mock = @mock.MockBackend::new()
+  mock.set_surface_size(320, 240)
+  let surface = mock.surface()
+  let unconfigured = surface.get_current_texture()
+  assert_eq(unconfigured.width(), 320)
+  assert_eq(unconfigured.height(), 240)
+  assert_eq(unconfigured.format().to_string(), "rgba8unorm")
+  assert_eq(unconfigured.usage(), @gpu.TEXTURE_USAGE_RENDER_ATTACHMENT)
+  let gpu = mock.gpu()
+  let adapter_ref : Ref[@gpu.Adapter?] = { val: None, }
+  gpu.request_adapter(on_done=fn(a) { adapter_ref.val = a })
+  let device_ref : Ref[@gpu.Device?] = { val: None, }
+  adapter_ref.val.unwrap().request_device(on_done=fn(d) { device_ref.val = d })
+  let device = device_ref.val.unwrap()
+  surface.configure(
+    @gpu.SurfaceConfiguration::new(
+      device,
+      @gpu.TextureFormat::Bgra8Unorm,
+      usage=@gpu.TEXTURE_USAGE_RENDER_ATTACHMENT | @gpu.TEXTURE_USAGE_COPY_SRC,
+    ),
+  )
+  let configured = surface.get_current_texture()
+  assert_eq(configured.format().to_string(), "bgra8unorm")
+  assert_eq(
+    configured.usage(),
+    @gpu.TEXTURE_USAGE_RENDER_ATTACHMENT | @gpu.TEXTURE_USAGE_COPY_SRC,
+  )
+  assert_true(mock.log().contains("surface_get_current_texture|"))
+}

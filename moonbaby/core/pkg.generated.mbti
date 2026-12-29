@@ -1,12 +1,523 @@
 // Generated file, DON'T EDIT IT
 package "andares/moonbaby/core"
 
+import {
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/material",
+  "andares/moonbaby/math",
+  "andares/moonbaby/mesh",
+}
+
 // Values
+pub fn add_mesh_to_task(RenderTask, Mesh) -> Unit
+
+pub fn add_meshes_to_task(RenderTask, Array[Mesh]) -> Unit
+
+pub fn add_task(&TaskTarget, &Task) -> Unit
+
+pub fn add_task_after(&TaskTarget, &Task, &Task) -> Unit
+
+pub fn add_task_at_start(&TaskTarget, &Task) -> Unit
+
+pub fn add_task_before(&TaskTarget, &Task, &Task) -> Unit
+
+pub fn add_to_scene(SceneContext, SceneEntity) -> Unit raise MoonbabyError
+
+pub fn capture_screenshot(SurfaceContext, on_done~ : (Screenshot) -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub fn create_arc_rotate_camera(Double, Double, Double, @math.Vec3) -> ArcRotateCamera
+
+pub fn create_box(EngineContext, options? : @mesh.BoxOptions) -> Mesh
+
+pub fn create_default_camera(SceneContext) -> ArcRotateCamera
+
+pub fn create_directional_light(@math.Vec3, intensity? : Double) -> DirectionalLight
+
+pub fn create_engine_with(@gpu.Gpu, @gpu.Surface, options? : SurfaceOptions, on_done~ : (EngineContext) -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub fn create_frame_graph_context(SurfaceContext, options? : FrameGraphContextOptions) -> FrameGraphContext
+
+pub fn create_hemispheric_light(direction? : @math.Vec3, intensity? : Double) -> HemisphericLight
+
+pub fn create_mesh_from_data(EngineContext, String, FixedArray[Double], FixedArray[Double], FixedArray[Int32], uvs? : FixedArray[Double]) -> Mesh
+
+pub fn create_render_target(RenderTargetDescriptor) -> RenderTarget
+
+pub fn create_render_task(RenderTaskConfig, EngineContext, SceneContext) -> RenderTask
+
+pub fn create_scene_context(SurfaceContext, options? : SceneContextOptions) -> SceneContext
+
+pub fn create_sphere(EngineContext, options? : @mesh.SphereOptions) -> Mesh
+
+pub fn create_transform_node(String, px? : Double, py? : Double, pz? : Double, qx? : Double, qy? : Double, qz? : Double, qw? : Double, sx? : Double, sy? : Double, sz? : Double) -> TransformNode
+
+pub fn decode_error(MoonbabyError) -> String
+
+pub fn dispose_engine(EngineContext) -> Unit
+
+pub fn dispose_frame_graph_context(FrameGraphContext) -> Unit
+
+pub fn dispose_render_target(RenderTarget?) -> Unit
+
+pub fn dispose_scene(SceneContext) -> Unit
+
+pub fn get_camera_position(ArcRotateCamera) -> @math.Vec3
+
+pub fn get_projection_matrix(ArcRotateCamera, Double) -> FixedArray[Double]
+
+pub fn get_view_matrix(ArcRotateCamera) -> FixedArray[Double]
+
+pub fn get_view_projection_matrix(ArcRotateCamera, Double) -> FixedArray[Double]
+
+pub fn on_before_render(SceneContext, (Double) -> Unit) -> Unit
+
+pub fn on_engine_gpu_error(EngineContext, (@gpu.GpuError) -> Unit) -> () -> Unit
+
+pub fn register_frame_graph_context(FrameGraphContext) -> Unit
+
+pub fn register_scene(SceneContext) -> Unit
+
+pub fn remove_from_scene(SceneContext, SceneEntity) -> Unit
+
+pub fn render_frame(EngineContext, Double, surfaces? : Array[SurfaceContext]) -> Unit
+
+pub fn set_mesh_visible(&SceneNode, Bool) -> Unit
+
+pub fn standard_wgsl(Bool) -> String
+
+pub fn unregister_frame_graph_context(FrameGraphContext) -> Unit
+
+pub fn write_world_light_direction(FixedArray[Double], Int32, FixedArray[Double], @math.Vec3) -> Unit
 
 // Errors
+pub suberror MoonbabyError {
+  LiteError(Int32, Array[String])
+  Gpu(@gpu.GpuError)
+}
+pub fn MoonbabyError::gpu(@gpu.GpuError) -> Self
+pub fn MoonbabyError::lite(Int32, args? : Array[String]) -> Self
 
 // Types and methods
+#alias(Camera)
+pub struct ArcRotateCamera {
+  id : Int32
+  children : Array[&SceneNode]
+  mut name : String?
+  mut alpha : Double
+  mut beta : Double
+  mut radius : Double
+  target : @math.ObservableVec3
+  mut fov : Double
+  mut near_plane : Double
+  mut far_plane : Double
+  mut inertia : Double
+  mut panning_inertia : Double
+  mut angular_sensibility : Double
+  mut panning_sensibility : Double
+  mut wheel_precision : Double
+  mut inertial_alpha_offset : Double
+  mut inertial_beta_offset : Double
+  mut inertial_radius_offset : Double
+  mut inertial_panning_x : Double
+  mut inertial_panning_y : Double
+  dirty : DirtyFlag
+  world_matrix : FixedArray[Double]
+  mut world_matrix_version : Int32
+  mut cached : Bool
+}
+pub fn ArcRotateCamera::set_alpha(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_angular_sensibility(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_beta(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_far_plane(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_fov(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_inertia(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_inertial_alpha_offset(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_inertial_beta_offset(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_inertial_panning_x(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_inertial_panning_y(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_inertial_radius_offset(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_name(Self, String?) -> Unit
+pub fn ArcRotateCamera::set_near_plane(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_panning_inertia(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_panning_sensibility(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_radius(Self, Double) -> Unit
+pub fn ArcRotateCamera::set_wheel_precision(Self, Double) -> Unit
+pub fn ArcRotateCamera::world_matrix(Self) -> FixedArray[Double]
+pub fn ArcRotateCamera::world_matrix_version(Self) -> Int32
+
+pub struct CaptureBatch {
+  staging : @gpu.Buffer
+  width : Int32
+  height : Int32
+  bytes_per_row : Int32
+  pending : Array[CaptureRequest]
+}
+
+pub struct CaptureRequest {
+  on_done : (Screenshot) -> Unit
+  on_error : (MoonbabyError) -> Unit
+}
+
+pub struct DirectionalLight {
+  state : NodeState
+  id : Int32
+  direction : @math.ObservableVec3
+  mut intensity : Double
+  mut diffuse : @math.Color3
+  mut specular : @math.Color3
+}
+pub fn DirectionalLight::as_entity(Self) -> SceneEntity
+pub fn DirectionalLight::children(Self) -> Array[&SceneNode]
+pub fn DirectionalLight::light_type(Self) -> String
+pub fn DirectionalLight::name(Self) -> String
+pub fn DirectionalLight::parent(Self) -> &SceneNode?
+pub fn DirectionalLight::position(Self) -> @math.ObservableVec3
+pub fn DirectionalLight::rotation_quaternion(Self) -> @math.ObservableQuat
+pub fn DirectionalLight::scaling(Self) -> @math.ObservableVec3
+pub fn DirectionalLight::set_diffuse(Self, @math.Color3) -> Unit
+pub fn DirectionalLight::set_intensity(Self, Double) -> Unit
+pub fn DirectionalLight::set_name(Self, String) -> Unit
+pub fn DirectionalLight::set_parent(Self, &SceneNode?) -> Unit
+pub fn DirectionalLight::set_specular(Self, @math.Color3) -> Unit
+pub fn DirectionalLight::set_visible(Self, Bool) -> Unit
+pub fn DirectionalLight::visible(Self) -> Bool
+pub fn DirectionalLight::world_matrix(Self) -> FixedArray[Double]
+pub fn DirectionalLight::world_matrix_version(Self) -> Int32
+pub impl SceneNode for DirectionalLight
+
+pub struct DirtyFlag {
+  mut dirty : Bool
+}
+
+pub struct EngineContext {
+  device : @gpu.Device
+  surfaces : Array[SurfaceContext]
+  mut draw_call_count : Int32
+  mut current_encoder : @gpu.CommandEncoder?
+  gpu_error_handlers : Array[(Int32, (@gpu.GpuError) -> Unit)]
+  mut next_handler_id : Int32
+  mut disposed : Bool
+}
+
+pub struct FrameGraph {
+  tasks : Array[&Task]
+  mut built : Bool
+}
+pub fn FrameGraph::build(Self) -> Unit
+pub fn FrameGraph::dispose(Self) -> Unit
+pub fn FrameGraph::execute(Self) -> Int32
+pub fn FrameGraph::new() -> Self
+pub impl TaskTarget for FrameGraph
+
+pub struct FrameGraphContext {
+  id : Int32
+  mut name : String
+  surface : SurfaceContext
+  frame_graph : FrameGraph
+  mut clear_color : @gpu.Color
+  update : ((Double) -> Unit)?
+  mut registered : Bool
+  mut disposed : Bool
+}
+pub fn FrameGraphContext::set_clear_color(Self, @gpu.Color) -> Unit
+pub fn FrameGraphContext::set_name(Self, String) -> Unit
+pub fn FrameGraphContext::update(Self, Double) -> Unit
+
+pub(all) struct FrameGraphContextOptions {
+  name : String?
+  clear_color : @gpu.Color?
+  update : ((Double) -> Unit)?
+}
+
+pub struct HemisphericLight {
+  state : NodeState
+  id : Int32
+  direction : @math.ObservableVec3
+  mut intensity : Double
+  mut diffuse_color : @math.Color3
+  mut specular_color : @math.Color3
+  mut ground_color : @math.Color3
+}
+pub fn HemisphericLight::as_entity(Self) -> SceneEntity
+pub fn HemisphericLight::children(Self) -> Array[&SceneNode]
+pub fn HemisphericLight::light_type(Self) -> String
+pub fn HemisphericLight::name(Self) -> String
+pub fn HemisphericLight::parent(Self) -> &SceneNode?
+pub fn HemisphericLight::position(Self) -> @math.ObservableVec3
+pub fn HemisphericLight::rotation_quaternion(Self) -> @math.ObservableQuat
+pub fn HemisphericLight::scaling(Self) -> @math.ObservableVec3
+pub fn HemisphericLight::set_diffuse_color(Self, @math.Color3) -> Unit
+pub fn HemisphericLight::set_ground_color(Self, @math.Color3) -> Unit
+pub fn HemisphericLight::set_intensity(Self, Double) -> Unit
+pub fn HemisphericLight::set_name(Self, String) -> Unit
+pub fn HemisphericLight::set_parent(Self, &SceneNode?) -> Unit
+pub fn HemisphericLight::set_specular_color(Self, @math.Color3) -> Unit
+pub fn HemisphericLight::set_visible(Self, Bool) -> Unit
+pub fn HemisphericLight::visible(Self) -> Bool
+pub fn HemisphericLight::world_matrix(Self) -> FixedArray[Double]
+pub fn HemisphericLight::world_matrix_version(Self) -> Int32
+pub impl SceneNode for HemisphericLight
+
+pub(all) enum Light {
+  Hemispheric(HemisphericLight)
+  Directional(DirectionalLight)
+}
+pub fn Light::as_node(Self) -> &SceneNode
+pub fn Light::id(Self) -> Int32
+pub fn Light::light_type(Self) -> String
+pub fn Light::state(Self) -> NodeState
+
+pub struct Mesh {
+  state : NodeState
+  id : Int32
+  mut material : @material.Material?
+  mut bound_min : (Double, Double, Double)?
+  mut bound_max : (Double, Double, Double)?
+  gpu : MeshGpu
+  mut disposed : Bool
+}
+pub fn Mesh::as_entity(Self) -> SceneEntity
+pub fn Mesh::children(Self) -> Array[&SceneNode]
+pub fn Mesh::name(Self) -> String
+pub fn Mesh::parent(Self) -> &SceneNode?
+pub fn Mesh::position(Self) -> @math.ObservableVec3
+pub fn Mesh::rotation_quaternion(Self) -> @math.ObservableQuat
+pub fn Mesh::scaling(Self) -> @math.ObservableVec3
+pub fn Mesh::set_material(Self, @material.Material) -> Unit
+pub fn Mesh::set_name(Self, String) -> Unit
+pub fn Mesh::set_parent(Self, &SceneNode?) -> Unit
+pub fn Mesh::set_visible(Self, Bool) -> Unit
+pub fn Mesh::visible(Self) -> Bool
+pub fn Mesh::world_matrix(Self) -> FixedArray[Double]
+pub fn Mesh::world_matrix_version(Self) -> Int32
+pub impl SceneNode for Mesh
+
+type MeshDraw
+
+pub struct MeshGpu {
+  positions : @gpu.Buffer
+  normals : @gpu.Buffer
+  indices : @gpu.Buffer
+  vertex_count : Int32
+  index_count : Int32
+}
+
+pub struct NodeState {
+  mut name : String
+  children : Array[&SceneNode]
+  mut parent : &SceneNode?
+  position : @math.ObservableVec3
+  rotation_quaternion : @math.ObservableQuat
+  scaling : @math.ObservableVec3
+  dirty : DirtyFlag
+  world_matrix : FixedArray[Double]
+  mut world_matrix_version : Int32
+  mut cached : Bool
+  mut parent_version : Int32
+  mut visible : Bool
+  scratch : FixedArray[Double]
+}
+pub fn NodeState::children(Self) -> Array[&SceneNode]
+pub fn NodeState::name(Self) -> String
+pub fn NodeState::new(String) -> Self
+pub fn NodeState::parent(Self) -> &SceneNode?
+pub fn NodeState::position(Self) -> @math.ObservableVec3
+pub fn NodeState::rotation_quaternion(Self) -> @math.ObservableQuat
+pub fn NodeState::scaling(Self) -> @math.ObservableVec3
+pub fn NodeState::set_name(Self, String) -> Unit
+pub fn NodeState::set_parent(Self, &SceneNode?) -> Unit
+pub fn NodeState::set_visible(Self, Bool) -> Unit
+pub fn NodeState::visible(Self) -> Bool
+pub fn NodeState::world_matrix(Self) -> FixedArray[Double]
+pub fn NodeState::world_matrix_version(Self) -> Int32
+
+pub struct RenderTarget {
+  descriptor : RenderTargetDescriptor
+  mut size : RenderTargetSize
+  mut eager : Bool
+  mut color_texture : @gpu.Texture?
+  mut color_view : @gpu.TextureView?
+  mut depth_texture : @gpu.Texture?
+  mut depth_view : @gpu.TextureView?
+  mut width : Int32
+  mut height : Int32
+  mut built : Bool
+}
+pub fn RenderTarget::resolve_size(Self) -> (Int32, Int32)
+pub fn RenderTarget::set_size(Self, RenderTargetSize) -> Unit
+
+pub(all) struct RenderTargetDescriptor {
+  lbl : String?
+  format : @gpu.TextureFormat?
+  d_format : @gpu.TextureFormat?
+  depth_clear_value : Double?
+  depth_compare : @gpu.CompareFunction?
+  samples : Int32
+  size : RenderTargetSize
+}
+
+pub(all) enum RenderTargetSize {
+  Surface(SurfaceContext)
+  Pixels(Int32, Int32)
+}
+
+pub struct RenderTask {
+  id : Int32
+  config : RenderTaskConfig
+  engine : EngineContext
+  scene : SceneContext
+  mut enabled : Bool
+  explicit_meshes : Array[Mesh]
+  // private fields
+}
+pub fn RenderTask::dispose(Self) -> Unit
+pub fn RenderTask::engine(Self) -> EngineContext
+pub fn RenderTask::execute(Self) -> Int32?
+pub fn RenderTask::name(Self) -> String
+pub fn RenderTask::record(Self) -> Unit
+pub fn RenderTask::scene(Self) -> SceneContext?
+pub fn RenderTask::set_enabled(Self, Bool) -> Unit
+pub fn RenderTask::task_id(Self) -> Int32
+pub impl Task for RenderTask
+
+pub(all) struct RenderTaskConfig {
+  name : String
+  rt : RenderTarget
+  rst : RenderTarget?
+  clr_color : @gpu.Color?
+  clr : Bool?
+  depth_clear : Bool?
+  cam : ArcRotateCamera?
+}
+
+pub(all) enum RenderingContext {
+  Scene(SceneContext)
+  FrameGraph(FrameGraphContext)
+}
+pub fn RenderingContext::clear_color(Self) -> @gpu.Color
+pub fn RenderingContext::dispose(Self) -> Unit
+pub fn RenderingContext::id(Self) -> Int32
+pub fn RenderingContext::record(Self) -> Int32
+pub fn RenderingContext::update(Self, Double) -> Unit
+
+pub struct SceneContext {
+  id : Int32
+  surface : SurfaceContext
+  mut name : String?
+  mut clear_color : @gpu.Color
+  mut camera : ArcRotateCamera?
+  lights : Array[Light]
+  meshes : Array[Mesh]
+  mut fixed_delta_ms : Double
+  mut default_render_task : RenderTask?
+  frame_graph : FrameGraph
+  before_render : Array[(Double) -> Unit]
+  mut registered : Bool
+  mut disposed : Bool
+}
+pub fn SceneContext::dispose_frame_graph(Self) -> Unit
+pub fn SceneContext::set_camera(Self, ArcRotateCamera?) -> Unit
+pub fn SceneContext::set_clear_color(Self, @gpu.Color) -> Unit
+pub fn SceneContext::set_fixed_delta_ms(Self, Double) -> Unit
+pub fn SceneContext::set_name(Self, String?) -> Unit
+pub fn SceneContext::update(Self, Double) -> Unit
+pub impl TaskTarget for SceneContext
+
+pub(all) struct SceneContextOptions {
+  default_render_task : Bool?
+}
+
+pub(all) enum SceneEntity {
+  Transform(TransformNode)
+  Mesh(Mesh)
+  Light(Light)
+  Camera(ArcRotateCamera)
+}
+
+pub(all) struct Screenshot {
+  width : Int32
+  height : Int32
+  data : Bytes
+}
+
+pub struct SurfaceContext {
+  engine : EngineContext
+  surface : @gpu.Surface
+  format : @gpu.TextureFormat
+  alpha_mode : @gpu.CanvasAlphaMode
+  msaa_samples : Int32
+  mut max_device_pixel_ratio : Double?
+  sc_rt : RenderTarget
+  contexts : Array[RenderingContext]
+  mut frame_texture : @gpu.Texture?
+  mut frame_view : @gpu.TextureView?
+  mut width : Int32
+  mut height : Int32
+  mut copy_src : Bool
+  capture_queue : Array[CaptureRequest]
+  mut capture_staging : @gpu.Buffer?
+}
+pub fn SurfaceContext::set_max_device_pixel_ratio(Self, Double?) -> Unit
+
+#alias(EngineOptions)
+pub(all) struct SurfaceOptions {
+  msaa_samples : Int32
+  alpha_mode : @gpu.CanvasAlphaMode
+  format : @gpu.TextureFormat?
+  max_device_pixel_ratio : Double?
+}
+pub fn SurfaceOptions::new(msaa_samples? : Int32, alpha_mode? : @gpu.CanvasAlphaMode, format? : @gpu.TextureFormat, max_device_pixel_ratio? : Double) -> Self
+
+type TaskGpu
+
+pub struct TransformNode {
+  state : NodeState
+}
+pub fn TransformNode::as_entity(Self) -> SceneEntity
+pub fn TransformNode::children(Self) -> Array[&SceneNode]
+pub fn TransformNode::name(Self) -> String
+pub fn TransformNode::parent(Self) -> &SceneNode?
+pub fn TransformNode::position(Self) -> @math.ObservableVec3
+pub fn TransformNode::rotation_quaternion(Self) -> @math.ObservableQuat
+pub fn TransformNode::scaling(Self) -> @math.ObservableVec3
+pub fn TransformNode::set_name(Self, String) -> Unit
+pub fn TransformNode::set_parent(Self, &SceneNode?) -> Unit
+pub fn TransformNode::set_visible(Self, Bool) -> Unit
+pub fn TransformNode::visible(Self) -> Bool
+pub fn TransformNode::world_matrix(Self) -> FixedArray[Double]
+pub fn TransformNode::world_matrix_version(Self) -> Int32
+pub impl SceneNode for TransformNode
 
 // Type aliases
 
 // Traits
+pub(open) trait SceneNode {
+  fn node_state(Self) -> NodeState
+  fn as_entity(Self) -> SceneEntity
+  fn name(Self) -> String = _
+  fn set_name(Self, String) -> Unit = _
+  fn children(Self) -> Array[&SceneNode] = _
+  fn parent(Self) -> &SceneNode? = _
+  fn set_parent(Self, &SceneNode?) -> Unit = _
+  fn position(Self) -> @math.ObservableVec3 = _
+  fn rotation_quaternion(Self) -> @math.ObservableQuat = _
+  fn scaling(Self) -> @math.ObservableVec3 = _
+  fn visible(Self) -> Bool = _
+  fn set_visible(Self, Bool) -> Unit = _
+  fn world_matrix(Self) -> FixedArray[Double] = _
+  fn world_matrix_version(Self) -> Int32 = _
+}
+
+pub(open) trait Task {
+  fn task_id(Self) -> Int32
+  fn name(Self) -> String
+  fn engine(Self) -> EngineContext
+  fn scene(Self) -> SceneContext?
+  fn record(Self) -> Unit
+  fn execute(Self) -> Int32? = _
+  fn dispose(Self) -> Unit
+}
+
+pub(open) trait TaskTarget {
+  fn target_frame_graph(Self) -> FrameGraph
+}

@@ -1,0 +1,349 @@
+// Ported from @babylonjs/lite@1.48.0 (Apache-2.0): src/scene/scene-node.ts,
+// src/scene/world-matrix-state.ts.
+
+///|
+/// Process-wide entity id counter. MoonBit trait objects do not expose
+/// reference identity, so entities and tasks carry an explicit id for
+/// identity comparisons.
+let entity_id_counter : Ref[Int32] = { val: 0, }
+
+///|
+fn next_entity_id() -> Int32 {
+  let id = entity_id_counter.val
+  entity_id_counter.val = id + 1
+  id
+}
+
+///|
+/// Internal dirty flag shared by a node's observable transform values.
+pub struct DirtyFlag {
+  mut dirty : Bool
+}
+
+///|
+/// Transform and hierarchy state shared by every scene node: TRS observables,
+/// parent/children links and the lazily recomputed world matrix.
+pub struct NodeState {
+  mut name : String
+  children : Array[&SceneNode]
+  mut parent : &SceneNode?
+  position : @math.ObservableVec3
+  rotation_quaternion : @math.ObservableQuat
+  scaling : @math.ObservableVec3
+  dirty : DirtyFlag
+  world_matrix : @math.Mat4
+  mut world_matrix_version : Int32
+  mut cached : Bool
+  mut parent_version : Int32
+  mut visible : Bool
+  scratch : @math.Mat4
+}
+
+///|
+/// Creates node state with the identity transform.
+pub fn NodeState::new(name : String) -> NodeState {
+  let dirty = DirtyFlag::{ dirty: true, }
+  {
+    name,
+    children: [],
+    parent: None,
+    position: @math.ObservableVec3::new(0.0, 0.0, 0.0, fn() {
+      dirty.dirty = true
+    }),
+    rotation_quaternion: @math.ObservableQuat::new(0.0, 0.0, 0.0, 1.0, fn() {
+      dirty.dirty = true
+    }),
+    scaling: @math.ObservableVec3::new(1.0, 1.0, 1.0, fn() {
+      dirty.dirty = true
+    }),
+    dirty,
+    world_matrix: @math.create_identity_mat4(),
+    world_matrix_version: 0,
+    cached: false,
+    parent_version: 0,
+    visible: true,
+    scratch: @math.create_identity_mat4(),
+  }
+}
+
+///|
+pub fn NodeState::name(self : NodeState) -> String {
+  self.name
+}
+
+///|
+pub fn NodeState::set_name(self : NodeState, name : String) -> Unit {
+  self.name = name
+}
+
+///|
+pub fn NodeState::children(self : NodeState) -> Array[&SceneNode] {
+  self.children
+}
+
+///|
+pub fn NodeState::parent(self : NodeState) -> &SceneNode? {
+  self.parent
+}
+
+///|
+/// Re-parents the node; the cached world matrix is invalidated. Upstream keeps
+/// `children` and `parent` as independent links, and so does moonbaby.
+pub fn NodeState::set_parent(self : NodeState, parent : &SceneNode?) -> Unit {
+  self.parent = parent
+  self.cached = false
+}
+
+///|
+pub fn NodeState::position(self : NodeState) -> @math.ObservableVec3 {
+  self.position
+}
+
+///|
+pub fn NodeState::rotation_quaternion(self : NodeState) -> @math.ObservableQuat {
+  self.rotation_quaternion
+}
+
+///|
+pub fn NodeState::scaling(self : NodeState) -> @math.ObservableVec3 {
+  self.scaling
+}
+
+///|
+pub fn NodeState::visible(self : NodeState) -> Bool {
+  self.visible
+}
+
+///|
+pub fn NodeState::set_visible(self : NodeState, visible : Bool) -> Unit {
+  self.visible = visible
+}
+
+///|
+/// The world matrix, recomputed lazily when the local transform or an
+/// ancestor changed.
+pub fn NodeState::world_matrix(self : NodeState) -> @math.Mat4 {
+  let parent_version = match self.parent {
+    Some(parent) => parent.world_matrix_version()
+    None => 0
+  }
+  if self.dirty.dirty || !self.cached || parent_version != self.parent_version {
+    self.recompute(parent_version)
+  }
+  self.world_matrix
+}
+
+///|
+/// Monotonic change counter; reading it refreshes the cached world matrix
+/// first, so children can detect ancestor motion.
+pub fn NodeState::world_matrix_version(self : NodeState) -> Int32 {
+  let _ = self.world_matrix()
+  self.world_matrix_version
+}
+
+///|
+fn NodeState::recompute(self : NodeState, parent_version : Int32) -> Unit {
+  let p = self.position.to_vec3()
+  let q = self.rotation_quaternion.to_quat()
+  let s = self.scaling.to_vec3()
+  match self.parent {
+    Some(parent) => {
+      @math.compose_mat4_into_buffer(
+        self.scratch,
+        0,
+        p.x,
+        p.y,
+        p.z,
+        q.x,
+        q.y,
+        q.z,
+        q.w,
+        s.x,
+        s.y,
+        s.z,
+      )
+      @math.multiply_mat4_into_buffer(
+        self.world_matrix,
+        0,
+        parent.world_matrix(),
+        0,
+        self.scratch,
+        0,
+      )
+    }
+    None =>
+      @math.compose_mat4_into_buffer(
+        self.world_matrix,
+        0,
+        p.x,
+        p.y,
+        p.z,
+        q.x,
+        q.y,
+        q.z,
+        q.w,
+        s.x,
+        s.y,
+        s.z,
+      )
+  }
+  self.dirty.dirty = false
+  self.cached = true
+  self.parent_version = parent_version
+  self.world_matrix_version = self.world_matrix_version + 1
+}
+
+///|
+/// Common base for all scene entities: TRS transform, parent/children
+/// hierarchy, and a cached world matrix. Upstream models this as an interface;
+/// moonbaby keeps the name as a trait implemented by `TransformNode`, `Mesh`
+/// and both lights.
+pub(open) trait SceneNode {
+  fn node_state(Self) -> NodeState
+  fn as_entity(Self) -> SceneEntity
+  fn name(Self) -> String = _
+  fn set_name(Self, String) -> Unit = _
+  fn children(Self) -> Array[&SceneNode] = _
+  fn parent(Self) -> &SceneNode? = _
+  fn set_parent(Self, &SceneNode?) -> Unit = _
+  fn position(Self) -> @math.ObservableVec3 = _
+  fn rotation_quaternion(Self) -> @math.ObservableQuat = _
+  fn scaling(Self) -> @math.ObservableVec3 = _
+  fn visible(Self) -> Bool = _
+  fn set_visible(Self, Bool) -> Unit = _
+  fn world_matrix(Self) -> @math.Mat4 = _
+  fn world_matrix_version(Self) -> Int32 = _
+}
+
+///|
+impl SceneNode with fn name(self) -> String {
+  self.node_state().name()
+}
+
+///|
+impl SceneNode with fn set_name(self, name) -> Unit {
+  self.node_state().set_name(name)
+}
+
+///|
+impl SceneNode with fn children(self) -> Array[&SceneNode] {
+  self.node_state().children()
+}
+
+///|
+impl SceneNode with fn parent(self) -> &SceneNode? {
+  self.node_state().parent()
+}
+
+///|
+impl SceneNode with fn set_parent(self, parent) -> Unit {
+  self.node_state().set_parent(parent)
+}
+
+///|
+impl SceneNode with fn position(self) -> @math.ObservableVec3 {
+  self.node_state().position()
+}
+
+///|
+impl SceneNode with fn rotation_quaternion(self) -> @math.ObservableQuat {
+  self.node_state().rotation_quaternion()
+}
+
+///|
+impl SceneNode with fn scaling(self) -> @math.ObservableVec3 {
+  self.node_state().scaling()
+}
+
+///|
+impl SceneNode with fn visible(self) -> Bool {
+  self.node_state().visible()
+}
+
+///|
+impl SceneNode with fn set_visible(self, visible) -> Unit {
+  self.node_state().set_visible(visible)
+}
+
+///|
+impl SceneNode with fn world_matrix(self) -> @math.Mat4 {
+  self.node_state().world_matrix()
+}
+
+///|
+impl SceneNode with fn world_matrix_version(self) -> Int32 {
+  self.node_state().world_matrix_version()
+}
+
+///|
+/// TransformNode is a SceneNode upstream (a pure type alias); moonbaby wraps
+/// the shared node state so the factory returns a distinct type.
+pub struct TransformNode {
+  state : NodeState
+}
+
+///|
+/// Create a TransformNode with TRS values and a lazy world matrix.
+/// Parameters: name, position (px,py,pz), rotation quaternion (qx,qy,qz,qw),
+/// scaling (sx,sy,sz). Omitted values default to the identity transform.
+pub fn create_transform_node(
+  name : String,
+  px? : Double,
+  py? : Double,
+  pz? : Double,
+  qx? : Double,
+  qy? : Double,
+  qz? : Double,
+  qw? : Double,
+  sx? : Double,
+  sy? : Double,
+  sz? : Double,
+) -> TransformNode {
+  let state = NodeState::new(name)
+  state.position.set(px.unwrap_or(0.0), py.unwrap_or(0.0), pz.unwrap_or(0.0))
+  state.rotation_quaternion.set(
+    qx.unwrap_or(0.0),
+    qy.unwrap_or(0.0),
+    qz.unwrap_or(0.0),
+    qw.unwrap_or(1.0),
+  )
+  state.scaling.set(sx.unwrap_or(1.0), sy.unwrap_or(1.0), sz.unwrap_or(1.0))
+  { state, }
+}
+
+///|
+pub impl SceneNode for TransformNode with fn node_state(self) -> NodeState {
+  self.state
+}
+
+///|
+pub impl SceneNode for TransformNode with fn as_entity(self) -> SceneEntity {
+  SceneEntity::Transform(self)
+}
+
+///|
+pub extend TransformNode with SceneNode::{
+  name,
+  set_name,
+  children,
+  parent,
+  set_parent,
+  position,
+  rotation_quaternion,
+  scaling,
+  visible,
+  set_visible,
+  world_matrix,
+  world_matrix_version,
+  as_entity,
+}
+
+///|
+/// Hides or shows a node and its whole subtree. Upstream exports this as
+/// `setMeshVisible` (an alias of the internal `setSubtreeVisible`).
+pub fn set_mesh_visible(node : &SceneNode, visible : Bool) -> Unit {
+  node.set_visible(visible)
+  for child in node.children() {
+    set_mesh_visible(child, visible)
+  }
+}

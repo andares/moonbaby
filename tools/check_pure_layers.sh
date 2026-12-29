@@ -39,6 +39,23 @@ token_patterns=(
 
 fail=0
 
+# Pure string-data tables generated from upstream error-messages text: their
+# string literals quote browser error messages ("requires a document with a
+# window", "navigator.xr missing") but contain no code that touches the DOM.
+data_only_files=(
+  moonbaby/core/generated_error_messages.mbt
+)
+
+is_data_only() {
+  local candidate="$1"
+  for data in "${data_only_files[@]}"; do
+    if [ "$candidate" = "$data" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 for pkg in "${pure_packages[@]}"; do
   if [ ! -d "$pkg" ]; then
     echo "check_pure_layers: missing pure package $pkg" >&2
@@ -46,6 +63,9 @@ for pkg in "${pure_packages[@]}"; do
     continue
   fi
   while IFS= read -r file; do
+    if is_data_only "$file"; then
+      continue
+    fi
     if [ "$(basename "$file")" = "moon.pkg" ] && grep -Eq 'supported_targets[[:space:]]*=[[:space:]]*"js"' "$file"; then
       echo "check_pure_layers: $file must not declare supported_targets = \"js\"" >&2
       fail=1

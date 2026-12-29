@@ -19,16 +19,19 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 87 |
-| partial | 4 |
+| ported | 110 |
+| partial | 49 |
 | skipped | 0 |
-| deferred | 2171 |
+| deferred | 2103 |
 
-Divergences registered: 14 (`docs/divergences.md`)
+Divergences registered: 63 (`docs/divergences.md`)
 
-Library packages scanned: 1
+Library packages scanned: 4
 
+- `andares/moonbaby/core`
 - `andares/moonbaby/math`
+- `andares/moonbaby/mesh`
+- `andares/moonbaby/material`
 
 | Upstream symbol | Kind | moonbaby symbol | Status | Module | Evidence |
 | --- | --- | --- | --- | --- | --- |
@@ -56,9 +59,9 @@ Library packages scanned: 1
 | addFlowGraph | function | — | deferred:S3+ | — | — |
 | addFlowGraphEditorJson | function | — | deferred:S3+ | — | — |
 | addHierarchyInstance | function | — | deferred:S3+ | — | — |
-| addMeshesToTask | function | — | deferred:S3+ | — | — |
+| addMeshesToTask | function | @andares/moonbaby/core.add_meshes_to_task | partial | andares/moonbaby/core | docs/divergences.md#DIV-058 |
 | addMeshLoDToScene | function | — | deferred:S3+ | — | — |
-| addMeshToTask | function | — | deferred:S3+ | — | — |
+| addMeshToTask | function | @andares/moonbaby/core.add_mesh_to_task | partial | andares/moonbaby/core | docs/divergences.md#DIV-057 |
 | addNavcatConnection | function | — | deferred:S3+ | — | — |
 | addPassDependencies | function | — | deferred:S3+ | — | — |
 | addPending | function | — | deferred:S3+ | — | — |
@@ -73,14 +76,14 @@ Library packages scanned: 1
 | addSpriteAnimation | function | — | deferred:S3+ | — | — |
 | addSpriteAnimationManager | function | — | deferred:S3+ | — | — |
 | addSpriteRendererLayer | function | — | deferred:S3+ | — | — |
-| addTask | function | — | deferred:S3+ | — | — |
-| addTaskAfter | function | — | deferred:S3+ | — | — |
-| addTaskAtStart | function | — | deferred:S3+ | — | — |
-| addTaskBefore | function | — | deferred:S3+ | — | — |
+| addTask | function | @andares/moonbaby/core.add_task | partial | andares/moonbaby/core | docs/divergences.md#DIV-053 |
+| addTaskAfter | function | @andares/moonbaby/core.add_task_after | partial | andares/moonbaby/core | docs/divergences.md#DIV-055 |
+| addTaskAtStart | function | @andares/moonbaby/core.add_task_at_start | partial | andares/moonbaby/core | docs/divergences.md#DIV-056 |
+| addTaskBefore | function | @andares/moonbaby/core.add_task_before | partial | andares/moonbaby/core | docs/divergences.md#DIV-054 |
 | addTextRenderableToScene | function | — | deferred:S3+ | — | — |
 | addTextRendererLayer | function | — | deferred:S3+ | — | — |
 | addThinInstance | function | — | deferred:S3+ | — | — |
-| addToScene | function | — | deferred:S3+ | — | — |
+| addToScene | function | @andares/moonbaby/core.add_to_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-032 |
 | addVec3 | function | @andares/moonbaby/math.add_vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | addVec3InPlace | function | @andares/moonbaby/math.add_vec3_in_place | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | addVec3ToRef | function | @andares/moonbaby/math.add_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
@@ -115,7 +118,7 @@ Library packages scanned: 1
 | applyPhysicsBodyForce | function | — | deferred:S3+ | — | — |
 | applyPhysicsBodyImpulse | function | — | deferred:S3+ | — | — |
 | applyPhysicsImpulse | function | — | deferred:S3+ | — | — |
-| ArcRotateCamera | interface | — | deferred:S3+ | — | — |
+| ArcRotateCamera | interface | @andares/moonbaby/core.ArcRotateCamera | partial | andares/moonbaby/core | docs/divergences.md#DIV-040 |
 | ArcRotateCameraLimits | interface | — | deferred:S3+ | — | — |
 | ArcRotateInterpolationGoal | interface | — | deferred:S3+ | — | — |
 | ArcRotateInterpolationOptions | interface | — | deferred:S3+ | — | — |
@@ -205,8 +208,8 @@ Library packages scanned: 1
 | BoundingBoxGizmo | interface | — | deferred:S3+ | — | — |
 | BoundingBoxGizmoOptions | interface | — | deferred:S3+ | — | — |
 | Bounds2D | interface | — | deferred:S3+ | — | — |
-| BoxData | interface | — | deferred:S3+ | — | — |
-| BoxOptions | interface | — | deferred:S3+ | — | — |
+| BoxData | interface | @andares/moonbaby/mesh.BoxData | partial | andares/moonbaby/mesh | docs/divergences.md#DIV-015 |
+| BoxOptions | interface | @andares/moonbaby/mesh.BoxOptions | ported | andares/moonbaby/mesh | moonbaby/mesh/mesh_test.mbt |
 | buildDdsSkyboxRenderable | function | — | deferred:S3+ | — | — |
 | buildFgGraph | function | — | deferred:S3+ | — | — |
 | buildFrameGraphTask | function | — | deferred:S3+ | — | — |
@@ -218,7 +221,7 @@ Library packages scanned: 1
 | buildNodeParticleSetWithNoiseTextures | function | — | deferred:S3+ | — | — |
 | buildNodeParticleSetWithTextureUpdates | function | — | deferred:S3+ | — | — |
 | calculatePhysicsCharacterMovementToRef | function | — | deferred:S3+ | — | — |
-| Camera | interface | — | deferred:S3+ | — | — |
+| Camera | interface | @andares/moonbaby/core.Camera | partial | andares/moonbaby/core | docs/divergences.md#DIV-039 |
 | CameraGizmo | interface | — | deferred:S3+ | — | — |
 | CameraGizmoOptions | interface | — | deferred:S3+ | — | — |
 | cancelPendingForBlock | function | — | deferred:S3+ | — | — |
@@ -229,7 +232,7 @@ Library packages scanned: 1
 | CapsuleData | interface | — | deferred:S3+ | — | — |
 | CapsuleOptions | interface | — | deferred:S3+ | — | — |
 | captureEngineGpuErrors | function | — | deferred:S3+ | — | — |
-| captureScreenshot | function | — | deferred:S3+ | — | — |
+| captureScreenshot | function | @andares/moonbaby/core.capture_screenshot | partial | andares/moonbaby/core | docs/divergences.md#DIV-060, DIV-063 |
 | centerSprite2DView | function | — | deferred:S3+ | — | — |
 | CharacterCollisionEvent | interface | — | deferred:S3+ | — | — |
 | CharacterCollisionObservable | class | — | deferred:S3+ | — | — |
@@ -353,7 +356,7 @@ Library packages scanned: 1
 | createAnimationGroups | function | — | deferred:S3+ | — | — |
 | createAnimationManager | function | — | deferred:S3+ | — | — |
 | createAnimationTask | function | — | deferred:S3+ | — | — |
-| createArcRotateCamera | function | — | deferred:S3+ | — | — |
+| createArcRotateCamera | function | @andares/moonbaby/core.create_arc_rotate_camera | ported | andares/moonbaby/core | moonbaby/core/engine_test.mbt |
 | createAudioBusAsync | function | — | deferred:S3+ | — | — |
 | createAudioEngineAsync | function | — | deferred:S3+ | — | — |
 | createAudioEngineMediaStream | function | — | deferred:S3+ | — | — |
@@ -370,8 +373,8 @@ Library packages scanned: 1
 | createBlurPostProcessTask | function | — | deferred:S3+ | — | — |
 | createBounceEase | function | — | deferred:S3+ | — | — |
 | createBoundingBoxGizmo | function | — | deferred:S3+ | — | — |
-| createBox | function | — | deferred:S3+ | — | — |
-| createBoxData | function | — | deferred:S3+ | — | — |
+| createBox | function | @andares/moonbaby/core.create_box | partial | andares/moonbaby/core | docs/divergences.md#DIV-046 |
+| createBoxData | function | @andares/moonbaby/mesh.create_box_data | partial | andares/moonbaby/mesh | docs/divergences.md#DIV-017 |
 | createCameraGizmo | function | — | deferred:S3+ | — | — |
 | createCapsule | function | — | deferred:S3+ | — | — |
 | createCapsuleData | function | — | deferred:S3+ | — | — |
@@ -412,7 +415,7 @@ Library packages scanned: 1
 | createCylinderData | function | — | deferred:S3+ | — | — |
 | createDashedLines | function | — | deferred:S3+ | — | — |
 | createDebugNavMeshGeometry | function | — | deferred:S3+ | — | — |
-| createDefaultCamera | function | — | deferred:S3+ | — | — |
+| createDefaultCamera | function | @andares/moonbaby/core.create_default_camera | ported | andares/moonbaby/core | moonbaby/core/engine_test.mbt |
 | createDefaultMeshBlendRadiusDefinitions | function | — | deferred:S3+ | — | — |
 | createDefaultTextData | function | — | deferred:S3+ | — | — |
 | createDepthOfFieldPostProcessTask | function | — | deferred:S3+ | — | — |
@@ -420,15 +423,15 @@ Library packages scanned: 1
 | createDepthPyramidTask | function | — | deferred:S3+ | — | — |
 | createDepthResolveTask | function | — | deferred:S3+ | — | — |
 | createDevice | function | — | deferred:S3+ | — | docs/divergences.md#DIV-007 |
-| createDirectionalLight | function | — | deferred:S3+ | — | — |
+| createDirectionalLight | function | @andares/moonbaby/core.create_directional_light | ported | andares/moonbaby/core | moonbaby/core/engine_test.mbt |
 | createDisc | function | — | deferred:S3+ | — | — |
 | createDynamicTexture | function | — | deferred:S3+ | — | — |
 | createEffectRenderer | function | — | deferred:S3+ | — | — |
 | createEffectRenderTask | function | — | deferred:S3+ | — | — |
 | createEffectWrapper | function | — | deferred:S3+ | — | — |
 | createElasticEase | function | — | deferred:S3+ | — | — |
-| createEngine | function | — | deferred:S3+ | — | — |
-| createEngine | function | — | deferred:S3+ | — | — |
+| createEngine | function | — | deferred:S3+ | — | docs/divergences.md#DIV-026 |
+| createEngine | function | — | deferred:S3+ | — | docs/divergences.md#DIV-026 |
 | createEngineWithFeatures | function | — | deferred:S3+ | — | — |
 | createEnvironmentSpecularTextureDescription | function | — | deferred:S3+ | — | — |
 | createEsmDirectionalShadowGenerator | function | — | deferred:S3+ | — | — |
@@ -445,7 +448,7 @@ Library packages scanned: 1
 | createFogVolumeDensityTexture | function | — | deferred:S3+ | — | — |
 | createFogVolumeNoiseData | function | — | deferred:S3+ | — | — |
 | createFontFromBuffer | function | — | deferred:S3+ | — | — |
-| createFrameGraphContext | function | — | deferred:S3+ | — | — |
+| createFrameGraphContext | function | @andares/moonbaby/core.create_frame_graph_context | ported | andares/moonbaby/core | moonbaby/core/render_test.mbt |
 | createFreeCamera | function | — | deferred:S3+ | — | — |
 | createGenerateMipMapsTask | function | — | deferred:S3+ | — | — |
 | createGeometryRendererTask | function | — | deferred:S3+ | — | — |
@@ -460,7 +463,7 @@ Library packages scanned: 1
 | createGroundFromHeightMap | function | — | deferred:S3+ | — | — |
 | createHavokWorld | function | — | deferred:S3+ | — | — |
 | createHeightFieldShape | function | — | deferred:S3+ | — | — |
-| createHemisphericLight | function | — | deferred:S3+ | — | — |
+| createHemisphericLight | function | @andares/moonbaby/core.create_hemispheric_light | ported | andares/moonbaby/core | moonbaby/core/engine_test.mbt |
 | createHierarchyInstancePool | function | — | deferred:S3+ | — | — |
 | createHtmlTexture | function | — | deferred:S3+ | — | — |
 | createHtmlTwin | function | — | deferred:S3+ | — | — |
@@ -482,7 +485,7 @@ Library packages scanned: 1
 | createMeshesFromCsg2 | function | — | deferred:S3+ | — | — |
 | createMeshFromCsg | function | — | deferred:S3+ | — | — |
 | createMeshFromCsg2 | function | — | deferred:S3+ | — | — |
-| createMeshFromData | function | — | deferred:S3+ | — | — |
+| createMeshFromData | function | @andares/moonbaby/core.create_mesh_from_data | partial | andares/moonbaby/core | docs/divergences.md#DIV-045 |
 | createMeshFromStorageBuffer | function | — | deferred:S3+ | — | — |
 | createMeshLoDInstance | function | — | deferred:S3+ | — | — |
 | createMicrophoneSoundSourceAsync | function | — | deferred:S3+ | — | — |
@@ -536,16 +539,16 @@ Library packages scanned: 1
 | createRenderDraw | function | — | deferred:S3+ | — | — |
 | createRenderDrawTask | function | — | deferred:S3+ | — | — |
 | createRenderShader | function | — | deferred:S3+ | — | — |
-| createRenderTarget | function | — | deferred:S3+ | — | — |
+| createRenderTarget | function | @andares/moonbaby/core.create_render_target | ported | andares/moonbaby/core | moonbaby/core/render_target_test.mbt |
 | createRenderTargetTexture | function | — | deferred:S3+ | — | — |
-| createRenderTask | function | — | deferred:S3+ | — | — |
+| createRenderTask | function | @andares/moonbaby/core.create_render_task | ported | andares/moonbaby/core | moonbaby/core/render_target_test.mbt |
 | createRenderTexture2D | function | — | deferred:S3+ | — | — |
 | createRibbon | function | — | deferred:S3+ | — | — |
 | createRotationGizmo | function | — | deferred:S3+ | — | — |
 | createScaleGizmo | function | — | deferred:S3+ | — | — |
 | createScalingMat4 | function | @andares/moonbaby/math.create_scaling_mat4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | createSceneAccessibility | function | — | deferred:S3+ | — | — |
-| createSceneContext | function | — | deferred:S3+ | — | — |
+| createSceneContext | function | @andares/moonbaby/core.create_scene_context | ported | andares/moonbaby/core | moonbaby/core/scene_test.mbt |
 | createSceneHtmlTwin | function | — | deferred:S3+ | — | — |
 | createSceneNodeFromMatrix | function | — | deferred:S3+ | — | — |
 | createSceneSsaoPipeline | function | — | deferred:S3+ | — | — |
@@ -562,8 +565,8 @@ Library packages scanned: 1
 | createSoundAsync | function | — | deferred:S3+ | — | — |
 | createSoundBufferAsync | function | — | deferred:S3+ | — | — |
 | createSoundSourceAsync | function | — | deferred:S3+ | — | — |
-| createSphere | function | — | deferred:S3+ | — | — |
-| createSphereData | function | — | deferred:S3+ | — | — |
+| createSphere | function | @andares/moonbaby/core.create_sphere | ported | andares/moonbaby/core | moonbaby/core/engine_test.mbt |
+| createSphereData | function | @andares/moonbaby/mesh.create_sphere_data | ported | andares/moonbaby/mesh | moonbaby/mesh/mesh_test.mbt |
 | createSpotLight | function | — | deferred:S3+ | — | — |
 | createSprite2DCustomShader | function | — | deferred:S3+ | — | — |
 | createSprite2DLayer | function | — | deferred:S3+ | — | — |
@@ -572,7 +575,7 @@ Library packages scanned: 1
 | createSpriteFrameAnimation | function | — | deferred:S3+ | — | — |
 | createSpriteRenderer | function | — | deferred:S3+ | — | — |
 | createSsaoTask | function | — | deferred:S3+ | — | — |
-| createStandardMaterial | function | — | deferred:S3+ | — | — |
+| createStandardMaterial | function | @andares/moonbaby/material.create_standard_material | partial | andares/moonbaby/material | docs/divergences.md#DIV-020 |
 | createStandardNoColorMaterialView | function | — | deferred:S3+ | — | — |
 | createStorageBuffer | function | — | deferred:S3+ | — | — |
 | createStorageBufferClearTask | function | — | deferred:S3+ | — | — |
@@ -596,7 +599,7 @@ Library packages scanned: 1
 | createTorus | function | — | deferred:S3+ | — | — |
 | createTorusKnot | function | — | deferred:S3+ | — | — |
 | createTorusKnotData | function | — | deferred:S3+ | — | — |
-| createTransformNode | function | — | deferred:S3+ | — | — |
+| createTransformNode | function | @andares/moonbaby/core.create_transform_node | ported | andares/moonbaby/core | moonbaby/core/engine_test.mbt |
 | createTranslationMat4 | function | @andares/moonbaby/math.create_translation_mat4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | createTube | function | — | deferred:S3+ | — | — |
 | createUniformBuffer | function | — | deferred:S3+ | — | — |
@@ -643,7 +646,7 @@ Library packages scanned: 1
 | dampScalar | function | — | deferred:S3+ | — | — |
 | DashedLinesOptions | interface | — | deferred:S3+ | — | — |
 | DashedLinesUpdateOptions | interface | — | deferred:S3+ | — | — |
-| decodeError | function | — | deferred:S3+ | — | — |
+| decodeError | function | @andares/moonbaby/core.decode_error | partial | andares/moonbaby/core | docs/divergences.md#DIV-062 |
 | decodeGaussianSplattingGpuSortSogMean | function | — | deferred:S3+ | — | — |
 | DecomposedTransform | interface | @andares/moonbaby/math.DecomposedTransform | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | decomposeMat4 | function | @andares/moonbaby/math.decompose_mat4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
@@ -666,7 +669,7 @@ Library packages scanned: 1
 | DeviceLostRecoveryCallbacks | interface | — | deferred:S3+ | — | — |
 | DeviceLostRecoveryHandle | interface | — | deferred:S3+ | — | — |
 | DeviceOptions | interface | — | deferred:S3+ | — | — |
-| DirectionalLight | interface | — | deferred:S3+ | — | — |
+| DirectionalLight | interface | @andares/moonbaby/core.DirectionalLight | partial | andares/moonbaby/core | docs/divergences.md#DIV-043 |
 | disableGaussianPointSplatting | function | — | deferred:S3+ | — | — |
 | disableLightCookie | function | — | deferred:S3+ | — | — |
 | disableOrthographicCamera | function | — | deferred:S3+ | — | — |
@@ -694,9 +697,9 @@ Library packages scanned: 1
 | disposeDevice | function | — | deferred:S3+ | — | — |
 | disposeEffectRenderer | function | — | deferred:S3+ | — | — |
 | disposeEffectWrapper | function | — | deferred:S3+ | — | — |
-| disposeEngine | function | — | deferred:S3+ | — | — |
+| disposeEngine | function | @andares/moonbaby/core.dispose_engine | partial | andares/moonbaby/core | docs/divergences.md#DIV-028 |
 | disposeFlowGraph | function | — | deferred:S3+ | — | — |
-| disposeFrameGraphContext | function | — | deferred:S3+ | — | — |
+| disposeFrameGraphContext | function | @andares/moonbaby/core.dispose_frame_graph_context | ported | andares/moonbaby/core | moonbaby/core/render_test.mbt |
 | disposeGaussianSplatStream | function | — | deferred:S3+ | — | — |
 | disposeGlyphStorage | function | — | deferred:S3+ | — | — |
 | disposeHtmlTexture | function | — | deferred:S3+ | — | — |
@@ -719,11 +722,11 @@ Library packages scanned: 1
 | disposePrefilteredCubeTexture | function | — | deferred:S3+ | — | — |
 | disposeRenderBindingSet | function | — | deferred:S3+ | — | — |
 | disposeRenderShader | function | — | deferred:S3+ | — | — |
-| disposeRenderTarget | function | — | deferred:S3+ | — | — |
+| disposeRenderTarget | function | @andares/moonbaby/core.dispose_render_target | ported | andares/moonbaby/core | moonbaby/core/render_target_test.mbt |
 | disposeRenderTargetTexture | function | — | deferred:S3+ | — | — |
 | disposeRotationGizmo | function | — | deferred:S3+ | — | — |
 | disposeScaleGizmo | function | — | deferred:S3+ | — | — |
-| disposeScene | function | — | deferred:S3+ | — | — |
+| disposeScene | function | @andares/moonbaby/core.dispose_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-036 |
 | disposeSceneAccessibility | function | — | deferred:S3+ | — | — |
 | disposeSceneHtmlTwin | function | — | deferred:S3+ | — | — |
 | disposeSceneSsaoPipeline | function | — | deferred:S3+ | — | — |
@@ -851,13 +854,13 @@ Library packages scanned: 1
 | enableVolumetricFogVolumes | function | — | deferred:S3+ | — | — |
 | enableXrCompatibleAdapter | function | — | deferred:S3+ | — | — |
 | encodeIdToColor | function | — | deferred:S3+ | — | — |
-| EngineContext | interface | — | deferred:S3+ | — | — |
+| EngineContext | interface | @andares/moonbaby/core.EngineContext | partial | andares/moonbaby/core | docs/divergences.md#DIV-022 |
 | EngineDeviceLostCallback | type | — | deferred:S3+ | — | — |
 | EngineDeviceOptions | interface | — | deferred:S3+ | — | — |
 | EngineFeatureOptions | interface | — | deferred:S3+ | — | — |
 | EngineGpuErrorCallback | type | — | deferred:S3+ | — | — |
 | EngineGpuErrorCapture | interface | — | deferred:S3+ | — | — |
-| EngineOptions | interface | — | deferred:S3+ | — | — |
+| EngineOptions | interface | @andares/moonbaby/core.EngineOptions | partial | andares/moonbaby/core | docs/divergences.md#DIV-024 |
 | enterXr | function | — | deferred:S3+ | — | — |
 | EnvironmentTextures | interface | — | deferred:S3+ | — | — |
 | EsmDirectionalShadowGeneratorConfig | interface | — | deferred:S3+ | — | — |
@@ -932,9 +935,9 @@ Library packages scanned: 1
 | FogVolumeShape | type | — | deferred:S3+ | — | — |
 | Font | interface | — | deferred:S3+ | — | — |
 | forceWebGpuDeviceLossForTesting | function | — | deferred:S3+ | — | — |
-| FrameGraph | interface | — | deferred:S3+ | — | — |
-| FrameGraphContext | interface | — | deferred:S3+ | — | — |
-| FrameGraphContextOptions | interface | — | deferred:S3+ | — | — |
+| FrameGraph | interface | @andares/moonbaby/core.FrameGraph | partial | andares/moonbaby/core | docs/divergences.md#DIV-051 |
+| FrameGraphContext | interface | @andares/moonbaby/core.FrameGraphContext | partial | andares/moonbaby/core | docs/divergences.md#DIV-059 |
+| FrameGraphContextOptions | interface | @andares/moonbaby/core.FrameGraphContextOptions | ported | andares/moonbaby/core | moonbaby/core/render_test.mbt |
 | FrameInterpolationStep | type | — | deferred:S3+ | — | — |
 | FreeCamera | interface | — | deferred:S3+ | — | — |
 | FreeCameraControlOptions | interface | — | deferred:S3+ | — | — |
@@ -975,7 +978,7 @@ Library packages scanned: 1
 | getBoneByName | function | — | deferred:S3+ | — | — |
 | getByteFrequencyData | function | — | deferred:S3+ | — | — |
 | getByteTimeDomainData | function | — | deferred:S3+ | — | — |
-| getCameraPosition | function | — | deferred:S3+ | — | — |
+| getCameraPosition | function | @andares/moonbaby/core.get_camera_position | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | getClosestPoint | function | — | deferred:S3+ | — | — |
 | getComputeUniformSlotOffset | function | — | deferred:S3+ | — | — |
 | getContainerMeshes | function | — | deferred:S3+ | — | — |
@@ -1051,7 +1054,7 @@ Library packages scanned: 1
 | getPhysicsWorlds | function | — | deferred:S3+ | — | — |
 | getPickedNormal | function | — | deferred:S3+ | — | — |
 | getPickedUV | function | — | deferred:S3+ | — | — |
-| getProjectionMatrix | function | — | deferred:S3+ | — | — |
+| getProjectionMatrix | function | @andares/moonbaby/core.get_projection_matrix | ported | andares/moonbaby/core | moonbaby/core/camera_test.mbt |
 | getRenderingContextKind | function | — | deferred:S3+ | — | — |
 | getRenderingContexts | function | — | deferred:S3+ | — | — |
 | getRenderTaskGpuTimings | function | — | deferred:S3+ | — | — |
@@ -1078,8 +1081,8 @@ Library packages scanned: 1
 | getTextureReadbackInfo | function | — | deferred:S3+ | — | — |
 | getTextureTransform | function | — | deferred:S3+ | — | — |
 | getVariantNames | function | — | deferred:S3+ | — | — |
-| getViewMatrix | function | — | deferred:S3+ | — | — |
-| getViewProjectionMatrix | function | — | deferred:S3+ | — | — |
+| getViewMatrix | function | @andares/moonbaby/core.get_view_matrix | ported | andares/moonbaby/core | moonbaby/core/camera_test.mbt |
+| getViewProjectionMatrix | function | @andares/moonbaby/core.get_view_projection_matrix | ported | andares/moonbaby/core | moonbaby/core/camera_test.mbt |
 | getWhiteBalanceMatrix | function | — | deferred:S3+ | — | — |
 | GlowColor | interface | — | deferred:S3+ | — | — |
 | GlowEmissiveColorSelector | type | — | deferred:S3+ | — | — |
@@ -1111,7 +1114,7 @@ Library packages scanned: 1
 | hasTextureTransform | function | — | deferred:S3+ | — | — |
 | HavokThinInstancePhysicsOptions | interface | — | deferred:S3+ | — | — |
 | HeightFieldShapeOptions | interface | — | deferred:S3+ | — | — |
-| HemisphericLight | interface | — | deferred:S3+ | — | — |
+| HemisphericLight | interface | @andares/moonbaby/core.HemisphericLight | partial | andares/moonbaby/core | docs/divergences.md#DIV-042 |
 | hidePhysicsBody | function | — | deferred:S3+ | — | — |
 | hidePhysicsConstraint | function | — | deferred:S3+ | — | — |
 | HierarchyInstancePool | interface | — | deferred:S3+ | — | — |
@@ -1173,7 +1176,7 @@ Library packages scanned: 1
 | lerpVec3 | function | @andares/moonbaby/math.lerp_vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | lerpVec3InPlace | function | @andares/moonbaby/math.lerp_vec3_in_place | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | lerpVec3ToRef | function | @andares/moonbaby/math.lerp_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
-| LightBase | interface | — | deferred:S3+ | — | — |
+| LightBase | interface | @andares/moonbaby/core.Light | partial | andares/moonbaby/core | docs/divergences.md#DIV-041 |
 | LightCookie | interface | — | deferred:S3+ | — | — |
 | LightCookieLight | type | — | deferred:S3+ | — | — |
 | LightCookieOptions | interface | — | deferred:S3+ | — | — |
@@ -1227,7 +1230,7 @@ Library packages scanned: 1
 | markMaterialUboDirty | function | — | deferred:S3+ | — | — |
 | markMeshRenderableDirty | function | — | deferred:S3+ | — | — |
 | Mat4 | interface | @andares/moonbaby/math.Mat4 | partial | andares/moonbaby/math | docs/divergences.md#DIV-001 |
-| Material | interface | — | deferred:S3+ | — | — |
+| Material | interface | @andares/moonbaby/material.Material | partial | andares/moonbaby/material | docs/divergences.md#DIV-018 |
 | MaterialPlugin | interface | — | deferred:S3+ | — | — |
 | MaterialPluginPoint | type | — | deferred:S3+ | — | — |
 | MaterialRenderFeatures | interface | — | deferred:S3+ | — | — |
@@ -1239,7 +1242,7 @@ Library packages scanned: 1
 | maximizeMat4InPlace | function | @andares/moonbaby/math.maximize_mat4_in_place | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | MaxTintMagnitude | const | — | deferred:S3+ | — | — |
 | measureRenderTaskOverdrawCost | function | — | deferred:S3+ | — | — |
-| Mesh | interface | — | deferred:S3+ | — | — |
+| Mesh | interface | @andares/moonbaby/core.Mesh | partial | andares/moonbaby/core | docs/divergences.md#DIV-044 |
 | MeshBlendDebugMode | enum | — | deferred:S3+ | — | — |
 | MeshBlendDepthType | enum | — | deferred:S3+ | — | — |
 | MeshBlendingPostProcessTask | interface | — | deferred:S3+ | — | — |
@@ -1439,10 +1442,10 @@ Library packages scanned: 1
 | ObstacleHandle | interface | — | deferred:S3+ | — | — |
 | OffMeshConnection | interface | — | deferred:S3+ | — | — |
 | onAccessibilityTreeChanged | function | — | deferred:S3+ | — | — |
-| onBeforeRender | function | — | deferred:S3+ | — | — |
+| onBeforeRender | function | @andares/moonbaby/core.on_before_render | ported | andares/moonbaby/core | moonbaby/core/scene_test.mbt |
 | onCsmReceiverUpdate | function | — | deferred:S3+ | — | — |
 | onEngineDeviceLost | function | — | deferred:S3+ | — | — |
-| onEngineGpuError | function | — | deferred:S3+ | — | — |
+| onEngineGpuError | function | @andares/moonbaby/core.on_engine_gpu_error | partial | andares/moonbaby/core | docs/divergences.md#DIV-029 |
 | onPhysicsAfterStep | function | — | deferred:S3+ | — | — |
 | onPhysicsCollision | function | — | deferred:S3+ | — | — |
 | onPhysicsTrigger | function | — | deferred:S3+ | — | — |
@@ -1638,7 +1641,7 @@ Library packages scanned: 1
 | RectAreaLight | interface | — | deferred:S3+ | — | — |
 | RefractionProps | interface | — | deferred:S3+ | — | — |
 | registerEffectRenderer | function | — | deferred:S3+ | — | — |
-| registerFrameGraphContext | function | — | deferred:S3+ | — | — |
+| registerFrameGraphContext | function | @andares/moonbaby/core.register_frame_graph_context | ported | andares/moonbaby/core | moonbaby/core/render_test.mbt |
 | registerFrameGraphContextAsync | function | — | deferred:S3+ | — | docs/divergences.md#DIV-010 |
 | RegisterNodeParticleOptions | interface | — | deferred:S3+ | — | — |
 | registerNodeParticleSet | function | — | deferred:S3+ | — | — |
@@ -1646,7 +1649,7 @@ Library packages scanned: 1
 | RegisterNodeParticleSet2DOptions | interface | — | deferred:S3+ | — | — |
 | registerNodeParticleSet2DWithBlendModes | function | — | deferred:S3+ | — | — |
 | registerPointerDrag | function | — | deferred:S3+ | — | — |
-| registerScene | function | — | deferred:S3+ | — | — |
+| registerScene | function | @andares/moonbaby/core.register_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-034, DIV-035 |
 | registerSceneWithShadowSupport | function | — | deferred:S3+ | — | — |
 | registerSpriteRenderer | function | — | deferred:S3+ | — | — |
 | registerTextRenderer | function | — | deferred:S3+ | — | — |
@@ -1664,7 +1667,7 @@ Library packages scanned: 1
 | removeBillboardSystemFromScene | function | — | deferred:S3+ | — | — |
 | removeComputeDispatch | function | — | deferred:S3+ | — | — |
 | removeDepthHostedSpriteLayerFromScene | function | — | deferred:S3+ | — | — |
-| removeFromScene | function | — | deferred:S3+ | — | — |
+| removeFromScene | function | @andares/moonbaby/core.remove_from_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-033 |
 | removeHierarchyInstance | function | — | deferred:S3+ | — | — |
 | removeMeshesFromTask | function | — | deferred:S3+ | — | — |
 | removeMeshFromTask | function | — | deferred:S3+ | — | — |
@@ -1690,21 +1693,21 @@ Library packages scanned: 1
 | RenderDrawOptions | interface | — | deferred:S3+ | — | — |
 | RenderDrawTask | interface | — | deferred:S3+ | — | — |
 | RenderDrawTaskConfig | interface | — | deferred:S3+ | — | — |
-| renderFrame | function | — | deferred:S3+ | — | — |
+| renderFrame | function | @andares/moonbaby/core.render_frame | partial | andares/moonbaby/core | docs/divergences.md#DIV-027 |
 | RenderPass | interface | — | deferred:S3+ | — | — |
 | RenderPassExecuteFunc | type | — | deferred:S3+ | — | — |
 | RenderShader | interface | — | deferred:S3+ | — | — |
 | RenderShaderDepthOptions | interface | — | deferred:S3+ | — | — |
 | RenderShaderOptions | interface | — | deferred:S3+ | — | — |
 | RenderShaderTargetOptions | interface | — | deferred:S3+ | — | — |
-| RenderTarget | interface | — | deferred:S3+ | — | — |
+| RenderTarget | interface | @andares/moonbaby/core.RenderTarget | partial | andares/moonbaby/core | docs/divergences.md#DIV-049 |
 | RenderTargetDepthSampler | type | — | deferred:S3+ | — | — |
-| RenderTargetDescriptor | interface | — | deferred:S3+ | — | — |
+| RenderTargetDescriptor | interface | @andares/moonbaby/core.RenderTargetDescriptor | partial | andares/moonbaby/core | docs/divergences.md#DIV-050 |
 | RenderTargetSignature | interface | — | deferred:S3+ | — | — |
 | RenderTargetSurfaceSize | interface | — | deferred:S3+ | — | — |
 | RenderTargetTextureResult | interface | — | deferred:S3+ | — | — |
-| RenderTask | interface | — | deferred:S3+ | — | — |
-| RenderTaskConfig | interface | — | deferred:S3+ | — | — |
+| RenderTask | interface | @andares/moonbaby/core.RenderTask | partial | andares/moonbaby/core | docs/divergences.md#DIV-047 |
+| RenderTaskConfig | interface | @andares/moonbaby/core.RenderTaskConfig | partial | andares/moonbaby/core | docs/divergences.md#DIV-048 |
 | RenderTaskGpuTiming | interface | — | deferred:S3+ | — | — |
 | RenderTaskGpuTimings | interface | — | deferred:S3+ | — | — |
 | RenderTaskGpuTimingStatus | type | — | deferred:S3+ | — | — |
@@ -1746,12 +1749,12 @@ Library packages scanned: 1
 | SceneChangeEvent | interface | — | deferred:S3+ | — | — |
 | SceneChangeListener | type | — | deferred:S3+ | — | — |
 | SceneColorGrab | interface | — | deferred:S3+ | — | — |
-| SceneContext | interface | — | deferred:S3+ | — | — |
-| SceneContextOptions | interface | — | deferred:S3+ | — | — |
-| SceneEntity | type | — | deferred:S3+ | — | — |
+| SceneContext | interface | @andares/moonbaby/core.SceneContext | partial | andares/moonbaby/core | docs/divergences.md#DIV-030 |
+| SceneContextOptions | interface | @andares/moonbaby/core.SceneContextOptions | ported | andares/moonbaby/core | moonbaby/core/scene_test.mbt |
+| SceneEntity | type | @andares/moonbaby/core.SceneEntity | partial | andares/moonbaby/core | docs/divergences.md#DIV-031 |
 | SceneHtmlTwin | interface | — | deferred:S3+ | — | — |
 | SceneHtmlTwinOptions | interface | — | deferred:S3+ | — | — |
-| SceneNode | interface | — | deferred:S3+ | — | — |
+| SceneNode | interface | @andares/moonbaby/core.SceneNode | partial | andares/moonbaby/core | docs/divergences.md#DIV-037 |
 | SceneRenderableChangeEvent | interface | — | deferred:S3+ | — | — |
 | SceneRenderableChangeListener | type | — | deferred:S3+ | — | — |
 | SceneSsaoPipeline | interface | — | deferred:S3+ | — | — |
@@ -1759,7 +1762,7 @@ Library packages scanned: 1
 | SceneUniformUpdater | interface | — | deferred:S3+ | — | — |
 | ScreenProjectionOptions | interface | — | deferred:S3+ | — | — |
 | ScreenProjectionResult | interface | — | deferred:S3+ | — | — |
-| Screenshot | interface | — | deferred:S3+ | — | — |
+| Screenshot | interface | @andares/moonbaby/core.Screenshot | partial | andares/moonbaby/core | docs/divergences.md#DIV-061 |
 | ScreenSpaceAmbientOcclusionPostProcessTask | interface | — | deferred:S3+ | — | — |
 | ScreenSpaceAmbientOcclusionPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
 | ScreenSpaceContactShadowsPostProcessTask | interface | — | deferred:S3+ | — | — |
@@ -1845,8 +1848,8 @@ Library packages scanned: 1
 | setNavcatFilter | function | — | deferred:S3+ | — | — |
 | setNavigationRandomSeed | function | — | deferred:S3+ | — | — |
 | setNodeSoftTransparentShadow | function | — | deferred:S3+ | — | — |
-| setParent | function | — | deferred:S3+ | — | — |
-| setParent | function | — | deferred:S3+ | — | — |
+| setParent | function | @andares/moonbaby/core.TransformNode::set_parent | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| setParent | function | @andares/moonbaby/core.TransformNode::set_parent | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | setPbrAlphaCutoff | function | — | deferred:S3+ | — | — |
 | setPbrAnisotropy | function | — | deferred:S3+ | — | — |
 | setPbrClearCoat | function | — | deferred:S3+ | — | — |
@@ -2001,8 +2004,8 @@ Library packages scanned: 1
 | SpatialListenerOptions | interface | — | deferred:S3+ | — | — |
 | SpatialSoundOptions | interface | — | deferred:S3+ | — | — |
 | SpatialTarget | interface | — | deferred:S3+ | — | — |
-| SphereMeshData | interface | — | deferred:S3+ | — | — |
-| SphereOptions | interface | — | deferred:S3+ | — | — |
+| SphereMeshData | interface | @andares/moonbaby/mesh.SphereMeshData | partial | andares/moonbaby/mesh | docs/divergences.md#DIV-016 |
+| SphereOptions | interface | @andares/moonbaby/mesh.SphereOptions | ported | andares/moonbaby/mesh | moonbaby/mesh/mesh_test.mbt |
 | SphericalCoordinates | interface | @andares/moonbaby/math.SphericalCoordinates | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | sphericalFromVec3ToRef | function | @andares/moonbaby/math.spherical_from_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | sphericalToVec3ToRef | function | @andares/moonbaby/math.spherical_to_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
@@ -2052,7 +2055,7 @@ Library packages scanned: 1
 | SsaoTaskConfig | interface | — | deferred:S3+ | — | — |
 | SsaoTemporalOptions | interface | — | deferred:S3+ | — | — |
 | SsaoTemporalSettings | interface | — | deferred:S3+ | — | — |
-| StandardMaterialProps | interface | — | deferred:S3+ | — | — |
+| StandardMaterialProps | interface | @andares/moonbaby/material.StandardMaterialProps | partial | andares/moonbaby/material | docs/divergences.md#DIV-019 |
 | StandardToneMapping | const | — | deferred:S3+ | — | — |
 | startAnimationManager | function | — | deferred:S3+ | — | — |
 | startAudioVisualizer | function | — | deferred:S3+ | — | — |
@@ -2095,15 +2098,15 @@ Library packages scanned: 1
 | subtractVec3 | function | @andares/moonbaby/math.subtract_vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | subtractVec3InPlace | function | @andares/moonbaby/math.subtract_vec3_in_place | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | subtractVec3ToRef | function | @andares/moonbaby/math.subtract_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
-| SurfaceContext | interface | — | deferred:S3+ | — | — |
-| SurfaceOptions | interface | — | deferred:S3+ | — | — |
+| SurfaceContext | interface | @andares/moonbaby/core.SurfaceContext | partial | andares/moonbaby/core | docs/divergences.md#DIV-023 |
+| SurfaceOptions | interface | @andares/moonbaby/core.SurfaceOptions | partial | andares/moonbaby/core | docs/divergences.md#DIV-025 |
 | syncParticleBillboard | function | — | deferred:S3+ | — | — |
 | syncParticleSprite2DBridge | function | — | deferred:S3+ | — | — |
 | syncParticleSprite2DBridgeWithBlendModes | function | — | deferred:S3+ | — | — |
 | TaaPostProcessTask | interface | — | deferred:S3+ | — | — |
 | TaaPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
 | TargetedAnimation | interface | — | deferred:S3+ | — | — |
-| Task | interface | — | deferred:S3+ | — | — |
+| Task | interface | @andares/moonbaby/core.Task | partial | andares/moonbaby/core | docs/divergences.md#DIV-052 |
 | teleportation | function | — | deferred:S3+ | — | — |
 | temperatureTintToXyz | function | — | deferred:S3+ | — | — |
 | tentMipmapFilter | const | — | deferred:S3+ | — | — |
@@ -2142,7 +2145,7 @@ Library packages scanned: 1
 | TorusKnotOptions | interface | — | deferred:S3+ | — | — |
 | TorusOptions | interface | — | deferred:S3+ | — | — |
 | transformCoordinatesToRef | function | — | deferred:S3+ | — | — |
-| TransformNode | type | — | deferred:S3+ | — | — |
+| TransformNode | type | @andares/moonbaby/core.TransformNode | partial | andares/moonbaby/core | docs/divergences.md#DIV-038 |
 | transformNormalToRef | function | — | deferred:S3+ | — | — |
 | TranslucencyProps | interface | — | deferred:S3+ | — | — |
 | transmissionFractionConstants | function | — | deferred:S3+ | — | — |
@@ -2163,7 +2166,7 @@ Library packages scanned: 1
 | UnmuteUIOptions | interface | — | deferred:S3+ | — | — |
 | unpackMeshBlendingTag | function | — | deferred:S3+ | — | — |
 | unregisterEffectRenderer | function | — | deferred:S3+ | — | — |
-| unregisterFrameGraphContext | function | — | deferred:S3+ | — | — |
+| unregisterFrameGraphContext | function | @andares/moonbaby/core.unregister_frame_graph_context | ported | andares/moonbaby/core | moonbaby/core/render_test.mbt |
 | unregisterScene | function | — | deferred:S3+ | — | — |
 | unregisterSpriteRenderer | function | — | deferred:S3+ | — | — |
 | unregisterTextRenderer | function | — | deferred:S3+ | — | — |

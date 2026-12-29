@@ -1,0 +1,391 @@
+// Ported from @babylonjs/lite@1.48.0 (Apache-2.0): src/scene/scene-core.ts,
+// src/scene/scene-remove.ts, src/scene/scene-camera.ts.
+
+///|
+/// Values accepted by `add_to_scene` and `remove_from_scene`.
+pub(all) enum SceneEntity {
+  Transform(TransformNode)
+  Mesh(Mesh)
+  Light(Light)
+  Camera(ArcRotateCamera)
+}
+
+///|
+/// Options passed to the scene-context factory.
+pub(all) struct SceneContextOptions {
+  default_render_task : Bool?
+}
+
+///|
+/// A scene: its surface, its renderables and its default frame graph.
+pub struct SceneContext {
+  id : Int32
+  surface : SurfaceContext
+  mut name : String?
+  mut clear_color : @gpu.Color
+  mut camera : Camera?
+  lights : Array[Light]
+  meshes : Array[Mesh]
+  mut fixed_delta_ms : Double
+  mut default_render_task : RenderTask?
+  frame_graph : FrameGraph
+  before_render : Array[(Double) -> Unit]
+  mut registered : Bool
+  mut disposed : Bool
+}
+
+///|
+/// Create an empty scene context bound to the given `surface`. The default
+/// render task is built against the surface's format, MSAA configuration and
+/// swapchain target — the scene is permanently bound to that surface.
+pub fn create_scene_context(
+  surface : SurfaceContext,
+  options? : SceneContextOptions,
+) -> SceneContext {
+  let opts = match options {
+    Some(o) => o
+    None => SceneContextOptions::{ default_render_task: None, }
+  }
+  let scene = SceneContext::{
+    id: next_entity_id(),
+    surface,
+    name: None,
+    clear_color: @gpu.Color::new(0.2, 0.2, 0.3, a=1.0),
+    camera: None,
+    lights: [],
+    meshes: [],
+    fixed_delta_ms: 0.0,
+    default_render_task: None,
+    frame_graph: FrameGraph::new(),
+    before_render: [],
+    registered: false,
+    disposed: false,
+  }
+  if opts.default_render_task.unwrap_or(true) {
+    let samples = surface.msaa_samples
+    let (rt, rst) = if samples > 1 {
+      (
+        create_render_target(RenderTargetDescriptor::{
+          lbl: Some("scene-msaa"),
+          format: Some(surface.format),
+          d_format: None,
+          depth_clear_value: None,
+          depth_compare: None,
+          samples,
+          size: RenderTargetSize::Surface(surface),
+        }),
+        Some(surface.sc_rt),
+      )
+    } else {
+      (surface.sc_rt, None)
+    }
+    let task = create_render_task(
+      RenderTaskConfig::{
+        name: "scene",
+        rt,
+        rst,
+        clr_color: None,
+        clr: None,
+        depth_clear: None,
+        cam: None,
+      },
+      surface.engine,
+      scene,
+    )
+    scene.default_render_task = Some(task)
+    let target : &TaskTarget = scene
+    let task_ref : &Task = task
+    add_task(target, task_ref)
+  }
+  scene
+}
+
+///|
+pub fn SceneContext::set_name(self : SceneContext, name : String?) -> Unit {
+  self.name = name
+}
+
+///|
+pub fn SceneContext::set_clear_color(
+  self : SceneContext,
+  color : @gpu.Color,
+) -> Unit {
+  self.clear_color = color
+}
+
+///|
+pub fn SceneContext::set_camera(self : SceneContext, camera : Camera?) -> Unit {
+  self.camera = camera
+}
+
+///|
+/// Fixed delta time in ms for deterministic animation; 0 uses the real frame
+/// delta.
+pub fn SceneContext::set_fixed_delta_ms(
+  self : SceneContext,
+  delta : Double,
+) -> Unit {
+  self.fixed_delta_ms = delta
+}
+
+///|
+/// Runs the scene's per-frame callbacks with the frame delta.
+pub fn SceneContext::update(self : SceneContext, delta_ms : Double) -> Unit {
+  let delta = if self.fixed_delta_ms > 0.0 {
+    self.fixed_delta_ms
+  } else {
+    delta_ms
+  }
+  for callback in self.before_render {
+    callback(delta)
+  }
+}
+
+///|
+/// Disposes the scene's frame graph (and with it the default render task).
+pub fn SceneContext::dispose_frame_graph(self : SceneContext) -> Unit {
+  self.frame_graph.dispose()
+  self.default_render_task = None
+}
+
+///|
+pub impl TaskTarget for SceneContext with fn target_frame_graph(self) -> FrameGraph {
+  self.frame_graph
+}
+
+///|
+fn entity_node(entity : SceneEntity) -> &SceneNode? {
+  match entity {
+    SceneEntity::Transform(node) => Some(node)
+    SceneEntity::Mesh(mesh) => Some(mesh)
+    SceneEntity::Light(light) => Some(light.as_node())
+    SceneEntity::Camera(_) => None
+  }
+}
+
+///|
+fn entity_children(entity : SceneEntity) -> Array[&SceneNode] {
+  match entity {
+    SceneEntity::Transform(node) => node.children()
+    SceneEntity::Mesh(mesh) => mesh.children()
+    SceneEntity::Light(light) => light.as_node().children()
+    SceneEntity::Camera(camera) => camera.children
+  }
+}
+
+///|
+/// Registers an entity with the scene: meshes join `meshes`, lights join
+/// `lights`, cameras become the scene camera, and every child is added with
+/// this entity as its parent. Adding a disposed mesh raises upstream error 916.
+pub fn add_to_scene(
+  scene : SceneContext,
+  entity : SceneEntity,
+) -> Unit raise MoonbabyError {
+  match entity {
+    SceneEntity::Mesh(mesh) => {
+      if mesh.disposed {
+        raise MoonbabyError::lite(916, args=[mesh.name()])
+      }
+      scene.meshes.push(mesh)
+    }
+    SceneEntity::Light(light) => scene.lights.push(light)
+    SceneEntity::Camera(camera) => scene.camera = Some(camera)
+    SceneEntity::Transform(_) => ()
+  }
+  match entity_node(entity) {
+    Some(node) =>
+      for child in node.children() {
+        child.set_parent(Some(node))
+        add_to_scene(scene, child.as_entity())
+      }
+    None =>
+      // Cameras are not SceneNodes; their children join the scene directly.
+      for child in entity_children(entity) {
+        add_to_scene(scene, child.as_entity())
+      }
+  }
+}
+
+///|
+/// Removes an entity from the scene. Removing a mesh releases its GPU buffers
+/// and retires it for good — S2 has no cross-scene reference counting, so
+/// re-adding it raises upstream error 916.
+pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
+  match entity {
+    SceneEntity::Mesh(mesh) => {
+      let mut index = -1
+      for i in 0..<scene.meshes.length() {
+        if scene.meshes[i].id == mesh.id {
+          index = i
+        }
+      }
+      if index >= 0 {
+        let _ = scene.meshes.remove(index)
+      }
+      mesh.release_gpu()
+    }
+    SceneEntity::Light(light) => {
+      let mut index = -1
+      for i in 0..<scene.lights.length() {
+        if scene.lights[i].id() == light.id() {
+          index = i
+        }
+      }
+      if index >= 0 {
+        let _ = scene.lights.remove(index)
+      }
+    }
+    SceneEntity::Camera(camera) =>
+      match scene.camera {
+        Some(current) => if current.id == camera.id { scene.camera = None }
+        None => ()
+      }
+    SceneEntity::Transform(_) => ()
+  }
+  match entity_node(entity) {
+    Some(node) => node.set_parent(None)
+    None => ()
+  }
+  let children = entity_children(entity).copy()
+  for child in children {
+    remove_from_scene(scene, child.as_entity())
+  }
+}
+
+///|
+/// Register a callback to run before each rendered frame.
+pub fn on_before_render(scene : SceneContext, cb : (Double) -> Unit) -> Unit {
+  scene.before_render.push(cb)
+}
+
+///|
+/// Register a scene with its surface: builds the scene's frame graph and adds
+/// the scene to the surface's render list. Idempotent.
+pub fn register_scene(scene : SceneContext) -> Unit {
+  if scene.registered {
+    return
+  }
+  scene.registered = true
+  scene.frame_graph.build()
+  scene.surface.contexts.push(RenderingContext::Scene(scene))
+}
+
+///|
+/// Release all GPU resources owned by this scene.
+pub fn dispose_scene(scene : SceneContext) -> Unit {
+  if scene.disposed {
+    return
+  }
+  scene.disposed = true
+  if scene.registered {
+    scene.registered = false
+    let mut index = -1
+    for i in 0..<scene.surface.contexts.length() {
+      if scene.surface.contexts[i].id() == scene.id {
+        index = i
+      }
+    }
+    if index >= 0 {
+      let _ = scene.surface.contexts.remove(index)
+    }
+  }
+  scene.dispose_frame_graph()
+  for mesh in scene.meshes {
+    mesh.release_gpu()
+  }
+  scene.meshes.clear()
+  scene.lights.clear()
+  scene.before_render.clear()
+  scene.camera = None
+}
+
+///|
+/// Creates an ArcRotateCamera framed to fit all visible meshes and assigns it
+/// to the scene.
+pub fn create_default_camera(scene : SceneContext) -> ArcRotateCamera {
+  let mut min_x = @double.infinity
+  let mut min_y = @double.infinity
+  let mut min_z = @double.infinity
+  let mut max_x = @double.neg_infinity
+  let mut max_y = @double.neg_infinity
+  let mut max_z = @double.neg_infinity
+  for mesh in scene.meshes {
+    if !mesh.visible() {
+      continue
+    }
+    match (mesh.bound_min, mesh.bound_max) {
+      (Some(bmin), Some(bmax)) => {
+        let world = mesh.world_matrix()
+        let center = [
+          (bmin.0 + bmax.0) * 0.5,
+          (bmin.1 + bmax.1) * 0.5,
+          (bmin.2 + bmax.2) * 0.5,
+        ]
+        let extent = [
+          (bmax.0 - bmin.0) * 0.5,
+          (bmax.1 - bmin.1) * 0.5,
+          (bmax.2 - bmin.2) * 0.5,
+        ]
+        for row in 0..<3 {
+          let mut transformed_center = world[12 + row]
+          let mut transformed_radius = 0.0
+          for column in 0..<3 {
+            let coefficient = world[column * 4 + row]
+            transformed_center = transformed_center +
+              coefficient * center[column]
+            transformed_radius = transformed_radius +
+              coefficient.abs() * extent[column]
+          }
+          let low = transformed_center - transformed_radius
+          let high = transformed_center + transformed_radius
+          if row == 0 {
+            if low < min_x {
+              min_x = low
+            }
+            if high > max_x {
+              max_x = high
+            }
+          } else if row == 1 {
+            if low < min_y {
+              min_y = low
+            }
+            if high > max_y {
+              max_y = high
+            }
+          } else {
+            if low < min_z {
+              min_z = low
+            }
+            if high > max_z {
+              max_z = high
+            }
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  let sx = max_x - min_x
+  let sy = max_y - min_y
+  let sz = max_z - min_z
+  let mut radius = (sx * sx + sy * sy + sz * sz).sqrt() * 1.5
+  let mut center = @math.Vec3::{
+    x: min_x + sx * 0.5,
+    y: min_y + sy * 0.5,
+    z: min_z + sz * 0.5,
+  }
+  if !radius.is_finite() || radius == 0.0 {
+    radius = 1.0
+    center = { x: 0.0, y: 0.0, z: 0.0, }
+  }
+  let camera = create_arc_rotate_camera(
+    -(@cmath.PI / 2.0),
+    @cmath.PI / 2.0,
+    radius,
+    center,
+  )
+  camera.set_near_plane(radius * 0.01)
+  camera.set_far_plane(radius * 1.0e3)
+  scene.camera = Some(camera)
+  camera
+}

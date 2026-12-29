@@ -39,6 +39,8 @@ pub struct MockBackend {
   buffer_states : Map[Int32, @gpu.BufferMapState]
   texture_descriptors : Map[Int32, @gpu.TextureDescriptor]
   query_set_descriptors : Map[Int32, @gpu.QuerySetDescriptor]
+  surface_width : Ref[Int32]
+  surface_height : Ref[Int32]
 }
 
 ///|
@@ -73,6 +75,8 @@ pub fn MockBackend::new() -> MockBackend {
     buffer_states: Map([]),
     texture_descriptors: Map([]),
     query_set_descriptors: Map([]),
+    surface_width: { val: 4, },
+    surface_height: { val: 4, },
   }
 }
 
@@ -135,6 +139,17 @@ pub fn MockBackend::set_wgsl_language_features(
   names : Array[String],
 ) -> Unit {
   self.wgsl_features.val = names
+}
+
+///|
+/// Sets the swapchain texture size reported by `getCurrentTexture`.
+pub fn MockBackend::set_surface_size(
+  self : MockBackend,
+  width : Int32,
+  height : Int32,
+) -> Unit {
+  self.surface_width.val = width
+  self.surface_height.val = height
 }
 
 ///|
@@ -1869,10 +1884,26 @@ impl @gpu.GpuBackend for MockBackend with fn surface_unconfigure(self, surface) 
 ///|
 impl @gpu.GpuBackend for MockBackend with fn surface_get_current_texture(
   self,
-  _surface,
+  surface,
 ) {
   let id = self.alloc()
   self.record("surface_get_current_texture")
+  let config = self.surface_configs.get(surface)
+  self.texture_descriptors.set(
+    id,
+    @gpu.TextureDescriptor::new(
+      @gpu.Extent3D::new(self.surface_width.val, self.surface_height.val),
+      match config {
+        Some(info) => info.format
+        None => @gpu.TextureFormat::Rgba8Unorm
+      },
+      match config {
+        Some(info) => info.usage
+        None => @gpu.TEXTURE_USAGE_RENDER_ATTACHMENT
+      },
+      label="swapchain",
+    ),
+  )
   id
 }
 
