@@ -104,9 +104,54 @@ const DEMO04_CASES = [
   { label: '04-environment?mode=lighting', sub: 'lighting', urlPath: '/04-environment/?mode=lighting&probe=1', prefix: 'demo04', ok: 'MOONBABY_DEMO04_LIGHTING_OK', kind: 'lighting', shot: false, netStrict: true },
 ];
 
+const DEMO05_FIXTURE_SPECS = [
+  ['tex-transform', 'MOONBABY_DEMO05_EXT_TEX_TRANSFORM_OK'],
+  ['webp', 'MOONBABY_DEMO05_EXT_WEBP_OK'],
+  ['basisu', 'MOONBABY_DEMO05_EXT_BASISU_OK'],
+  ['basisu-orm', 'MOONBABY_DEMO05_EXT_BASISU_ORM_OK'],
+  ['emissive', 'MOONBABY_DEMO05_EXT_EMISSIVE_OK'],
+  ['normal-scale', 'MOONBABY_DEMO05_EXT_NORMAL_SCALE_OK'],
+  ['unlit', 'MOONBABY_DEMO05_EXT_UNLIT_OK'],
+  ['lights', 'MOONBABY_DEMO05_EXT_LIGHTS_OK'],
+  ['visibility', 'MOONBABY_DEMO05_EXT_VISIBILITY_OK'],
+  ['interleave', 'MOONBABY_DEMO05_EXT_INTERLEAVE_OK'],
+  ['external', 'MOONBABY_DEMO05_EXT_EXTERNAL_OK'],
+  ['bytes', 'MOONBABY_DEMO05_EXT_BYTES_OK'],
+  ['blob', 'MOONBABY_DEMO05_EXT_BLOB_OK'],
+];
+
+const DEMO05_ERROR_SPECS = [
+  ['error-light', 'invalid light type area'],
+  ['baseless-error', 'baseless'],
+  ['line-loop-error', 'LINE_LOOP'],
+];
+
 const DEMO05_CASES = [
   { label: '05-gltf-viewer', sub: 'default', urlPath: '/05-gltf-viewer/?probe=1', prefix: 'demo05', ok: 'MOONBABY_DEMO05_OK', kind: 'gltf', shot: true, netStrict: true },
   { label: '05-gltf-viewer?mode=instancing', sub: 'instancing', urlPath: '/05-gltf-viewer/?mode=instancing&probe=1', prefix: 'demo05', ok: 'MOONBABY_DEMO05_INSTANCING_OK', kind: 'instancing', shot: false, netStrict: true },
+  ...DEMO05_FIXTURE_SPECS.map(([name, ok]) => ({
+    label: `05-gltf-viewer?mode=fixture&name=${name}`,
+    sub: name,
+    urlPath: `/05-gltf-viewer/?mode=fixture&name=${encodeURIComponent(name)}&probe=1`,
+    prefix: 'demo05',
+    ok,
+    kind: 'gltf-ext',
+    tag: name,
+    shot: false,
+    netStrict: true,
+  })),
+  ...DEMO05_ERROR_SPECS.map(([name, expect]) => ({
+    label: `05-gltf-viewer?mode=fixture&name=${name}`,
+    sub: name,
+    urlPath: `/05-gltf-viewer/?mode=fixture&name=${encodeURIComponent(name)}&probe=1`,
+    prefix: 'demo05',
+    ok: 'MOONBABY_DEMO05_ERROR_OK',
+    kind: 'gltf-error',
+    tag: name,
+    expect,
+    shot: false,
+    netStrict: true,
+  })),
 ];
 
 let chrome = null;
@@ -327,7 +372,16 @@ async function main() {
     }
     if (!ready) await fail(`${cfg.label}: timeout waiting for ${cfg.ok} (last status: ${state.status}, info=${state.info}, gpu=${state.gpu})`);
 
-    if (!state.pixel || !state.corner || state.pixel === state.corner) {
+    // Error pages must stay quiet after the first callback: late on_done,
+    // duplicate on_error, or uncaptured GPU errors flip the sticky FAIL status.
+    if (cfg.kind === 'gltf-error') {
+      await sleep(750);
+      state = await readDom();
+      if (String(state.status || '').includes('_FAIL')) await fail(`${cfg.label}: late callback/GPU error after first on_error (${state.status})`);
+      if (String(state.status || '').trim() !== cfg.ok) await fail(`${cfg.label}: error status changed during quiescence (${state.status})`);
+    }
+
+    if (cfg.kind !== 'gltf-error' && (!state.pixel || !state.corner || state.pixel === state.corner)) {
       await fail(`${cfg.label}: centre pixel (${state.pixel}) equals corner pixel (${state.corner})`);
     }
     if (screenshotPath && cfg.shot) {
@@ -484,7 +538,7 @@ async function main() {
 
     if (cfg.kind === 'instancing') {
       let cur = await waitFreshCaptures(2);
-      if (!String(cur.instances || '').includes('gltf=9') || !String(cur.instances || '').includes('pbr=4') || !String(cur.instances || '').includes('std=4')) {
+      if (!String(cur.instances || '').includes('gltf=9') || !String(cur.instances || '').includes('pbr=4') || !String(cur.instances || '').includes('std=4') || !String(cur.instances || '').includes('stdVa=true')) {
         await fail(`${cfg.label}: instancing initial summary wrong (${cur.instances})`);
       }
       const baseHash = cur.hash;
@@ -492,27 +546,110 @@ async function main() {
       cur = await waitFreshCaptures(2);
       if (!String(cur.instances || '').includes('edited')) await fail(`${cfg.label}: edit control did not mark edited (${cur.instances})`);
       if (cur.hash === baseHash) await fail(`${cfg.label}: edit control did not change frame hash`);
+      const beforeRemoveHash = cur.hash;
       await evalText(`(() => { document.getElementById('demo05-remove').click(); return 'clicked'; })()`);
       cur = await waitFreshCaptures(2);
       if (!String(cur.instances || '').includes('removed') || !String(cur.instances || '').includes('pbr=3')) {
         await fail(`${cfg.label}: remove control did not shrink instances (${cur.instances})`);
       }
+      if (cur.hash === beforeRemoveHash) await fail(`${cfg.label}: remove did not change rendered frame hash`);
+      const beforeAddHash = cur.hash;
       await evalText(`(() => { document.getElementById('demo05-remove').click(); return 'clicked'; })()`);
       cur = await waitFreshCaptures(2);
       if (String(cur.instances || '').includes('removed') || !String(cur.instances || '').includes('pbr=4')) {
         await fail(`${cfg.label}: re-add control did not restore instances (${cur.instances})`);
       }
+      if (cur.hash === beforeAddHash) await fail(`${cfg.label}: re-add did not change rendered frame hash`);
+      if (cur.hash !== beforeRemoveHash) await fail(`${cfg.label}: re-add did not restore the exact pre-remove frame (before=${beforeRemoveHash}, after=${cur.hash})`);
+      const beforeZeroHash = cur.hash;
       await evalText(`(() => { document.getElementById('demo05-count').click(); return 'clicked'; })()`);
-      cur = await waitFreshCaptures(2);
+      cur = await waitFreshCaptures(3);
       if (!String(cur.instances || '').includes('pbr=0') || !String(cur.instances || '').includes('std=0')) {
         await fail(`${cfg.label}: count zero control did not hide instances (${cur.instances})`);
       }
+      if (cur.hash === beforeZeroHash) await fail(`${cfg.label}: count zero did not change rendered frame hash (still ${cur.hash})`);
+      const zeroHash = cur.hash;
       await evalText(`(() => { document.getElementById('demo05-count').click(); return 'clicked'; })()`);
-      cur = await waitFreshCaptures(2);
+      cur = await waitFreshCaptures(3);
       if (!String(cur.instances || '').includes('pbr=4') || !String(cur.instances || '').includes('std=4')) {
         await fail(`${cfg.label}: count restore control did not restore instances (${cur.instances})`);
       }
-      console.log(`check_demo: ${cfg.label} EXT + manual thin instances controls verified (${cur.instances})`);
+      if (cur.hash === zeroHash || cur.hash !== beforeZeroHash) {
+        await fail(`${cfg.label}: count restore hash mismatch (zero=${zeroHash}, before=${beforeZeroHash}, after=${cur.hash})`);
+      }
+      const alphaBaseline = cur.hash;
+      await evalText(`(() => { document.getElementById('demo05-alpha').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(3);
+      if (!String(cur.instances || '').includes('alpha=1') || cur.hash === alphaBaseline) {
+        await fail(`${cfg.label}: Standard alpha reduction did not change blended frame (${cur.instances}, hash=${cur.hash})`);
+      }
+      await evalText(`(() => { document.getElementById('demo05-alpha').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(3);
+      if (!String(cur.instances || '').includes('alpha=2') || cur.hash !== alphaBaseline) {
+        await fail(`${cfg.label}: PBR alpha reduction affected opaque pipeline (baseline=${alphaBaseline}, after=${cur.hash})`);
+      }
+      await evalText(`(() => { document.getElementById('demo05-alpha').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(3);
+      if (!String(cur.instances || '').includes('alpha=3') || cur.hash !== alphaBaseline) {
+        await fail(`${cfg.label}: alpha restore did not return to baseline (baseline=${alphaBaseline}, after=${cur.hash})`);
+      }
+      console.log(`check_demo: ${cfg.label} EXT + manual thin instances (alpha/hash verified) controls verified (${cur.instances})`);
+    }
+
+    if (cfg.kind === 'gltf-ext') {
+      const info = String(state.info || '');
+      const inst = String(state.instances || '');
+      if (!/^[0-9a-f]{8}$/.test(String(state.hash || '')) || state.hash === '00000000') await fail(`${cfg.label}: invalid render hash (${state.hash})`);
+      const need = (frag) => { if (!info.includes(frag)) throw new Error(`${cfg.label}: info missing '${frag}' (${info})`); };
+      try {
+        if (cfg.tag === 'tex-transform') {
+          need('baseUv2=true'); need('occUv2=true'); need('occStrength=0.75'); need('occTex=true');
+        } else if (cfg.tag === 'webp') {
+          need('texW=4,texH=4');
+        } else if (cfg.tag === 'basisu') {
+          if (!info.includes('tr=UniversalTranscoder_UASTC_') || info.includes('fmt=32856') || info.includes('texW=0')) {
+            throw new Error(`${cfg.label}: basisu did not use a compressed UASTC target (${info})`);
+          }
+          if (!netUrls.some((u) => u.includes('/assets/ktx2-decoder/babylon.ktx2Decoder.js'))) throw new Error(`${cfg.label}: local KTX2 decoder script not requested`);
+          if (!netUrls.some((u) => /\/assets\/ktx2-decoder\/uastc_[^/]+\.wasm$/.test(u))) throw new Error(`${cfg.label}: no local compressed UASTC transcoder WASM was requested`);
+        } else if (cfg.tag === 'basisu-orm') {
+          need('tr=UncompressedRGBA32Transcoder'); need('ormW=2'); need('occStrength=1');
+          if (!netUrls.some((u) => u.includes('/assets/ktx2-decoder/babylon.ktx2Decoder.js'))) throw new Error(`${cfg.label}: local KTX2 decoder script not requested`);
+        } else if (cfg.tag === 'emissive') {
+          need('emissiveR=3.5'); need('emissiveTex=true');
+          const m = inst.match(/bright=(\d+)/);
+          const bright = m ? Number(m[1]) : 0;
+          if (bright < 1000) throw new Error(`${cfg.label}: emissive cube not bright enough (bright=${bright}, inst=${inst})`);
+        } else if (cfg.tag === 'normal-scale') {
+          need('normalScale=0.35'); need('scaleBit=true'); need('uvTx=false');
+        } else if (cfg.tag === 'unlit') {
+          need('unlit=true');
+          const px = parsePixel(state.pixel);
+          if (!px || !(px[2] > px[0] + 30)) throw new Error(`${cfg.label}: unlit blue tint missing in pixel ${state.pixel}`);
+        } else if (cfg.tag === 'lights') {
+          need('lights=3,parented=3');
+        } else if (cfg.tag === 'visibility') {
+          need('hidden=true,parentHidden=true,sibling=true');
+        } else if (cfg.tag === 'interleave') {
+          need('meshes=2,shared=true');
+        } else if (cfg.tag === 'external') {
+          need('v=4,texW=2');
+        } else if (cfg.tag === 'bytes') {
+          need('v=3,src=bytes');
+        } else if (cfg.tag === 'blob') {
+          need('src=blob,unlit=true');
+        }
+      } catch (e) { await fail(String(e.message || e)); }
+      console.log(`check_demo: ${cfg.label} browser evidence OK (${info}; pixel=${state.pixel}, instances=${inst})`);
+    }
+
+    if (cfg.kind === 'gltf-error') {
+      const info = String(state.info || '');
+      if (!info.includes(cfg.expect)) await fail(`${cfg.label}: expected error '${cfg.expect}' not reported (${info})`);
+      if (!info.includes('onDone=0') || !info.includes('gpuErr=0') || !String(state.instances || '').includes('callbacks=1')) {
+        await fail(`${cfg.label}: error callback/ownership summary wrong (${info}; ${state.instances})`);
+      }
+      console.log(`check_demo: ${cfg.label} expected on_error verified (${cfg.expect}, callbacks=1, done=0)`);
     }
 
     if (cfg.netStrict) {
@@ -534,29 +671,32 @@ async function main() {
       }
     }
 
-    // Real CDP mouse drag last (after pose-sensitive material and slider checks):
-    // Real CDP mouse drag changes frame hash on every page.
-    const boxStr = await evalText(`(() => { const c = document.getElementById('gpu'); const r = c.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }); })()`);
-    const { x, y } = JSON.parse(boxStr);
-    // Read the CURRENT post-control frame. Using the initial state here made
-    // the lighting-mode drag assertion pass merely because its slider changed
-    // the hash, even if orbit control was broken.
-    const hashBefore = (await readDom()).hash;
-    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, buttons: 1 });
-    for (let step = 1; step <= 12; step++) {
-      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + step * 18, y: y - step * 6, button: 'left', buttons: 1 });
-      await sleep(40);
-    }
-    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 216, y: y - 72, button: 'left', clickCount: 1, buttons: 0 });
+    if (cfg.kind !== 'gltf-error') {
+      // Real CDP mouse drag last (after pose-sensitive material and slider checks):
+      // Real CDP mouse drag changes frame hash on every page.
+      const boxStr = await evalText(`(() => { const c = document.getElementById('gpu'); const r = c.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }); })()`);
+      const { x, y } = JSON.parse(boxStr);
+      // Read the CURRENT post-control frame. Using the initial state here made
+      // the lighting-mode drag assertion pass merely because its slider changed
+      // the hash, even if orbit control was broken.
+      const hashBefore = (await readDom()).hash;
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, buttons: 1 });
+      for (let step = 1; step <= 12; step++) {
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + step * 18, y: y - step * 6, button: 'left', buttons: 1 });
+        await sleep(40);
+      }
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 216, y: y - 72, button: 'left', clickCount: 1, buttons: 0 });
 
-    let changed = false;
-    for (let i = 0; i < 60; i++) {
-      state = await readDom();
-      if (String(state.status || '').includes('_FAIL')) await fail(`${cfg.label}: ${state.status}`);
-      if (state.hash && state.hash !== hashBefore) { changed = true; break; }
-      await sleep(300);
+      let changed = false;
+      for (let i = 0; i < 60; i++) {
+        state = await readDom();
+        if (String(state.status || '').includes('_FAIL')) await fail(`${cfg.label}: ${state.status}`);
+        if (state.hash && state.hash !== hashBefore) { changed = true; break; }
+        await sleep(300);
+      }
+      if (!changed) await fail(`${cfg.label}: frame hash did not change after orbit drag (still ${hashBefore})`);
+
     }
-    if (!changed) await fail(`${cfg.label}: frame hash did not change after orbit drag (still ${hashBefore})`);
 
   }
 

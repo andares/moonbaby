@@ -22,6 +22,8 @@ fi
 
 for dir in "$root"/demo/*/; do
   [ -f "$dir/moon.mod" ] || continue
+  # Shared support modules (demo/support) are not demo pages.
+  [ -f "$dir/index.html" ] || continue
   name="$(basename "$dir")"
   modname="$(awk -F'"' '/^name = / { print $2; exit }' "$dir/moon.mod")"
   bundle="$root/_build/js/debug/build/$modname/main/main.js"

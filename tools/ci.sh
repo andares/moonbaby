@@ -43,6 +43,8 @@ for mbti in moonkit/*/pkg.generated.mbti; do
 done
 for d in demo/*/; do
   [ -f "$d/moon.mod" ] || continue
+  # Shared support modules (demo/support) are not demo pages.
+  [ -f "$d/index.html" ] || continue
   name="$(basename "$d")"
   if ! grep -Fq "| \`demo/$name\` |" docs/demos.md; then
     echo "docs/demos.md has no registry row for demo $name" >&2

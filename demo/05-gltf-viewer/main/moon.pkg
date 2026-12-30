@@ -1,12 +1,15 @@
 import {
+  "andares/moonbaby-demo-support" @demo,
   "andares/moonbaby/core",
   "andares/moonbaby/web",
+  "andares/moonbaby/gltf",
   "andares/moonbaby/mesh",
   "andares/moonbaby/material",
   "andares/moonbaby/math",
   "andares/moonbaby/gpu",
   "moonbitlang/core/math" @cmath,
   "andares/moonkit/js",
+  "moonbitlang/core/encoding/utf8",
 }
 
 pkgtype(kind: "foreign_library")

@@ -1,4 +1,5 @@
 import {
+  "andares/moonbaby-demo-support" @demo,
   "andares/moonbaby/core",
   "andares/moonbaby/web",
   "andares/moonbaby/mesh",

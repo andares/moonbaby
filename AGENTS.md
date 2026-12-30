@@ -29,7 +29,7 @@
 
 12. **Git 提交与推送纪律**（崔总 2026-12-30）：崔总说「提交」「全部提交」只做本地 `git commit`，**绝不 `git push`**（即使工作区已干净、本地有领先远端的提交也一样）。`git push` 一律由崔总本人执行。崔总原话：「推送我来推，我只说提交就只提交」。
 
-13. **Demo 是代码与效果展示，探针只在测试态开**（崔总 2026-12-30）：`demo/*` 主要用来展示库的代码用法与实际渲染效果，正常访问不做常驻整帧回读/HUD 采样（只在首帧与交互结束后采样一次）。CI 验收所需的截图探针（每帧 `capture_screenshot` + DOM 像素/hash/seq 采样）只通过 URL `?probe=1` 开启（`tools/check_demo.sh` 自动注入），或测完即关；禁止把探针逻辑当作 demo 的常驻运行时行为。
+13. **Demo 是代码与效果展示，探针只在测试态开**（崔总 2026-12-30）：`demo/*` 主要用来展示库的代码用法与实际渲染效果，正常访问不做常驻整帧回读/HUD 采样（只在首帧与交互结束后采样一次）。CI 验收所需的截图探针（每帧 `capture_screenshot` + DOM 像素/hash/seq 采样）只通过 URL `?probe=1` 开启（`tools/check_demo.sh` 自动注入），或测完即关；禁止把探针逻辑当作 demo 的常驻运行时行为。**Demo 代码面向对外展示、写法保持精简**（崔总 2026-12-30）：公共 DOM/HUD/探针/哈希/投影在 `demo/support`（`@demo`），场景代码优先用库既有简便写法（`scene.set_camera`、`mesh.as_entity()`、`PbrMaterialProps::new` / 结构体更新），不重复造 plumbing；详见 `.agents/memory/ARCHITECTURE.md#D20`。
 
 ## Commands
 
@@ -60,7 +60,7 @@ node tools/check_webgpu_surface.mjs                                     # WebGPU
 ```text
 AGENTS.md                  会话入口与索引（本文件）
 README.md                  软链 → moonbaby/README.mbt.md（GitHub 入口）
-moon.work                  工作区 members = ["moonbaby", "moonkit", "demo/00-smoke", "demo/01-clear", "demo/02-lit-sphere", "demo/03-pbr-sphere", "demo/04-environment"]
+moon.work                  工作区 members = ["moonbaby", "moonkit", "demo/support", "demo/00-smoke" … "demo/05-gltf-viewer"]
 moonbaby/                  andares/moonbaby：moon.mod、moon.pkg（根包，仅 README doc test）、README、LICENSE/NOTICE/PORTING
 moonbaby/math/             纯 MoonBit math（Vec2/3/4, Mat4, Quat, Color, Aabb, Ray, Spherical/Polar, Observable*）
 moonbaby/gpu/              纯 MoonBit WebGPU 形状契约（句柄/描述符/枚举/flags/错误/能力/后端 trait/Surface）
@@ -80,6 +80,7 @@ demo/02-lit-sphere/        S3 demo（纹理球+地面+圆环、高光、四种�
 demo/03-pbr-sphere/        S4 demo（PBR 材质矩阵 + 综合纹理球 + Standard 地面、四种灯光、固定采样 DOM 契约；含 README、index.html 与 screenshot.png）
 demo/04-environment/       S5 demo（CC0 HDR IBL/天空盒、.env、Standard cube 天空盒与反射、KTX 自测；含各模式 DOM 契约）
 demo/05-gltf-viewer/       S6 demo（BoomBox GLB PBR 查看器 + 手动/EXT thin instances 交互；`?mode=instancing`）
+demo/support/              demo 公共支撑模块 andares/moonbaby-demo-support（`@demo`）：DOM/HUD/截图探针/哈希/投影；不是 demo 页面（无 index.html）
 moonbaby/gltf/             纯层 glTF/GLB 解析、accessor/几何/材质/AssetContainer 装配（js+wasm-gc）
 demo/assets/               S5/S6 随仓离线资产（CC0 HDR、CC0 BoomBox、确定性合成 fixture 与固定哈希自托管 ktx2decoder 9.32.1 及 LICENSE/NOTICE）
 docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / divergences.md / research-render-backends.md

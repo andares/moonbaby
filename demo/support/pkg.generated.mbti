@@ -1,0 +1,58 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby-demo-support"
+
+import {
+  "andares/moonbaby/core",
+}
+
+// Values
+pub fn bind_click(String, () -> Unit) -> Unit
+
+pub fn bind_slider(String, (Double) -> Unit) -> Unit
+
+pub fn fnv1a_hex(Bytes) -> String
+
+pub fn fnv1a_hex_prefix(Bytes, Int32) -> String
+
+pub fn hud(String) -> Hud
+
+pub fn log_error(String) -> Unit
+
+pub fn pixel_at(Bytes, Int32, Int32, Int32, Int32) -> String
+
+pub fn project_point(@core.ArcRotateCamera, Int32, Int32, Double, Double, Double) -> (Int32, Int32)
+
+pub fn query_param(String) -> String
+
+pub fn set_text(String, String) -> Unit
+
+pub fn should_capture(Bool, Bool, Int32, Bool, Int32) -> (Bool, Bool, Int32)
+
+pub fn show_controls_for(String) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct Hud {
+  prefix : String
+  mut failed : Bool
+}
+pub fn Hud::attach_capture(Self, @core.EngineContext, @core.SceneContext, String, on_shot~ : (Shot) -> Unit) -> Unit
+pub fn Hud::fail(Self, String) -> Unit
+pub fn Hud::ok(Self, String) -> Unit
+pub fn Hud::set(Self, String, String) -> Unit
+
+pub(all) struct Shot {
+  data : Bytes
+  width : Int32
+  height : Int32
+}
+pub fn Shot::bright_pixels(Self, Int32) -> Int32
+pub fn Shot::hash(Self) -> String
+pub fn Shot::pixel(Self, Int32, Int32) -> String
+pub fn Shot::prefix_hash(Self, Int32) -> String
+pub fn Shot::projected(Self, @core.ArcRotateCamera, Double, Double, Double) -> String
+
+// Type aliases
+
+// Traits

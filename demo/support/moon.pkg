@@ -1,0 +1,11 @@
+import {
+  "andares/moonbaby/core",
+}
+
+import {
+  "andares/moonbaby/core",
+} for "wbtest"
+
+pkgtype(kind: "library")
+
+supported_targets = "js"
