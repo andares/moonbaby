@@ -1,0 +1,14 @@
+# 2026-12-30T22:30+08:00 — S6 third-party review: harden interleave ownership, occlusion binding and browser evidence
+
+Third-party review follow-up for the S6 completion round (`933a29e` plus demo05 UI).
+
+Fixed confirmed defects:
+- `create_mesh_geometry` no longer creates orphaned zero-byte buffers for `Some([])` optional tangent/UV2/color arrays; zero-ref interleaved pool entries are never resurrected after retirement, even if a new geometry is created before the old retirement callback executes.
+- Occlusion now honors MR/occlusion differences in UV set, either side's transform, and sampler. UV0 independent occlusion uses its own `occlusionTexture`/`occlusionSampler_` at `input.uv` or `occlUV`; fractional strength uses the same independent binding through the reflectance fragment. Runtime bind groups check `PBR_HAS_OCCLUSION`, eliminating zero-strength BGL mismatches. Added DIV-142 and upstream-derived goldens for UV0 split, MR-UV2/occlusion-UV0, strength+UV2+transform and strength+UV0-MR-UV2.
+- Instancing remove/restore now rebuilds exact pre-remove matrix and color slabs instead of appending an unrelated identity matrix. Headless checks require exact pre-remove and post-restore frame hashes.
+- Alpha A/B control now proves Standard instance-alpha blending changes the frame while PBR instance-alpha changes preserve the opaque baseline exactly, with correct edited-alpha restoration.
+- WebP fallback is now deliberately 2x2 magenta (distinct from the 4x4 WebP source), so native WebP selection cannot pass through PNG fallback. BasisU acceptance requires compressed `UniversalTranscoder_UASTC_*`, non-RGBA format and matching local UASTC WASM requests.
+- Error cases have a 750ms quiescence window and sticky failure on late callbacks/GPU errors. `bad-light.glb` now includes a real baseColor texture, and loader tests assert actual `texture_destroy`/`buffer_destroy` calls for direct-image, composite and late light-validation failures.
+- Added `interleaved-attributes.glb` and real-Chrome `?mode=fixture&name=interleave`: all six float32 attributes share one 72-byte-stride bufferView across two nodes with verified shared GPU handles and per-attribute packing offsets.
+
+Verification: full `tools/ci.sh` passed (`== CI OK`), including 351 JS tests, 287 wasm-gc pure tests, 100% branch coverage (core 2492/2492, gltf 1566/1566, material 670/670, web 1259/1259), all generator/golden/parity gates, smoke and every Chrome demo. Demo05 now has 18 cases, including exact remove/re-add/count/alpha hash checks and late-callback quiescence. Library commit `5a2a121` contains the code/generator/asset fixes. Demo05 UI and `tools/check_demo.sh` remain uncommitted only because the concurrent D20 demo/support refactor still owns other uncommitted files those paths depend on; nothing was pushed.
