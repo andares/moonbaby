@@ -289,6 +289,9 @@ fn with_mesh_packing(
       "position" => mesh.gpu.position_packing
       "normal" => mesh.gpu.normal_packing
       "uv" => mesh.gpu.uv_packing
+      "tangent" => mesh.gpu.tangent_packing
+      "uv2" => mesh.gpu.uvs2_packing
+      "color" => mesh.gpu.colors_packing
       _ => None
     }
     match packing {

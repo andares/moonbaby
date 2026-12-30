@@ -164,12 +164,23 @@ pub fn collect_image_requests(
       seen_materials[mat_idx] = true
     }
   }
+  let composite_materials : Map[Int32, Bool] = Map([])
+  for comp in collect_orm_composite_requests(doc) {
+    composite_materials.set(comp.material_index, true)
+  }
   for i in 0..<seen_materials.length() {
     if !seen_materials[i] {
       continue
     }
     let raw = json_entry_obj(doc, "materials", i)
     for slot in material_texture_slots(raw) {
+      // Materials with a separate ORM composite only need the composited GPU
+      // texture; their original MR/occlusion images are never bound directly
+      // (wrappers for both use the composite texture, whose R is occlusion).
+      if composite_materials.get(i) is Some(_) &&
+        (slot.0 == "metallicRoughness" || slot.0 == "occlusion") {
+        continue
+      }
       match slot.1 {
         None => ()
         Some(Json::Object(info)) => {
@@ -368,6 +379,7 @@ fn channel_from_info(
   tex_info_json : Json?,
   srgb : Bool,
   textures : Map[String, @texture.Texture2D],
+  base_override? : @texture.Texture2D,
 ) -> GltfChannel? raise GltfError {
   let info = match tex_info_json {
     None => return None
@@ -376,12 +388,16 @@ fn channel_from_info(
   }
   let tex_index = required_index(info, "index")
   let (img_idx, ktx2) = texture_source_info(doc, tex_index)
-  let base = match textures.get(image_texture_key(img_idx, srgb, ktx2)) {
-    Some(t) => t
+  let base = match base_override {
+    Some(b) => b
     None =>
-      raise GltfError::Resource(
-        "glTF: missing uploaded texture for image " + img_idx.to_string(),
-      )
+      match textures.get(image_texture_key(img_idx, srgb, ktx2)) {
+        Some(t) => t
+        None =>
+          raise GltfError::Resource(
+            "glTF: missing uploaded texture for image " + img_idx.to_string(),
+          )
+      }
   }
   let kt : Map[String, Json]? = match field_obj_opt(info, "extensions") {
     Some(ext) =>
@@ -615,24 +631,6 @@ fn register_factor_texture(
 }
 
 ///|
-fn composite_channel_texture(
-  composite : @texture.Texture2D,
-  channel : @texture.Texture2D,
-) -> @texture.Texture2D {
-  @texture.clone_texture_2d(
-    composite,
-    u_scale=channel.u_scale.unwrap_or(1.0),
-    v_scale=channel.v_scale.unwrap_or(1.0),
-    u_offset=channel.u_offset.unwrap_or(0.0),
-    v_offset=channel.v_offset.unwrap_or(0.0),
-    u_ang=channel.u_ang.unwrap_or(0.0),
-    sampler=channel.sampler,
-    has_tx=channel._has_tx.unwrap_or(false),
-    tex_coord=channel._tex_coord.unwrap_or(0),
-  )
-}
-
-///|
 fn build_gltf_material(
   engine : @core.EngineContext,
   doc : GltfDocument,
@@ -652,12 +650,14 @@ fn build_gltf_material(
     true,
     textures,
   )
+  let composite = orm_composites.get(material_index)
   let mr_ch = channel_from_info(
     engine,
     doc,
     pbr.get("metallicRoughnessTexture"),
     false,
     textures,
+    base_override?=composite,
   )
   let normal_ch = channel_from_info(
     engine,
@@ -672,6 +672,7 @@ fn build_gltf_material(
     raw.get("occlusionTexture"),
     false,
     textures,
+    base_override?=composite,
   )
   let emissive_ch = channel_from_info(
     engine,
@@ -775,14 +776,9 @@ fn build_gltf_material(
     Some(ch) => ch.tex_index
     None => -1
   }
-  let composite = orm_composites.get(material_index)
   match mr_ch {
     Some(ch) => {
-      let orm_tex = match composite {
-        Some(comp) => composite_channel_texture(comp, ch.texture)
-        None => ch.texture
-      }
-      props.orm_texture = Some(orm_tex)
+      props.orm_texture = Some(ch.texture)
       props.metallic_factor = metallic_factor
       props.roughness_factor = roughness_factor
       has_tx = has_tx || ch.has_tx
@@ -818,9 +814,14 @@ fn build_gltf_material(
         }
       }
   }
+  let occlusion_strength = match raw.get("occlusionTexture") {
+    Some(Json::Object(info)) =>
+      field_num_opt_local(info, "strength").unwrap_or(1.0)
+    _ => 1.0
+  }
   match occ_ch {
-    Some(ch) => {
-      props.occlusion_strength = 1.0
+    Some(ch) if occlusion_strength > 0.0 => {
+      props.occlusion_strength = occlusion_strength
       props.occlusion_tex_coord = ch.tex_coord
       has_tx = has_tx || ch.has_tx
       if ch.tex_coord == 1 {
@@ -828,13 +829,12 @@ fn build_gltf_material(
         occlusion_texture = Some(ch.texture)
       } else if mr_ch is Some(_) &&
         (ch.has_tx || (composite is None && mr_tex_idx != occ_tex_idx)) {
-        occlusion_texture = Some(
-          match composite {
-            Some(comp) => composite_channel_texture(comp, ch.texture)
-            None => ch.texture
-          },
-        )
+        occlusion_texture = Some(ch.texture)
       }
+    }
+    Some(_) => {
+      props.occlusion_strength = 0.0
+      props.occlusion_tex_coord = 0
     }
     None => {
       props.occlusion_strength = 0.0

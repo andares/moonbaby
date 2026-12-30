@@ -156,6 +156,10 @@
 | DIV-138 | loadGltf | function | andares/moonbaby/web | load_gltf | 错误行为 | 上游异常/拒绝中的原始 JS 错误可能直接外抛；moonbaby 将 JSON/GLB/accessor/validation/HTTP/decode 错误统一转换为 `MoonbabyError` Validation（含更严格的 bounds/unsupported 检查），且 baseless 相对 URI 明确报错 | 纯层统一错误域与可测试失败路径 | 不追平（长期映射） | moonbaby/web/gltf_loader_extra_test.mbt |
 
 
+| DIV-139 | PbrMaterialProps | interface | andares/moonbaby/material | PbrMaterialProps | 调用逻辑 | S6 spec 要求 `normalTexture.scale` 对普通 normal map 生效；moonbaby 在 `normal_texture_scale != 1` 且存在 normal 纹理时设置内部 `PBR2_HAS_NORMAL_SCALE`（bit 7），即使没有 UV transform / UV2 / vertex color 也发出上游 `scaledNormal` WGSL。上游 `pbr-compose.ts` 仅在 `needsExt`（UVtx/vertexColor/UV2）为真时构建 `_ext`，此时会忽略非 1 的 normalScale | 已批 spec 核心转换要求优先于上游门控缺陷；黄金仍由 pinned 上游 `createPbrTemplate` + 显式 `_ext` 生成并逐字节比较 | 不追平（spec 明确要求） | moonbaby/material/golden_material_test.mbt |
+| DIV-140 | PbrMaterialProps | interface | andares/moonbaby/material | PbrMaterialProps | 调用逻辑 | S6 spec 要求 `occlusionStrength` 与独立遮挡 UV 变换真实生效：moonbaby 读取 `occlusionTexture.strength`（默认 1，0 关闭 AO 并置 `PBR_HAS_OCCLUSION` 关闭），非 1 且大于 0 时启用上游 `reflectance` fragment（`mix(1.0, sample, material.occlusionStrength)` 与上游 F0/MF 槽，UBO 写 `occlusionStrength`）；UV2 遮挡同时有 KHR_texture_transform 时用 `occlUV` 采样。上游核心 glTF builder 对 AO 硬编码 `1.0`，且上游 `occlusionOverride` 的 UV2 分支固定 `input.uv2` | 已批 spec 独立遮挡强度/UV 变换要求；默认 strength=1 且无 UV2 变换路径保持与上游逐字节一致 | 不追平（spec 明确要求） | moonbaby/gltf/gltf_review_extra_wbtest.mbt |
+| DIV-141 | ThinInstanceData | interface | andares/moonbaby/core | ThinInstanceData | 调用逻辑 | S6 spec 明确“有 tangent 的实例按上游走 cotangent normal”；moonbaby 在 `MSH_HAS_THIN_INSTANCES` 时不选 vertex TBN，改用 cotangent frame（且不生成 tangent 顶点槽）。上游 `pbr-compose.ts` / `_pbrLazyWgslNeeds` 只按 `MSH_HAS_TANGENTS` 选 tangent normal，不排除 thin instance | 按已批 S6 spec §Scope 文字执行；黄金由 pinned 上游 `pbrCompose` 以去掉 `MSH_HAS_TANGENTS` 的 meshFeatures 真实生成 | 不追平（spec 明确要求） | moonbaby/material/golden_material_test.mbt |
+
 ## 非表格说明（不参与校验）
 
 - `set_mesh_visible` 对应上游 `export { setSubtreeVisible as setMeshVisible }`：别名导出不在 `index.d.ts` 的 `export declare` 清单里，所以不能进表（`set_mesh_visible` 保留上游级联语义，`visible` 在 moonbaby 是布尔字段而非可选 `readonly boolean`）。

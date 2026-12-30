@@ -208,10 +208,16 @@ pub fn pbr_material_features(
       }
       match props.occlusion_texture {
         Some(_) =>
-          if props.occlusion_tex_coord == 0 {
+          if props.occlusion_strength > 0.0 && props.occlusion_tex_coord == 0 {
             features2 = features2 | PBR2_OCCL_UV_SPLIT
           }
         None => ()
+      }
+      if props.normal_texture is Some(_) && props.normal_texture_scale != 1.0 {
+        features2 = features2 | PBR2_HAS_NORMAL_SCALE
+      }
+      if props.occlusion_strength != 1.0 && props.occlusion_strength > 0.0 {
+        features2 = features2 | PBR2_HAS_REFLECTANCE_FACTORS
       }
       if props._unlit {
         features2 = features2 | PBR2_HAS_UNLIT

@@ -28,6 +28,10 @@ pub const MSH_TOPOLOGY_SHIFT : Int32 = 12
 
 pub const PBR2_HAS_BASE_COLOR_FACTOR : Int32 = 4096
 
+pub const PBR2_HAS_NORMAL_SCALE : Int32 = 128
+
+pub const PBR2_HAS_REFLECTANCE_FACTORS : Int32 = 1024
+
 pub const PBR2_HAS_UNLIT : Int32 = 256
 
 pub const PBR2_HAS_UV2 : Int32 = 2048

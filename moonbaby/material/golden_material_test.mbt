@@ -419,6 +419,70 @@ test "S6 material mesh-feature goldens match upstream byte-for-byte" {
     0,
     0,
   )
+  let thin_tan = pbr_props()
+  thin_tan.normal_texture = Some(dummy_texture())
+  s6_pbr_check(
+    "pbr_s6_thin_tangent_cotangent",
+    thin_tan,
+    2,
+    @material.MSH_HAS_THIN_INSTANCES | @material.MSH_HAS_TANGENTS,
+    0,
+    0,
+  )
+
+  let ns = pbr_props()
+  ns.normal_texture = Some(dummy_texture())
+  ns.normal_texture_scale = 0.5
+  s6_pbr_check("pbr_s6_normal_scale_only", ns, 2, 0, 0, 0)
+
+  let occ_strength = pbr_props()
+  occ_strength.orm_texture = Some(dummy_texture())
+  occ_strength.occlusion_strength = 0.4
+  s6_pbr_check("pbr_s6_occlusion_strength", occ_strength, 2, 0, 0, 0)
+  s6_pbr_check(
+    "pbr_s6_occlusion_strength_ibl",
+    occ_strength,
+    2,
+    0,
+    0,
+    @material.PBR_HAS_ENV,
+  )
+
+  let occ_uv2 = pbr_props()
+  occ_uv2.occlusion_strength = 0.5
+  occ_uv2.occlusion_tex_coord = 1
+  occ_uv2._uv2_mask = Some(32)
+  s6_pbr_check(
+    "pbr_s6_occlusion_strength_uv2",
+    occ_uv2,
+    2,
+    @material.MSH_HAS_UV2,
+    32,
+    0,
+  )
+
+  let occ_uv2_tx = pbr_props()
+  occ_uv2_tx.occlusion_tex_coord = 1
+  occ_uv2_tx._uv2_mask = Some(32)
+  let _ = @material.enable_material_uv_transform(
+    @material.Material::Pbr(occ_uv2_tx),
+  )
+  s6_pbr_check(
+    "pbr_s6_uv2_occlusion_tx",
+    occ_uv2_tx,
+    2,
+    @material.MSH_HAS_UV2,
+    32,
+    0,
+  )
+  let occ_split = pbr_props()
+  occ_split.occlusion_texture = Some(dummy_texture())
+  occ_split.occlusion_tex_coord = 0
+  occ_split.occlusion_strength = 0.6
+  let _ = @material.enable_material_uv_transform(
+    @material.Material::Pbr(occ_split),
+  )
+  s6_pbr_check("pbr_s6_occlusion_strength_split", occ_split, 2, 0, 0, 0)
   assert_consumed_s6_ids("pbr_s6_")
 }
 

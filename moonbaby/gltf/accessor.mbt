@@ -55,7 +55,17 @@ fn read_component_checked(
 ) -> Double raise GltfError {
   let size = component_size(component_type)
   if off < 0 || off + size > bytes.length() {
-    raise gltf_fail("glTF: " + what + " out of bounds")
+    raise gltf_fail(
+      "glTF: " +
+      what +
+      " out of bounds (offset " +
+      off.to_string() +
+      ", size " +
+      size.to_string() +
+      ", length " +
+      bytes.length().to_string() +
+      ")",
+    )
   }
   match component_type {
     5120 => {
@@ -102,6 +112,48 @@ fn accessor_component_type_of(
 }
 
 ///|
+fn align4_size(n : Int32) -> Int32 {
+  (n + 3) & -4
+}
+
+///|
+/// Returns `(columns, rows_per_column, column_stride_bytes, element_bytes)`.
+/// Matrix columns in glTF are aligned to 4-byte boundaries (e.g. UBYTE MAT3
+/// occupies 12 bytes, SHORT MAT3 occupies 24 bytes).
+fn accessor_element_layout(
+  meta : Map[String, Json],
+) -> (Int32, Int32, Int32, Int32) raise GltfError {
+  let comp_type = accessor_component_type_of(meta)
+  let comp_size = component_size(comp_type)
+  match accessor_type_name_for(meta) {
+    "MAT2" => {
+      let cs = align4_size(2 * comp_size)
+      (2, 2, cs, 2 * cs)
+    }
+    "MAT3" => {
+      let cs = align4_size(3 * comp_size)
+      (3, 3, cs, 3 * cs)
+    }
+    "MAT4" => {
+      let cs = align4_size(4 * comp_size)
+      (4, 4, cs, 4 * cs)
+    }
+    _ => {
+      let comps = accessor_components_of(meta)
+      (1, comps, comps * comp_size, comps * comp_size)
+    }
+  }
+}
+
+///|
+fn accessor_type_name_for(meta : Map[String, Json]) -> String raise GltfError {
+  match field_str_opt(meta, "type") {
+    Some(t) => t
+    None => raise gltf_fail("glTF: accessor missing type")
+  }
+}
+
+///|
 fn accessor_count_of(meta : Map[String, Json]) -> Int32 raise GltfError {
   match meta.get("count") {
     Some(v) => as_int(v, "accessor.count")
@@ -120,12 +172,15 @@ pub fn resolve_accessor(
   let components = accessor_components_of(meta)
   let component_type = accessor_component_type_of(meta)
   let count = accessor_count_of(meta)
+  let comp_size = component_size(component_type)
+  let (columns, rows_per_col, col_stride, elem_bytes) = accessor_element_layout(
+    meta,
+  )
   let normalized = field_bool_opt(meta, "normalized").unwrap_or(false)
   let values = FixedArray::make(count * components, 0.0)
   match field_index_opt(meta, "bufferView") {
     Some(bv_idx) => {
       let (slice, _, _, stride_raw) = buffer_view_bytes(doc, bv_idx)
-      let elem_bytes = components * component_size(component_type)
       let stride = if stride_raw == 0 { elem_bytes } else { stride_raw }
       if stride < elem_bytes {
         raise gltf_fail("glTF: accessor byteStride smaller than element size")
@@ -133,13 +188,16 @@ pub fn resolve_accessor(
       let acc_offset = field_int_opt(meta, "byteOffset").unwrap_or(0)
       for i in 0..<count {
         let row = acc_offset + i * stride
-        for c in 0..<components {
-          values[i * components + c] = read_component_checked(
-            slice,
-            row + c * component_size(component_type),
-            component_type,
-            "accessor value",
-          )
+        let base_idx = i * components
+        for col in 0..<columns {
+          for r in 0..<rows_per_col {
+            values[base_idx + col * rows_per_col + r] = read_component_checked(
+              slice,
+              row + col * col_stride + r * comp_size,
+              component_type,
+              "accessor value",
+            )
+          }
         }
       }
     }
@@ -183,13 +241,17 @@ pub fn resolve_accessor(
           )
         }
         let target = target_d.to_int()
-        for c in 0..<components {
-          values[target * components + c] = read_component_checked(
-            val_slice,
-            val_offset + (e * components + c) * component_size(component_type),
-            component_type,
-            "sparse value",
-          )
+        let base_idx = target * components
+        let value_base = val_offset + e * elem_bytes
+        for col in 0..<columns {
+          for r in 0..<rows_per_col {
+            values[base_idx + col * rows_per_col + r] = read_component_checked(
+              val_slice,
+              value_base + col * col_stride + r * comp_size,
+              component_type,
+              "sparse value",
+            )
+          }
         }
       }
     }
@@ -219,8 +281,8 @@ pub fn interleave_source(
   let stride = field_int_opt(bv, "byteStride").unwrap_or(0)
   let components = accessor_components_of(meta)
   let component_type = accessor_component_type_of(meta)
-  let elem_bytes = components * component_size(component_type)
-  if stride <= elem_bytes {
+  let (_, _, _, elem_bytes) = accessor_element_layout(meta)
+  if stride < elem_bytes || stride % 4 != 0 {
     return None
   }
   if require_float && component_type != 5126 {
@@ -228,6 +290,9 @@ pub fn interleave_source(
   }
   let offset = field_int_opt(meta, "byteOffset").unwrap_or(0)
   if offset < 0 || offset + elem_bytes > stride {
+    return None
+  }
+  if stride == elem_bytes && offset == 0 {
     return None
   }
   let (slice, _, _, _) = buffer_view_bytes(doc, bv_idx)

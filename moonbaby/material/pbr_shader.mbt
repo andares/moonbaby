@@ -175,6 +175,8 @@ fn pbr_template_ext(
   let has_occlusion_uv2 = (uv2_mask & 32) != 0
   let has_occlusion_split = has_uv_transform &&
     (features2 & PBR2_OCCL_UV_SPLIT) != 0
+  let has_occlusion_uv_transform = has_occlusion_split ||
+    (has_uv_transform && has_occlusion_uv2)
   let uv_var_name = fn(name : String, bit : Int32) {
     if has_uv_transform {
       name + "UV"
@@ -206,7 +208,7 @@ fn pbr_template_ext(
     for f in uv_transform_ubo_fields("orm") {
       extra_material_ubo_fields.push(f)
     }
-    if has_occlusion_split {
+    if has_occlusion_uv_transform {
       for f in uv_transform_ubo_fields("occl") {
         extra_material_ubo_fields.push(f)
       }
@@ -258,7 +260,7 @@ fn pbr_template_ext(
     uv_decl("baseColor", 1) +
     (if has_any_normal { uv_decl("normal", 4) } else { "" }) +
     uv_decl("orm", 2) +
-    (if has_occlusion_split { uv_decl("occl", 0) } else { "" }) +
+    (if has_occlusion_uv_transform { uv_decl("occl", 32) } else { "" }) +
     (if has_emissive_texture { uv_decl("emissive", 8) } else { "" })
   } else {
     ""
@@ -269,8 +271,11 @@ fn pbr_template_ext(
     ""
   }
   let occlusion_override = if has_occlusion_uv2 {
+    let occl_uv = if has_uv_transform { "occlUV" } else { "input.uv2" }
     Some(
-      "let occlusion = textureSample(occlusionTexture, occlusionSampler_, input.uv2).r;",
+      "let occlusion = textureSample(occlusionTexture, occlusionSampler_, " +
+      occl_uv +
+      ").r;",
     )
   } else if has_occlusion_split {
     Some("let occlusion = textureSample(ormTexture, ormSampler, occlUV).r;")
@@ -318,7 +323,10 @@ fn create_pbr_template(
   let has_single_light = light_mode == 1
   let has_multi_light = light_mode == 2
   let has_normal = has(PBR_HAS_NORMAL_MAP)
-  let has_tangent_normal = has_normal && has_mesh(MSH_HAS_TANGENTS)
+  // S6 spec: thin instances use cotangent normal even when tangents exist.
+  let has_tangent_normal = has_normal &&
+    has_mesh(MSH_HAS_TANGENTS) &&
+    !has_mesh(MSH_HAS_THIN_INSTANCES)
   let has_cotangent_normal = has_normal && !has_tangent_normal
   let flat_geometric_normal = !has_normal && has_mesh(MSH_FLAT_NORMAL)
   let has_emissive_texture = has(PBR_HAS_EMISSIVE)
@@ -326,7 +334,13 @@ fn create_pbr_template(
   let has_double_sided = has(PBR_HAS_DOUBLE_SIDED)
   let has_alpha_blend = has(PBR_HAS_ALPHA_BLEND)
   let has_base_color_factor = (features2 & PBR2_HAS_BASE_COLOR_FACTOR) != 0
-  let has_occlusion = has(PBR_HAS_OCCLUSION)
+  let has_reflectance_ext = (features2 & PBR2_HAS_REFLECTANCE_FACTORS) != 0
+  let has_occlusion = has(PBR_HAS_OCCLUSION) && !has_reflectance_ext
+  let template_uv2_mask = if has(PBR_HAS_OCCLUSION) {
+    uv2_mask_value
+  } else {
+    uv2_mask_value - (uv2_mask_value & 32)
+  }
   let has_specular_aa = has(PBR_HAS_SPECULAR_AA)
   let has_uv_transform = (features2 & PBR2_HAS_UV_TRANSFORM) != 0
   let has_vertex_color = has_mesh(MSH_HAS_VERTEX_COLOR)
@@ -335,8 +349,8 @@ fn create_pbr_template(
   let ext = if needs_ext {
     Some(
       pbr_template_ext(
-        has_uv_transform, has_vertex_color, has_uv2, uv2_mask_value, features2, has_normal,
-        has_emissive_texture,
+        has_uv_transform, has_vertex_color, has_uv2, template_uv2_mask, features2,
+        has_normal, has_emissive_texture,
       ),
     )
   } else {
@@ -461,7 +475,12 @@ fn create_pbr_template(
   }
   let normal_scale_mod = match ext {
     Some(e) => e.normal_scale_mod
-    None => ""
+    None =>
+      if has_normal && (features2 & PBR2_HAS_NORMAL_SCALE) != 0 {
+        "let scaledNormal = vec3<f32>(normalMapRaw.xy * material.normalScale, normalMapRaw.z);\n"
+      } else {
+        ""
+      }
   }
   let has_scale_mod = normal_scale_mod.length() > 0
   let normal_ref_tangent = if has_scale_mod {
@@ -523,16 +542,24 @@ fn create_pbr_template(
     Some(e) => e.occlusion_override
     None => None
   }
-  let occlusion_default = match occlusion_override {
-    Some(text) => text
-    None =>
-      if has_occlusion {
-        "var occlusion=orm.r;"
-      } else {
-        "var occlusion=1.0;"
-      }
+  let occlusion_default = if has_reflectance_ext {
+    ""
+  } else {
+    match occlusion_override {
+      Some(text) => text
+      None =>
+        if has_occlusion {
+          "var occlusion=orm.r;"
+        } else {
+          "var occlusion=1.0;"
+        }
+    }
   }
-  let f0_default = "let dielectricF0=material.reflectance;var colorF0=mix(vec3<f32>(dielectricF0),baseColor,metallic);let colorF90=vec3<f32>(1.0);var surfaceAlbedo=baseColor*(1.0-dielectricF0)*(1.0-metallic);"
+  let f0_default = if has_reflectance_ext {
+    ""
+  } else {
+    "let dielectricF0=material.reflectance;var colorF0=mix(vec3<f32>(dielectricF0),baseColor,metallic);let colorF90=vec3<f32>(1.0);var surfaceAlbedo=baseColor*(1.0-dielectricF0)*(1.0-metallic);"
+  }
   let light_structs = pbr_light_structs(max_lights)
   let light_block = if has_multi_light || has_single_light {
     let light_wgsl = if has_multi_light {
@@ -688,6 +715,48 @@ fn pbr_alpha_test_fragment() -> @shader.ShaderFragment {
 }
 
 ///|
+
+///|
+/// Port of upstream `createReflectanceFragment(false, false, false, …)` for
+/// fractional occlusion strength (`mix(1.0, sample, material.occlusionStrength)`).
+fn pbr_reflectance_fragment(
+  has_occlusion_uv2 : Bool,
+  has_occlusion_uv2_transform : Bool,
+  has_occlusion_split : Bool,
+) -> @shader.ShaderFragment {
+  let fragment = @shader.ShaderFragment::new("reflectance")
+  fragment.ubo_fields = Some([
+    @shader.UboField::new("occlusionStrength", @shader.F32),
+    @shader.UboField::new("metallicF0Factor", @shader.F32),
+    @shader.UboField::new("specularWeight", @shader.F32),
+    @shader.UboField::new("_mrPad1", @shader.F32),
+    @shader.UboField::new("metallicReflectanceColor", @shader.Vec3F32),
+    @shader.UboField::new("_mrPad2", @shader.F32),
+  ])
+  let occlusion_sample = if has_occlusion_uv2 {
+    let uv = if has_occlusion_uv2_transform { "occlUV" } else { "input.uv2" }
+    "textureSample(occlusionTexture, occlusionSampler_, " + uv + ").r"
+  } else if has_occlusion_split {
+    "textureSample(ormTexture,ormSampler,occlUV).r"
+  } else {
+    "orm.r"
+  }
+  let f0_code = "var mrFactors=vec4<f32>(material.metallicReflectanceColor,material.metallicF0Factor);var specularWeight=material.specularWeight; let dielectricF0=material.reflectance*mrFactors.a;let surfaceReflectivityColor=mrFactors.rgb;let dielectricColorF0=vec3<f32>(dielectricF0)*surfaceReflectivityColor;let metallicColorF0=baseColor;var colorF0=mix(dielectricColorF0,metallicColorF0,metallic);let colorF90=vec3<f32>(mix(specularWeight,1.0,metallic));let surfaceAlbedo=baseColor*(vec3<f32>(1.0)-vec3<f32>(dielectricF0)*surfaceReflectivityColor)*(1.0-metallic);"
+  fragment.fragment_slots = Some(
+    Map([
+      ("MF", f0_code),
+      (
+        "AT",
+        "var occlusion=mix(1.0," +
+        occlusion_sample +
+        ",material.occlusionStrength);",
+      ),
+    ]),
+  )
+  fragment
+}
+
+///|
 fn pbr_unlit_fragment(has_ibl : Bool) -> @shader.ShaderFragment {
   let fragment = @shader.ShaderFragment::new("unlit")
   if has_ibl {
@@ -824,6 +893,19 @@ pub fn compose_pbr_shader(
   }
   if (features & PBR_HAS_ALPHA_TEST) != 0 {
     fragments.push(pbr_alpha_test_fragment())
+  }
+  if (features2 & PBR2_HAS_REFLECTANCE_FACTORS) != 0 {
+    let has_uv_transform = (features2 & PBR2_HAS_UV_TRANSFORM) != 0
+    let has_occlusion_uv2 = (features & PBR_HAS_OCCLUSION) != 0 &&
+      (mf & MSH_HAS_UV2) != 0 &&
+      (uv2 & 32) != 0
+    fragments.push(
+      pbr_reflectance_fragment(
+        has_occlusion_uv2,
+        has_occlusion_uv2 && has_uv_transform,
+        has_uv_transform && (features2 & PBR2_OCCL_UV_SPLIT) != 0,
+      ),
+    )
   }
   if (sf & PBR_HAS_ENV) != 0 {
     fragments.push(pbr_ibl_fragment((features & PBR_HAS_NORMAL_MAP) != 0))

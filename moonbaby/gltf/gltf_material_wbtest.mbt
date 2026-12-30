@@ -789,7 +789,9 @@ test "collect image/ORM requests and material slot branches" {
     Bytes::make(36, b'\x00'),
   )
   let reqs2 = collect_image_requests(doc2)
-  assert_eq(reqs2.length(), 4)
+  // Distinct MR/occ images come from the ORM composite, not direct uploads.
+  assert_eq(reqs2.length(), 2)
+  assert_true(reqs2[0].key == "0:1:0" && reqs2[1].key == "2:0:0")
   let comps = collect_orm_composite_requests(doc2)
   assert_eq(comps.length(), 1)
   // Same MR/occ image => no composite.

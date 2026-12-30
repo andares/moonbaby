@@ -450,10 +450,10 @@ test "asset build prunes unreachable ORM inputs and rolls back partial GPU resou
     assert_eq(@core.get_container_meshes(container).length(), 1)
     assert_eq(composites.length(), 1)
     // The factor baseColor texture remains; only unused source images are pruned.
-    assert_eq(textures.length(), 1 + occ_coord)
-    if occ_coord == 1 {
-      assert_true(textures.get("1:0:0") is Some(_))
-    }
+    // Both MR and occlusion wrappers sample the composite texture; original
+    // source images are pruned even when occlusion uses UV2.
+    assert_eq(textures.length(), 1)
+    assert_true(textures.get("1:0:0") is None)
   }
 
   // The light error happens after geometry and factor textures were created.

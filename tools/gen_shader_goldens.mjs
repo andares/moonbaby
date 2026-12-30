@@ -65,14 +65,17 @@ async function loadUpstream() {
   const tangentNormal = await imp('material/pbr/fragments/pbr-normal-tangent-wgsl.js');
   const unlit = await imp('material/pbr/fragments/unlit-fragment.js');
   const thinInstance = await imp('shader/fragments/thin-instance-fragment.js');
+  const pbrTemplate = await imp('material/pbr/pbr-template.js');
+  const reflectance = await imp('material/pbr/fragments/reflectance-fragment.js');
   pbrFlags._registerPbrExt(ibl.pbrExt);
   pbrFlags._registerPbrExt(unlit.pbrExt);
+  pbrFlags._registerPbrExt(reflectance.pbrExt);
   return {
     pkg, composer, ubo, roStorage, lightTypes,
     stdPipeline, stdFlags, stdUv,
     pbrCompose, pbrTemplateExt, pbrFlags, pbrMaterial,
     setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent, ibl, stdCube, tm,
-    flatNormal, tangentNormal, unlit, thinInstance,
+    flatNormal, tangentNormal, unlit, thinInstance, pbrTemplate, reflectance,
   };
 }
 
@@ -458,6 +461,122 @@ export function s5PbrCaseSpecs() {
   ];
 }
 
+
+// Composes with upstream createPbrTemplate directly for cases where moonbaby's
+// S6 spec deliberately passes an _ext template option that upstream pbr-compose's
+// `needsExt` gate would otherwise skip. All template/fragment text and layouts
+// still come from pinned upstream modules and composer.
+function composePbrWithTemplateOverrides(upstream, input, templateOverrides) {
+  const { pbrTemplateExt, pbrFlags, setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent, lightTypes, flatNormal, tangentNormal, thinInstance, pbrTemplate, composer } = upstream;
+  const mat = input.mat;
+  if (input.emissive) setEmissive.setPbrEmissive(mat, [0.25, 0.5, 0.75]);
+  if (input.alphaCutoff !== undefined) setAlphaCutoff.setPbrAlphaCutoff(mat, input.alphaCutoff);
+  if (input.uvTransform) enableUv.enableMaterialUvTransform(mat);
+  const { features, features2 } = pbrFlags._computePbrMaterialFeatures(mat);
+  const lights = input.lights ?? 16;
+  lightTypes.setMaxLights(lights);
+  try {
+    const lightMode = input.lightMode;
+    const single = lightMode === 1 ? singleLight[input.singleType] : null;
+    const sceneFeatures = (input.hasEnv ? (1 << 2) : 0) | (input.toneMap ? (1 << 4) : 0);
+    const meshFeatures = input.meshFeatures ?? 0;
+    const uv2Mask = input.uv2Mask ?? 0;
+    const hasNormal = (features & (1 << 0)) !== 0 && (meshFeatures & (1 << 0)) !== 0;
+    const hasCotangent = (features & (1 << 0)) !== 0 && !hasNormal;
+    const _hasAnyNormal = hasNormal || hasCotangent;
+    const _hasUvTransform = (features2 & (1 << 9)) !== 0;
+    const _hasVertexColor = (meshFeatures & (1 << 6)) !== 0;
+    const _hasUv2 = (features2 & (1 << 11)) !== 0 && (meshFeatures & (1 << 7)) !== 0;
+    const ext = input.extOverride !== undefined ? input.extOverride : (_hasUvTransform || _hasVertexColor || _hasUv2 ? pbrTemplateExt.createPbrTemplateExt({
+      _hasUvTransform, _hasVertexColor, _hasUv2, _uv2Mask: uv2Mask, _features2: features2,
+      _hasAnyNormal, _hasEmissiveTexture: (features & (1 << 1)) !== 0, _hasSpecGloss: false,
+    }) : undefined);
+    const template = pbrTemplate.createPbrTemplate({
+      _hasSingleLight: lightMode === 1,
+      _hasMultiLight: lightMode === 2,
+      _singleLightWGSL: single ? single.SINGLE_LIGHT_STRUCTS : '',
+      _singleLightBlock: lightMode === 1 && single ? single.getSingleLightBlock() : '',
+      _multiLightWGSL: multiLight.MULTI_LIGHT_STRUCTS() + multiLight.COMPUTE_PBR_LIGHT,
+      _multiLightLoop: multiLight.getMultiLightLoop(),
+      _tangentNormal: hasNormal ? tangentNormal : undefined,
+      _cotangentNormal: hasCotangent ? cotangent : undefined,
+      _flatGeometricNormal: !_hasAnyNormal && (meshFeatures & (1 << 10)) !== 0,
+      _flatNormalWgsl: flatNormal.FLAT_NORMAL_WGSL,
+      _hasEmissiveTexture: (features & (1 << 1)) !== 0,
+      _specGloss: undefined,
+      _hasDoubleSided: (features & (1 << 8)) !== 0,
+      _hasTonemap: (sceneFeatures & (1 << 4)) !== 0,
+      _fogHelper: '',
+      _fogBlock: '',
+      _toneMappingHelpers: input.toneMap ? upstream.tm.StandardToneMapping.helpersWGSL : '',
+      _toneMappingCall: input.toneMap ? upstream.tm.StandardToneMapping.callWGSL : undefined,
+      _hasAlphaBlend: (features & (1 << 6)) !== 0,
+      _hasSpecularAA: (features & (1 << 17)) !== 0,
+      _hasGammaAlbedo: false,
+      _hasBaseColorFactor: (features2 & (1 << 12)) !== 0,
+      _hasMorph: false,
+      _hasOcclusion: (features & (1 << 15)) !== 0,
+      _hasEmissiveColor: (features & (1 << 21)) !== 0,
+      _hasReflectanceExt: false,
+      _hasIbl: (sceneFeatures & (1 << 2)) !== 0,
+      _ext: ext,
+      _noColorOutput: false,
+      _esmShadowOutput: false,
+      _esmShadowDepthCode: '',
+      ...templateOverrides,
+    });
+    const fragCtx = {
+      _sceneFeatures: sceneFeatures,
+      _lightMode: lightMode,
+      _features: features,
+      _features2: features2,
+      _pi: 0,
+      _meshFeatures: meshFeatures,
+      _uv2Mask: _hasUv2 ? uv2Mask : 0,
+      _hasIbl: (sceneFeatures & (1 << 2)) !== 0,
+      _hasAnyNormal,
+      _hasSpecularAA: (features & (1 << 17)) !== 0,
+    };
+    const frags = [];
+    for (const regExt of pbrFlags._getPbrExts().values()) {
+      if (regExt.frag) {
+        const fr = regExt.frag(fragCtx);
+        if (fr) frags.push(fr);
+      }
+    }
+    if (meshFeatures & (1 << 4)) frags.push(thinInstance.createThinInstanceFragment((meshFeatures & (1 << 5)) !== 0));
+    const composed = frags.reduce((shader, fragment) => fragment._pc ? fragment._pc(shader) : shader, composer.composeShader(template, frags));
+    return composed;
+  } finally {
+    lightTypes.setMaxLights(16);
+  }
+}
+
+function s6NormalScaleOnlyExt(upstream) {
+  return upstream.pbrTemplateExt.createPbrTemplateExt({
+    _hasUvTransform: false, _hasVertexColor: false, _hasUv2: false, _uv2Mask: 0,
+    _features2: 0, _hasAnyNormal: true, _hasEmissiveTexture: false, _hasSpecGloss: false,
+  });
+}
+
+function s6Uv2OcclusionTxExt(upstream) {
+  const t = upstream.pbrTemplateExt.createPbrTemplateExt;
+  const base = t({ _hasUvTransform: true, _hasVertexColor: false, _hasUv2: true, _uv2Mask: 32, _features2: (1 << 9), _hasAnyNormal: false, _hasEmissiveTexture: false, _hasSpecGloss: false });
+  const uv2Orm = t({ _hasUvTransform: true, _hasVertexColor: false, _hasUv2: true, _uv2Mask: 2, _features2: (1 << 9), _hasAnyNormal: false, _hasEmissiveTexture: false, _hasSpecGloss: false });
+  // Extract upstream's exact txfUV(input.uv2, ...) declaration for a UV2-bound channel.
+  const ormDecl = uv2Orm.fragmentPrelude.split(';').filter((s) => s.includes('ormUV=')).map((s) => s + ';').join('');
+  const occlDecl = ormDecl.replace(/ormUV/g, 'occlUV');
+  const occlFields = uv2Orm.extraMaterialUboFields
+    .filter((f) => f._name.startsWith('ormUV'))
+    .map((f) => ({ _name: f._name.replace(/^orm/, 'occl'), _type: f._type }));
+  return {
+    ...base,
+    extraMaterialUboFields: [...base.extraMaterialUboFields, ...occlFields],
+    fragmentPrelude: base.fragmentPrelude + occlDecl,
+    occlusionOverride: base.occlusionOverride.replace('input.uv2', 'occlUV'),
+  };
+}
+
 export function s6StandardCases() {
   return [
     { id: 'std_thin_matrix', features: 0, uvTransform: false, lights: 16, thinColor: false },
@@ -512,6 +631,57 @@ export function s6PbrCaseSpecs() {
     {
       id: 'pbr_s6_thin_color',
       build: () => ({ mat: defaultPbrMat(), lightMode: 2, meshFeatures: MSH_THIN | MSH_INSTANCE_COLOR }),
+    },
+    // S6 spec: thin instances with tangents use cotangent normal. Upstream's
+    // composer chooses cotangent when MSH_HAS_TANGENTS is absent, so feed that
+    // layout to upstream and compare against our thin+tangent compose result.
+    {
+      id: 'pbr_s6_thin_tangent_cotangent',
+      build: () => ({ mat: { ...defaultPbrMat(), normalTexture: {} }, lightMode: 2, meshFeatures: MSH_THIN }),
+    },
+    // S6 spec: normalTexture.scale is honored even without UV2/UVtx/vertexColor.
+    {
+      id: 'pbr_s6_normal_scale_only',
+      custom: (upstream, spec) => {
+        const input = { ...spec.build(), extOverride: s6NormalScaleOnlyExt(upstream) };
+        return composePbrWithTemplateOverrides(upstream, input, {});
+      },
+      build: () => ({ mat: { ...defaultPbrMat(), normalTexture: {}, normalTextureScale: 0.5 }, lightMode: 2 }),
+    },
+    // S6 spec: fractional occlusionTexture.strength uses upstream reflectance fragment.
+    {
+      id: 'pbr_s6_occlusion_strength',
+      build: () => ({ mat: { ...defaultPbrMat(), ormTexture: {}, occlusionStrength: 0.4, _occlStrengthMix: true }, lightMode: 2 }),
+    },
+    {
+      id: 'pbr_s6_occlusion_strength_ibl',
+      build: () => ({ mat: { ...defaultPbrMat(), ormTexture: {}, occlusionStrength: 0.35, _occlStrengthMix: true }, hasEnv: true, lightMode: 2 }),
+    },
+    {
+      id: 'pbr_s6_occlusion_strength_split',
+      build: () => ({
+        mat: { ...defaultPbrMat(), baseColorTexture: {}, occlusionTexture: {}, occlusionStrength: 0.6, _occlStrengthMix: true },
+        uvTransform: true, lightMode: 2,
+      }),
+    },
+    {
+      id: 'pbr_s6_occlusion_strength_uv2',
+      build: () => ({
+        mat: { ...defaultPbrMat(), occlusionStrength: 0.5, _occlStrengthMix: true, _uv2Mask: 32, occlusionTexCoord: 1 },
+        lightMode: 2, meshFeatures: MSH_UV2, uv2Mask: 32,
+      }),
+    },
+    {
+      id: 'pbr_s6_uv2_occlusion_tx',
+      custom: (upstream, spec) => {
+        const input = spec.build();
+        input.extOverride = s6Uv2OcclusionTxExt(upstream);
+        return composePbrWithTemplateOverrides(upstream, input, {});
+      },
+      build: () => ({
+        mat: { ...defaultPbrMat(), _uv2Mask: 32, occlusionTexCoord: 1 },
+        uvTransform: true, lightMode: 2, meshFeatures: MSH_UV2, uv2Mask: 32,
+      }),
     },
   ];
 }
@@ -669,8 +839,7 @@ export async function generate({ write = true } = {}) {
   }
 
   for (const spec of [...pbrCaseSpecs(), ...s5PbrCaseSpecs(), ...s6PbrCaseSpecs()]) {
-    const input = spec.build();
-    const composed = composePbr(upstream, input);
+    const composed = spec.custom ? spec.custom(upstream, spec) : composePbr(upstream, spec.build());
     shaderGoldens.push(goldenEntry(spec.id, composed));
   }
 

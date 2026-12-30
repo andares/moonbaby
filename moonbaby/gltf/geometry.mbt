@@ -22,6 +22,9 @@ pub(all) struct GltfPrimitiveData {
   interleave_position : GltfInterleaveSource?
   interleave_normal : GltfInterleaveSource?
   interleave_uv : GltfInterleaveSource?
+  interleave_tangent : GltfInterleaveSource?
+  interleave_uv2 : GltfInterleaveSource?
+  interleave_color : GltfInterleaveSource?
 }
 
 ///|
@@ -305,35 +308,49 @@ pub fn extract_primitive(
     }
     None => (FixedArray::make(vertex_count * 2, 0.0), None)
   }
-  let uvs2 = match field_index_opt(attrs, "TEXCOORD_1") {
+  let (uvs2, interleave_uv2) = match field_index_opt(attrs, "TEXCOORD_1") {
     Some(u_idx) => {
       let u_vals = accessor_values_checked(doc, u_idx, 2, false)
       if u_vals.count != vertex_count {
         raise gltf_fail("glTF: TEXCOORD_1 count does not match POSITION")
       }
-      Some(normalize_uv_values(u_vals))
+      (
+        Some(normalize_uv_values(u_vals)),
+        if u_vals.component_type == 5126 {
+          interleave_source(doc, u_idx, true)
+        } else {
+          None
+        },
+      )
     }
-    None => None
+    None => (None, None)
   }
-  let tangents = match field_index_opt(attrs, "TANGENT") {
+  let (tangents, interleave_tangent) = match field_index_opt(attrs, "TANGENT") {
     Some(t_idx) => {
       let t_vals = accessor_values_checked(doc, t_idx, 4, true)
       if t_vals.count != vertex_count {
         raise gltf_fail("glTF: TANGENT count does not match POSITION")
       }
-      Some(t_vals.values)
+      (Some(t_vals.values), interleave_source(doc, t_idx, true))
     }
-    None => None
+    None => (None, None)
   }
-  let colors = match field_index_opt(attrs, "COLOR_0") {
+  let (colors, interleave_color) = match field_index_opt(attrs, "COLOR_0") {
     Some(c_idx) => {
       let c_vals = resolve_accessor(doc, c_idx)
       if c_vals.count != vertex_count {
         raise gltf_fail("glTF: COLOR_0 count does not match POSITION")
       }
-      Some(normalize_color_values(c_vals))
+      // Only VEC4 float32 color can be read directly as float32x4 from the
+      // interleaved stride; VEC3 or normalized integer colors are converted.
+      let inter = if c_vals.component_type == 5126 && c_vals.components == 4 {
+        interleave_source(doc, c_idx, true)
+      } else {
+        None
+      }
+      (Some(normalize_color_values(c_vals)), inter)
     }
-    None => None
+    None => (None, None)
   }
   let interleave_position = interleave_source(doc, pos_index, true)
   {
@@ -357,5 +374,8 @@ pub fn extract_primitive(
     interleave_position,
     interleave_normal,
     interleave_uv,
+    interleave_tangent,
+    interleave_uv2,
+    interleave_color,
   }
 }

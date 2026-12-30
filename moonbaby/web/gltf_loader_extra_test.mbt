@@ -197,11 +197,13 @@ test "gltf embedded images, ORM compositing and cleanup paths" {
   assert_true(errs[errs.length() - 1].contains("width/height"))
 
   // Occ bitmap failure after MR bitmap succeeds closes MR and releases textures.
+  // Composite materials skip direct MR/occ uploads, so MR is bitmap 0 and
+  // occlusion is bitmap 1 in this fixture.
   let (eocc, _mocc) = ld_new_engine(0L)
   gltf_install_2d("")
   ld_set_bmp_size(2, 2)
   let bstart = ld_bitmap_count()
-  ld_fail_bitmap_call(bstart + 3)
+  ld_fail_bitmap_call(bstart + 1)
   gltf_load_bytes(eocc, @gltf.fixture_orm_composite, oks, errs)
   assert_true(errs[errs.length() - 1].contains("bitmap decode failed"))
 
@@ -467,25 +469,21 @@ test "gltf disposal during image loads and external buffer races" {
   ld_resolve_bitmap(0)
   let _ = errs
 
-  // Disposal after the two texture bitmaps complete but while the ORM
-  // composite bitmaps are pending.
+  // Disposal while the composited ORM output bitmap is pending. Composite
+  // materials decode MR bitmap, occlusion bitmap, then the composite bitmap.
   let (e2, _m2) = ld_new_engine(0L)
   gltf_install_2d("")
   ld_set_bmp_deferred(true)
   ld_set_bmp_size(2, 2)
   gltf_load_bytes(e2, @gltf.fixture_orm_composite, oks, errs)
   assert_eq(ld_pending_bitmap_count(), 1)
-  ld_resolve_bitmap(0)
+  ld_resolve_bitmap(0) // MR bitmap -> occlusion bitmap requested
   assert_eq(ld_pending_bitmap_count(), 1)
-  ld_resolve_bitmap(0)
+  ld_resolve_bitmap(0) // occlusion bitmap -> composited bitmap requested
   assert_eq(ld_pending_bitmap_count(), 1)
   @core.dispose_engine(e2)
   let before_disp = errs.length()
-  ld_resolve_bitmap(0)
-  assert_eq(ld_pending_bitmap_count(), 1)
-  ld_resolve_bitmap(0)
-  assert_eq(ld_pending_bitmap_count(), 1)
-  ld_resolve_bitmap(0)
+  ld_resolve_bitmap(0) // composited bitmap arrives after engine disposal
   assert_true(errs.length() > before_disp)
   assert_true(errs[errs.length() - 1].contains("disposed"))
   assert_eq(ld_pending_bitmap_count(), 0)

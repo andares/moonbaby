@@ -58,6 +58,17 @@ pub const PBR2_HAS_UNLIT : Int32 = 256
 pub const PBR2_OCCL_UV_SPLIT : Int32 = 268435456
 
 ///|
+/// Upstream reserved bit 10 (`PBR2_HAS_REFLECTANCE_FACTORS`), used by the
+/// upstream reflectance fragment to apply `occlusionStrength` without F0 maps.
+pub const PBR2_HAS_REFLECTANCE_FACTORS : Int32 = 1024
+
+///|
+/// MoonBit spec-required normal-scale bit (S6): emits `scaledNormal` even when
+/// UV transform / vertex color / UV2 are all inactive (upstream gates `_ext` on
+/// those three features only; registered in docs/divergences.md).
+pub const PBR2_HAS_NORMAL_SCALE : Int32 = 128
+
+///|
 pub const PBR_HAS_SPECULAR_AA : Int32 = 131072
 
 ///|

@@ -98,6 +98,7 @@ priv struct AssetBuildState {
   node_map : Map[Int32, @core.TransformNode]
   node_meshes : Map[Int32, Array[@core.Mesh]]
   created_meshes : Array[@core.Mesh]
+  interleave_pool : Map[Int32, @core.InterleavedAllocation]
 }
 
 ///|
@@ -165,6 +166,36 @@ fn geometry_spec_from_primitive(
 }
 
 ///|
+fn extra_interleave_from_primitive(
+  p : GltfPrimitiveData,
+) -> Array[(String, @core.InterleavedAttributeSource)] {
+  let out : Array[(String, @core.InterleavedAttributeSource)] = []
+  let candidates = [
+    ("tangent", p.interleave_tangent),
+    ("uv2", p.interleave_uv2),
+    ("color", p.interleave_color),
+  ]
+  for candidate in candidates {
+    match candidate.1 {
+      Some(src) =>
+        out.push(
+          (
+            candidate.0,
+            @core.InterleavedAttributeSource::{
+              buffer_view_id: src.buffer_view,
+              data: src.slice,
+              stride: src.stride.to_int64(),
+              offset: src.offset.to_int64(),
+            },
+          ),
+        )
+      None => ()
+    }
+  }
+  out
+}
+
+///|
 fn gltf_geometry_for(
   self : AssetBuildState,
   p : GltfPrimitiveData,
@@ -178,6 +209,8 @@ fn gltf_geometry_for(
         self.engine,
         name,
         geometry_spec_from_primitive(p),
+        extra_interleave=extra_interleave_from_primitive(p),
+        interleave_pool=self.interleave_pool,
       )
       self.geometries.set(key, g)
       g
@@ -651,6 +684,7 @@ pub fn build_gltf_asset(
     node_map: Map([]),
     node_meshes: Map([]),
     created_meshes: [],
+    interleave_pool: Map([]),
   }
   errdefer (for mesh in state.created_meshes {
     @core.release_mesh_gpu_for_loader(mesh, engine)

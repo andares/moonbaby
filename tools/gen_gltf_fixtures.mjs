@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Deterministic glTF/GLB fixtures for pure tests, browser tests and demo05.
 // All geometry is synthetic; BoomBox is fetched separately from Khronos.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import {
   encodePngRgba,
@@ -276,6 +278,78 @@ function textureTransformGlb() {
 }
 
 
+// KTX2 container holding a single uncompressed linear R8G8B8A8_UNORM level.
+// Decoded losslessly by the pinned babylon.ktx2Decoder.js UncompressedRGBA32Transcoder.
+export function buildKtx2Rgba8(width, height, rgba) {
+  const pixelBytes = width * height * 4;
+  if (rgba.length !== pixelBytes) throw new Error('buildKtx2Rgba8: bad RGBA byte length');
+  const headerSize = 80;
+  const levelIndexSize = 24;
+  const descBlockSize = 24 + 16 * 4;
+  const dfdSize = 4 + descBlockSize;
+  const dfdOffset = headerSize + levelIndexSize;
+  const kvdOffset = dfdOffset + dfdSize;
+  const kvdEntry = Buffer.from('KTXwriter\0moonbaby synthetic RGBA8\0', 'utf8');
+  const kvdSize = 4 + kvdEntry.length + ((4 - (kvdEntry.length % 4)) % 4);
+  const dataOffset = (kvdOffset + kvdSize + 7) & ~7;
+  const out = Buffer.alloc(dataOffset + pixelBytes);
+  Buffer.from([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]).copy(out, 0);
+  out.writeUInt32LE(37, 12); // VK_FORMAT_R8G8B8A8_UNORM
+  out.writeUInt32LE(1, 16); // typeSize
+  out.writeUInt32LE(width, 20);
+  out.writeUInt32LE(height, 24);
+  out.writeUInt32LE(0, 28); // pixelDepth
+  out.writeUInt32LE(0, 32); // layerCount
+  out.writeUInt32LE(1, 36); // faceCount
+  out.writeUInt32LE(1, 40); // levelCount
+  out.writeUInt32LE(0, 44); // supercompressionScheme = None
+  out.writeUInt32LE(dfdOffset, 48);
+  out.writeUInt32LE(dfdSize, 52);
+  out.writeUInt32LE(kvdOffset, 56);
+  out.writeUInt32LE(kvdSize, 60);
+  out.writeBigUInt64LE(0n, 64); // sgdByteOffset
+  out.writeBigUInt64LE(0n, 72); // sgdByteLength
+  out.writeBigUInt64LE(BigInt(dataOffset), 80);
+  out.writeBigUInt64LE(BigInt(pixelBytes), 88);
+  out.writeBigUInt64LE(BigInt(pixelBytes), 96);
+
+  out.writeUInt32LE(dfdSize, dfdOffset);
+  const d = dfdOffset + 4;
+  out.writeUInt16LE(0, d); // vendorId
+  out.writeUInt16LE(0, d + 2); // descriptorType = KHR_DF_KHR
+  out.writeUInt16LE(2, d + 4); // versionNumber = 2
+  out.writeUInt16LE(descBlockSize, d + 6);
+  out.set([1, 1, 1, 0], d + 8); // RGBSDA, BT709, linear, flags=0
+  out.set([0, 0, 0, 0], d + 12); // texelBlockDimension (1x1x1x1 minus 1)
+  out.set([4, 0, 0, 0, 0, 0, 0, 0], d + 16); // bytesPlane
+  const channels = [0, 1, 2, 15];
+  for (let i = 0; i < 4; i++) {
+    const s = d + 24 + i * 16;
+    out.writeUInt16LE(i * 8, s); // bitOffset
+    out.writeUInt8(7, s + 2); // bitLength minus 1 = 7
+    out.writeUInt8(channels[i], s + 3); // channelType
+    out.writeUInt32LE(0, s + 8); // sampleLower
+    out.writeUInt32LE(255, s + 12); // sampleUpper
+  }
+
+  out.writeUInt32LE(kvdEntry.length, kvdOffset);
+  kvdEntry.copy(out, kvdOffset + 4);
+  Buffer.from(rgba.buffer, rgba.byteOffset, rgba.byteLength).copy(out, dataOffset);
+  return out;
+}
+
+// Distinct 2x2 linear RGBA samples for KTX2 ORM compositing:
+// MR G (roughness) != B (metallic) everywhere; occlusion R replaces MR R and
+// differs from both composited G and B at every pixel.
+export const ORM_MR_RGBA = Object.freeze([
+  16, 64, 208, 255, 24, 128, 180, 255,
+  32, 192, 96, 255, 40, 230, 40, 255,
+]);
+export const ORM_OCC_RGBA = Object.freeze([
+  210, 11, 222, 255, 150, 22, 233, 255,
+  95, 33, 244, 255, 50, 44, 205, 255,
+]);
+
 function ormCompositeGlb(ktx2) {
   const g = cubeGeometry();
   const png0 = encodePngRgba(2, 2, new Uint8Array([
@@ -286,8 +360,8 @@ function ormCompositeGlb(ktx2) {
     40, 255, 40, 255, 255, 40, 40, 255,
     40, 40, 255, 255, 255, 255, 255, 255,
   ]));
-  const img0 = ktx2 ? Buffer.from([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb]) : png0;
-  const img1 = ktx2 ? Buffer.from([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 1]) : png1;
+  const img0 = ktx2 ? buildKtx2Rgba8(2, 2, Uint8Array.from(ORM_MR_RGBA)) : png0;
+  const img1 = ktx2 ? buildKtx2Rgba8(2, 2, Uint8Array.from(ORM_OCC_RGBA)) : png1;
   const parts = [g.pos, g.norm, g.uv, g.idx, img0, img1];
   const offsets = [];
   let len = 0;
@@ -351,6 +425,285 @@ function basisuGlb() {
   return makeGlb(json, bin);
 }
 
+// 4x4 lossless WebP (VP8L) of four 2x2 color quadrants, encoded offline once with
+// Pillow/libwebp (lossless=True, method=6, exact=True) and embedded as constant
+// bytes so generation never needs Python or network access.
+export const WEBP_TEXTURE_BASE64 =
+  'UklGRjQAAABXRUJQVlA4TCcAAAAvA8AAAIVAgNjRJNuSCYEAcaJIswRNAgFiQpYmD477HwSRZft+GA4A';
+const WEBP_QUADRANT_PIXELS = [
+  [230, 40, 60, 255],
+  [30, 210, 80, 255],
+  [40, 90, 235, 255],
+  [240, 210, 30, 255],
+];
+
+export function webpTextureBytes() {
+  const b = Buffer.from(WEBP_TEXTURE_BASE64, 'base64');
+  if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WEBP' ||
+      b.toString('ascii', 12, 16) !== 'VP8L' || b.readUInt32LE(4) + 8 !== b.length) {
+    throw new Error('embedded WebP fixture is not a valid RIFF/WEBP VP8L container');
+  }
+  return b;
+}
+
+function webpQuadrantRgba() {
+  const out = new Uint8Array(4 * 4 * 4);
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      const c = WEBP_QUADRANT_PIXELS[(y >> 1) * 2 + (x >> 1)];
+      out.set(c, (y * 4 + x) * 4);
+    }
+  }
+  return out;
+}
+
+function cubeGlb({
+  parts = [],
+  materials,
+  textures = [],
+  images = [],
+  nodes,
+  extensionsUsed = [],
+  rootJson = {},
+  extraAccessors = [],
+  meshAttrs = { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 },
+}) {
+  const g = cubeGeometry();
+  const allParts = [g.pos, g.norm, g.uv, g.idx, ...parts];
+  const offsets = [];
+  let len = 0;
+  for (const p of allParts) { offsets.push(len); len += align4(p.length); }
+  const bin = Buffer.alloc(len);
+  allParts.forEach((p, i) => p.copy(bin, offsets[i]));
+  const json = {
+    asset: { version: '2.0' },
+    ...(extensionsUsed.length ? { extensionsUsed } : {}),
+    scene: 0,
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    nodes,
+    meshes: [{ primitives: [{ attributes: meshAttrs, indices: 3, material: 0 }] }],
+    materials,
+    ...(textures.length ? { textures } : {}),
+    ...(images.length ? { images } : {}),
+    accessors: [
+      accessor(0, 5126, 24, 'VEC3'),
+      accessor(1, 5126, 24, 'VEC3'),
+      accessor(2, 5126, 24, 'VEC2'),
+      accessor(3, 5123, 36, 'SCALAR'),
+      ...extraAccessors,
+    ],
+    bufferViews: allParts.map((p, i) => ({ buffer: 0, byteOffset: offsets[i], byteLength: p.length })),
+    buffers: [{ byteLength: bin.length }],
+    ...rootJson,
+  };
+  return makeGlb(json, bin);
+}
+
+function webpGlb() {
+  const fallbackPng = encodePngRgba(4, 4, webpQuadrantRgba());
+  return cubeGlb({
+    parts: [webpTextureBytes(), fallbackPng],
+    extensionsUsed: ['EXT_texture_webp'],
+    materials: [{
+      name: 'WebpMat',
+      pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.0, roughnessFactor: 0.8 },
+    }],
+    textures: [{ source: 1, extensions: { EXT_texture_webp: { source: 0 } } }],
+    images: [{ bufferView: 4, mimeType: 'image/webp' }, { bufferView: 5, mimeType: 'image/png' }],
+    nodes: [{ name: 'WebpCube', mesh: 0 }],
+  });
+}
+
+function emissiveStrengthGlb() {
+  const emissivePng = encodePngRgba(4, 4, new Uint8Array([
+    255, 40, 220, 255, 40, 230, 255, 255, 255, 40, 220, 255, 40, 230, 255, 255,
+    40, 230, 255, 255, 255, 40, 220, 255, 40, 230, 255, 255, 255, 40, 220, 255,
+    255, 40, 220, 255, 40, 230, 255, 255, 255, 40, 220, 255, 40, 230, 255, 255,
+    40, 230, 255, 255, 255, 40, 220, 255, 40, 230, 255, 255, 255, 40, 220, 255,
+  ]));
+  return cubeGlb({
+    parts: [emissivePng],
+    extensionsUsed: ['KHR_materials_emissive_strength'],
+    materials: [{
+      name: 'EmissiveStrengthMat',
+      pbrMetallicRoughness: { baseColorFactor: [0.1, 0.1, 0.12, 1], metallicFactor: 0.0, roughnessFactor: 0.8 },
+      emissiveTexture: { index: 0 },
+      emissiveFactor: [1.0, 0.75, 0.5],
+      extensions: { KHR_materials_emissive_strength: { emissiveStrength: 3.5 } },
+    }],
+    textures: [{ source: 0 }],
+    images: [{ bufferView: 4, mimeType: 'image/png' }],
+    nodes: [{ name: 'EmissiveCube', mesh: 0 }],
+  });
+}
+
+function unlitGlb() {
+  return cubeGlb({
+    extensionsUsed: ['KHR_materials_unlit'],
+    materials: [{
+      name: 'UnlitMat',
+      pbrMetallicRoughness: { baseColorFactor: [0.2, 0.7, 0.9, 1.0], metallicFactor: 0.0, roughnessFactor: 1.0 },
+      extensions: { KHR_materials_unlit: {} },
+    }],
+    nodes: [{ name: 'UnlitCube', mesh: 0 }],
+  });
+}
+
+function punctualLightsGlb() {
+  return cubeGlb({
+    extensionsUsed: ['KHR_lights_punctual'],
+    materials: [{
+      name: 'LitReceiverMat',
+      pbrMetallicRoughness: { baseColorFactor: [0.7, 0.7, 0.72, 1], metallicFactor: 0.1, roughnessFactor: 0.6 },
+    }],
+    nodes: [
+      { name: 'LightRig', translation: [1.0, 2.0, -3.0], rotation: [0, 0.3826834, 0, 0.9238795], children: [1, 2, 3] },
+      { name: 'PointNode', translation: [0, 1.5, 0], extensions: { KHR_lights_punctual: { light: 0 } } },
+      { name: 'DirectionalNode', rotation: [0.2, 0, 0, 0.9797959], extensions: { KHR_lights_punctual: { light: 1 } } },
+      { name: 'SpotNode', translation: [0, 3.0, 2.0], extensions: { KHR_lights_punctual: { light: 2 } } },
+      { name: 'ReceiverMesh', mesh: 0, translation: [0, -1.0, 0] },
+    ],
+    rootJson: {
+      scenes: [{ nodes: [0, 4] }],
+      extensions: {
+        KHR_lights_punctual: {
+          lights: [
+            { name: 'RigPoint', type: 'point', color: [1.0, 0.5, 0.25], intensity: 8.0, range: 20.0 },
+            { name: 'RigDirectional', type: 'directional', color: [0.8, 0.9, 1.0], intensity: 2.0, range: 60.0 },
+            {
+              name: 'RigSpot',
+              type: 'spot',
+              color: [0.25, 1.0, 0.4],
+              intensity: 15.0,
+              range: 30.0,
+              spot: { innerConeAngle: 0.25, outerConeAngle: 0.75 },
+            },
+          ],
+        },
+      },
+    },
+  });
+}
+
+function nodeVisibilityGlb() {
+  return cubeGlb({
+    extensionsUsed: ['KHR_node_visibility'],
+    materials: [{
+      name: 'VisibilityMat',
+      pbrMetallicRoughness: { baseColorFactor: [0.5, 0.65, 0.85, 1], metallicFactor: 0.0, roughnessFactor: 0.7 },
+    }],
+    nodes: [
+      { name: 'HiddenParent', children: [1], extensions: { KHR_node_visibility: { visible: false } } },
+      { name: 'InheritedChildMesh', mesh: 0, translation: [1.0, 0, 0] },
+      { name: 'VisibleSiblingMesh', mesh: 0, translation: [-1.0, 0, 0] },
+    ],
+    rootJson: { scenes: [{ nodes: [0, 2] }] },
+  });
+}
+
+function textureTransformUv2Glb() {
+  const u0 = cubeGeometry().uv;
+  const uv1 = new Float32Array(24 * 2);
+  for (let i = 0; i < 24; i++) {
+    uv1[i * 2] = u0[i * 2 + 1];
+    uv1[i * 2 + 1] = u0[i * 2];
+  }
+  const basePng = encodePngRgba(4, 4, new Uint8Array([
+    240, 40, 30, 255, 40, 220, 30, 255, 240, 40, 30, 255, 40, 220, 30, 255,
+    40, 220, 30, 255, 240, 40, 30, 255, 40, 220, 30, 255, 240, 40, 30, 255,
+    240, 40, 30, 255, 40, 220, 30, 255, 240, 40, 30, 255, 40, 220, 30, 255,
+    40, 220, 30, 255, 240, 40, 30, 255, 40, 220, 30, 255, 240, 40, 30, 255,
+  ]));
+  const occPng = encodePngRgba(2, 2, new Uint8Array([
+    200, 20, 20, 255, 160, 20, 20, 255,
+    120, 20, 20, 255, 80, 20, 20, 255,
+  ]));
+  return cubeGlb({
+    parts: [Buffer.from(uv1.buffer), basePng, occPng],
+    extensionsUsed: ['KHR_texture_transform'],
+    materials: [{
+      name: 'TextureTransformUv2Mat',
+      pbrMetallicRoughness: {
+        baseColorTexture: {
+          index: 0,
+          texCoord: 0,
+          extensions: { KHR_texture_transform: { offset: [0.2, 0.1], scale: [1.5, 0.5], rotation: 0.3, texCoord: 1 } },
+        },
+        metallicFactor: 0.0,
+        roughnessFactor: 0.8,
+      },
+      occlusionTexture: {
+        index: 1,
+        texCoord: 1,
+        strength: 0.75,
+        extensions: { KHR_texture_transform: { offset: [0.1, 0.3], scale: [0.75, 1.25], rotation: -0.25 } },
+      },
+    }],
+    textures: [{ source: 0 }, { source: 1 }],
+    images: [{ bufferView: 5, mimeType: 'image/png' }, { bufferView: 6, mimeType: 'image/png' }],
+    meshAttrs: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2, TEXCOORD_1: 4 },
+    extraAccessors: [accessor(4, 5126, 24, 'VEC2')],
+    nodes: [{ name: 'Uv2TransformCube', mesh: 0 }],
+  });
+}
+
+
+function normalScaleGlb() {
+  const normPng = encodePngRgba(4, 4, Uint8Array.from(Array.from({ length: 16 }, () => [150, 130, 240, 255]).flat()));
+  return cubeGlb({
+    parts: [normPng],
+    materials: [{
+      name: 'NormalScaleOnlyMat',
+      pbrMetallicRoughness: { baseColorFactor: [0.85, 0.3, 0.2, 1], metallicFactor: 0.0, roughnessFactor: 0.7 },
+      normalTexture: { index: 0, scale: 0.35 },
+    }],
+    textures: [{ source: 0 }],
+    images: [{ bufferView: 4, mimeType: 'image/png' }],
+    nodes: [{ name: 'NormalScaleCube', mesh: 0 }],
+  });
+}
+
+function badLightGlb() {
+  return cubeGlb({
+    extensionsUsed: ['KHR_lights_punctual'],
+    materials: [{
+      name: 'RollbackMat',
+      pbrMetallicRoughness: { baseColorFactor: [0.6, 0.3, 0.2, 1.0], metallicFactor: 0.1, roughnessFactor: 0.5 },
+    }],
+    nodes: [
+      { name: 'ValidMeshBeforeBadLight', mesh: 0, translation: [0, 0, 0] },
+      { name: 'InvalidLightNode', translation: [0, 2, 0], extensions: { KHR_lights_punctual: { light: 0 } } },
+    ],
+    rootJson: {
+      extensions: { KHR_lights_punctual: { lights: [{ name: 'BrokenLight', type: 'area', intensity: 1.0 }] } },
+    },
+  });
+}
+
+export const FIXTURE_SPECS = [
+  { key: 'core_triangle', file: 'core-triangle.glb', constName: 'fixture_core_triangle', kind: 'glb', note: 'minimal indexed triangle with PBR factors' },
+  { key: 'interleaved_quad', file: 'interleaved-quad.glb', constName: 'fixture_interleaved_quad', kind: 'glb', note: 'interleaved vertex buffer quad' },
+  { key: 'sparse_triangle', file: 'sparse-triangle.glb', constName: 'fixture_sparse_triangle', kind: 'glb', note: 'sparse accessor position overrides' },
+  { key: 'instancing', file: 'instancing.glb', constName: 'fixture_instancing', kind: 'glb', note: '`EXT_mesh_gpu_instancing` 3x3 cube translations' },
+  { key: 'texture_transform', file: 'texture-transform.glb', constName: 'fixture_texture_transform', kind: 'glb', note: '`KHR_texture_transform` on baseColor + UV2 occlusion' },
+  { key: 'basisu', file: 'basisu.glb', constName: 'fixture_basisu', kind: 'glb', note: 'embeds S5 UASTC KTX2 bytes (`demo/assets/environment/ktx2/color-uastc.ktx2`)' },
+  { key: 'orm_composite', file: 'orm-composite.glb', constName: 'fixture_orm_composite', kind: 'glb', note: 'PNG metallic-roughness + occlusion ORM composite pair' },
+  { key: 'orm_composite_ktx2', file: 'orm-composite-ktx2.glb', constName: 'fixture_orm_composite_ktx2', kind: 'glb', note: 'KTX2 (`KHR_texture_basisu`) ORM composite pair; two distinct uncompressed RGBA8 KTX2 containers verified against pinned `babylon.ktx2Decoder.js`' },
+  { key: 'external_gltf', file: 'external.gltf', constName: 'fixture_external_gltf', kind: 'json', note: 'external `.gltf` JSON referencing `external0.bin`, `external1.bin` and `external.png`' },
+  { key: 'external0_bin', file: 'external0.bin', constName: 'fixture_external0_bin', kind: 'bin', note: 'first external vertex buffer' },
+  { key: 'external1_bin', file: 'external1.bin', constName: 'fixture_external1_bin', kind: 'bin', note: 'second external index buffer' },
+  { key: 'external_png', file: 'external.png', constName: 'fixture_external_png', kind: 'png', note: 'external baseColor PNG texture' },
+  { key: 'texture_webp', file: 'texture.webp', constName: 'fixture_texture_webp', kind: 'webp', note: '4x4 lossless WebP (VP8L) quadrant pattern' },
+  { key: 'webp', file: 'webp.glb', constName: 'fixture_webp', kind: 'glb', note: '`EXT_texture_webp` baseColor texture (WebP image 0 + PNG fallback image 1)' },
+  { key: 'emissive_strength', file: 'emissive-strength.glb', constName: 'fixture_emissive_strength', kind: 'glb', note: '`emissiveTexture` + `emissiveFactor` + `KHR_materials_emissive_strength` (strength 3.5)' },
+  { key: 'unlit', file: 'unlit.glb', constName: 'fixture_unlit', kind: 'glb', note: '`KHR_materials_unlit` with `baseColorFactor`' },
+  { key: 'punctual_lights', file: 'punctual-lights.glb', constName: 'fixture_punctual_lights', kind: 'glb', note: '`KHR_lights_punctual` point/directional/spot lights under a parent node with `KHR_lights_punctual` light references' },
+  { key: 'node_visibility', file: 'node-visibility.glb', constName: 'fixture_node_visibility', kind: 'glb', note: 'parent `KHR_node_visibility` `visible:false` with inheriting child mesh plus visible sibling mesh' },
+  { key: 'texture_transform_uv2', file: 'texture-transform-uv2.glb', constName: 'fixture_texture_transform_uv2', kind: 'glb', note: '`KHR_texture_transform` `texCoord` override to UV1 on baseColor plus UV1 occlusion transform' },
+  { key: 'normal_scale', file: 'normal-scale.glb', constName: 'fixture_normal_scale', kind: 'glb', note: '`normalTexture.scale` 0.35 without UV transform/UV2/vertex color (S6 spec normal scale path)' },
+  { key: 'bad_light', file: 'bad-light.glb', constName: 'fixture_bad_light', kind: 'glb', note: 'intentional error fixture: valid mesh/material before an invalid punctual light `type:"area"` (rollback test)' },
+];
+
 export function buildGltfFixtures() {
   const ext = externalPair(encodePngRgba(2, 2, new Uint8Array([
     255, 40, 40, 255, 40, 255, 40, 255,
@@ -369,74 +722,149 @@ export function buildGltfFixtures() {
     external0_bin: ext.b0,
     external1_bin: ext.b1,
     external_png: ext.png,
+    texture_webp: webpTextureBytes(),
+    webp: webpGlb(),
+    emissive_strength: emissiveStrengthGlb(),
+    unlit: unlitGlb(),
+    punctual_lights: punctualLightsGlb(),
+    node_visibility: nodeVisibilityGlb(),
+    texture_transform_uv2: textureTransformUv2Glb(),
+    normal_scale: normalScaleGlb(),
+    bad_light: badLightGlb(),
   };
 }
 
-function writeAll() {
+export function readGlbChunks(glb) {
+  const b = Buffer.from(glb);
+  if (b.length < 20 || b.readUInt32LE(0) !== 0x46546c67 || b.readUInt32LE(4) !== 2 || b.readUInt32LE(8) !== b.length) {
+    throw new Error('readGlbChunks: invalid GLB header or length');
+  }
+  const jsonLen = b.readUInt32LE(12);
+  if (b.readUInt32LE(16) !== 0x4e4f534a) throw new Error('readGlbChunks: missing JSON chunk');
+  const json = JSON.parse(b.subarray(20, 20 + jsonLen).toString('utf8'));
+  const binOff = 20 + jsonLen;
+  const binLen = b.readUInt32LE(binOff);
+  if (b.readUInt32LE(binOff + 4) !== 0x004e4942 || binOff + 8 + binLen > b.length) {
+    throw new Error('readGlbChunks: invalid BIN chunk');
+  }
+  return { json, bin: b.subarray(binOff + 8, binOff + 8 + binLen) };
+}
+
+export function glbImageBytes(glb, imageIndex) {
+  const { json, bin } = readGlbChunks(glb);
+  const view = json.bufferViews[json.images[imageIndex].bufferView];
+  const start = view.byteOffset || 0;
+  return Buffer.from(bin.subarray(start, start + view.byteLength));
+}
+
+function assertKtx2DecodedExact(label, dec, expected) {
+  const okMeta = !dec.errors && dec.width === 2 && dec.height === 2 && dec.transcodedFormat === 32856;
+  const pixels = dec.mipmaps.length === 1 ? Buffer.from(dec.mipmaps[0].data) : null;
+  if (!okMeta || !pixels || !pixels.equals(Buffer.from(expected))) {
+    throw new Error(`real KTX2 decoder ${label} mismatch: ${JSON.stringify({ w: dec.width, h: dec.height, fmt: dec.transcodedFormat, errors: dec.errors })}`);
+  }
+}
+
+// Verifies both KTX2 images embedded in orm-composite-ktx2.glb with the real,
+// pinned Babylon KTX2 decoder (pure-JS UncompressedRGBA32Transcoder path, no WASM
+// or network required). Throws on any mismatch.
+export async function verifyOrmKtx2Fixture(glbBytes) {
+  const require = createRequire(import.meta.url);
+  const K = require(path.join(root, 'demo/assets/ktx2-decoder/babylon.ktx2Decoder.js'));
+  const { json } = readGlbChunks(glbBytes);
+  if (json.images.length !== 2 || json.images.some((img) => img.mimeType !== 'image/ktx2')) {
+    throw new Error('orm_composite_ktx2 must contain exactly two image/ktx2 images');
+  }
+  const ktxA = glbImageBytes(glbBytes, 0);
+  const ktxB = glbImageBytes(glbBytes, 1);
+  if (Buffer.compare(ktxA, ktxB) === 0) throw new Error('KTX2 MR and occlusion containers must be distinct');
+  const decoder = new K.KTX2Decoder();
+  const caps = { astc: false, bptc: false, s3tc: false, pvrtc: false, etc2: false, etc1: false };
+  const decA = await decoder.decode(new Uint8Array(ktxA), caps, { forceRGBA: true });
+  const decB = await decoder.decode(new Uint8Array(ktxB), caps, { forceRGBA: true });
+  assertKtx2DecodedExact('MR', decA, ORM_MR_RGBA);
+  assertKtx2DecodedExact('occ', decB, ORM_OCC_RGBA);
+  for (let p = 0; p < 4; p++) {
+    const mrG = decA.mipmaps[0].data[p * 4 + 1];
+    const mrB = decA.mipmaps[0].data[p * 4 + 2];
+    const compR = decB.mipmaps[0].data[p * 4]; // compositeOrm replaces R with occlusion R
+    if (mrG === mrB || compR === mrG || compR === mrB) {
+      throw new Error(`ORM channel values not distinct at pixel ${p}: R=${compR} G=${mrG} B=${mrB}`);
+    }
+  }
+  return {
+    transcoder: decA.transcoderName,
+    transcodedFormat: decA.transcodedFormat,
+    width: decA.width,
+    height: decA.height,
+    ktxBytes: [ktxA.length, ktxB.length],
+  };
+}
+
+function buildSourcesMd(dir) {
+  const boomboxPath = path.join(dir, 'boombox.glb');
+  let boomboxSize = 10614184;
+  let boomboxSha = 'f8b918445ebdd006768232205a62f5182d2208ca57f84c6ccc084943c0bc8f15';
+  if (fs.existsSync(boomboxPath)) {
+    const b = fs.readFileSync(boomboxPath);
+    boomboxSize = b.length;
+    boomboxSha = crypto.createHash('sha256').update(b).digest('hex');
+  }
+  const fileLines = FIXTURE_SPECS
+    .filter((s) => s.key !== 'basisu' || fs.existsSync(path.join(dir, 'basisu.glb')))
+    .map((s) => `- \`${s.file}\` — ${s.note}.`);
+  return [
+    '# glTF test & demo asset sources',
+    '',
+    '## Generated synthetic fixtures',
+    '',
+    'Every file listed below (and this `SOURCES.md`) is generated deterministically and offline by',
+    '`tools/gen_gltf_fixtures.mjs`; the generator never modifies `boombox.glb` or `LICENSE.boombox.md`.',
+    'The same fixtures are embedded as MoonBit `Bytes` constants in',
+    '`moonbaby/gltf/generated_gltf_fixtures.mbt`. `texture.webp` is a lossless VP8L WebP encoded once',
+    'offline (Pillow/libwebp) and embedded as constant bytes; `orm-composite-ktx2.glb` embeds two',
+    'uncompressed RGBA8 KTX2 containers verified with the pinned `demo/assets/ktx2-decoder/babylon.ktx2Decoder.js`.',
+    '',
+    ...fileLines,
+    '- `SOURCES.md` — this provenance manifest.',
+    '',
+    '## BoomBox model (fetched, not generated)',
+    '- Files: `boombox.glb` and `LICENSE.boombox.md` (local license file copied from upstream `Models/BoomBox/LICENSE.md`).',
+    '- Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/BoomBox',
+    '- License: CC0 1.0 Universal (`LICENSE.boombox.md`; https://github.com/KhronosGroup/glTF-Sample-Assets/blob/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/BoomBox/LICENSE.md)',
+    `- Size: ${boomboxSize} bytes`,
+    `- SHA-256: \`${boomboxSha}\``,
+    '- Fetched by `tools/fetch_demo_assets.sh`; runtime/CI never accesses the network.',
+    '',
+  ].join('\n');
+}
+
+async function writeAll() {
   const fixtures = buildGltfFixtures();
+  const ktxSummary = await verifyOrmKtx2Fixture(fixtures.orm_composite_ktx2);
   const dir = path.join(root, 'demo/assets/gltf');
   fs.mkdirSync(dir, { recursive: true });
-  const fileNames = {
-    core_triangle: 'core-triangle.glb',
-    interleaved_quad: 'interleaved-quad.glb',
-    sparse_triangle: 'sparse-triangle.glb',
-    instancing: 'instancing.glb',
-    texture_transform: 'texture-transform.glb',
-    basisu: 'basisu.glb',
-    orm_composite: 'orm-composite.glb',
-    orm_composite_ktx2: 'orm-composite-ktx2.glb',
-    external_gltf: 'external.gltf',
-    external0_bin: 'external0.bin',
-    external1_bin: 'external1.bin',
-    external_png: 'external.png',
-  };
-  for (const [key, name] of Object.entries(fileNames)) {
-    if (fixtures[key]) fs.writeFileSync(path.join(dir, name), fixtures[key]);
+  for (const spec of FIXTURE_SPECS) {
+    if (fixtures[spec.key]) fs.writeFileSync(path.join(dir, spec.file), fixtures[spec.key]);
   }
   const lines = [
     '// Generated by tools/gen_gltf_fixtures.mjs — DO NOT EDIT.',
     '// Deterministic synthetic glTF/GLB fixtures for pure wasm-gc/js tests.',
-    '',
   ];
-  const constNames = {
-    core_triangle: 'fixture_core_triangle',
-    interleaved_quad: 'fixture_interleaved_quad',
-    sparse_triangle: 'fixture_sparse_triangle',
-    instancing: 'fixture_instancing',
-    texture_transform: 'fixture_texture_transform',
-    basisu: 'fixture_basisu',
-    orm_composite: 'fixture_orm_composite',
-    orm_composite_ktx2: 'fixture_orm_composite_ktx2',
-    external_gltf: 'fixture_external_gltf',
-    external0_bin: 'fixture_external0_bin',
-    external1_bin: 'fixture_external1_bin',
-    external_png: 'fixture_external_png',
-  };
-  for (const [key, name] of Object.entries(constNames)) {
-    if (!fixtures[key]) continue;
-    lines.push('///|');
-    lines.push(`pub let ${name} : Bytes = ${moonbitBytesLiteral(fixtures[key])}`);
+  for (const spec of FIXTURE_SPECS) {
+    if (!fixtures[spec.key]) continue;
     lines.push('');
+    lines.push('///|');
+    lines.push(`pub let ${spec.constName} : Bytes = ${moonbitBytesLiteral(fixtures[spec.key])}`);
   }
-  fs.writeFileSync(path.join(root, 'moonbaby/gltf/generated_gltf_fixtures.mbt'), formatMoonBitText(lines.join('\n')));
-  fs.writeFileSync(path.join(dir, 'SOURCES.md'), `# glTF test & demo asset sources
-
-## Generated synthetic fixtures
-\`core-triangle.glb\`, \`interleaved-quad.glb\`, \`sparse-triangle.glb\`, \`instancing.glb\`,
-\`texture-transform.glb\`, \`basisu.glb\`, \`external.gltf\`, \`external0.bin\`,
-\`external1.bin\` and \`external.png\` are generated deterministically offline by
-\`tools/gen_gltf_fixtures.mjs\`. \`basisu.glb\` embeds the S5 UASTC fixture bytes.
-
-## BoomBox.glb
-- Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/BoomBox
-- License: CC0 1.0 Universal (https://github.com/KhronosGroup/glTF-Sample-Assets/blob/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/BoomBox/LICENSE.md)
-- Size: 10614184 bytes
-- SHA-256: \`f8b918445ebdd006768232205a62f5182d2208ca57f84c6ccc084943c0bc8f15\`
-- Fetched by \`tools/fetch_demo_assets.sh\`; runtime/CI never accesses the network.
-`);
+  const formatted = formatMoonBitText(lines.join('\n'));
+  const mbtText = formatted.replace(/\s+$/u, '') + '\n';
+  fs.writeFileSync(path.join(root, 'moonbaby/gltf/generated_gltf_fixtures.mbt'), mbtText);
+  fs.writeFileSync(path.join(dir, 'SOURCES.md'), buildSourcesMd(dir));
+  return ktxSummary;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
-  writeAll();
-  console.log('gen_gltf_fixtures: OK');
+  const summary = await writeAll();
+  console.log('gen_gltf_fixtures: OK (real KTX2 decoder verified:', JSON.stringify(summary) + ')');
 }

@@ -232,11 +232,24 @@ fn packing_key(mesh : Mesh) -> String {
       None => "-"
     }
   }
-  pack(mesh.gpu.position_packing) +
-  "/" +
-  pack(mesh.gpu.normal_packing) +
-  "/" +
-  pack(mesh.gpu.uv_packing)
+  let base = pack(mesh.gpu.position_packing) +
+    "/" +
+    pack(mesh.gpu.normal_packing) +
+    "/" +
+    pack(mesh.gpu.uv_packing)
+  if mesh.gpu.tangent_packing is None &&
+    mesh.gpu.uvs2_packing is None &&
+    mesh.gpu.colors_packing is None {
+    base
+  } else {
+    base +
+    "/" +
+    pack(mesh.gpu.tangent_packing) +
+    "/" +
+    pack(mesh.gpu.uvs2_packing) +
+    "/" +
+    pack(mesh.gpu.colors_packing)
+  }
 }
 
 ///|

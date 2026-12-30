@@ -64,7 +64,7 @@ pub fn create_hemispheric_light(direction? : @math.Vec3, intensity? : Double) ->
 
 pub fn create_mesh_from_data(EngineContext, String, FixedArray[Double], FixedArray[Double], FixedArray[Int32], uvs? : FixedArray[Double], uvs2? : FixedArray[Double], tangents? : FixedArray[Double], colors? : FixedArray[Double]) -> Mesh
 
-pub fn create_mesh_geometry(EngineContext, String, MeshGeometrySpec) -> MeshGeometry
+pub fn create_mesh_geometry(EngineContext, String, MeshGeometrySpec, extra_interleave? : Array[(String, InterleavedAttributeSource)], interleave_pool? : Map[Int32, InterleavedAllocation]) -> MeshGeometry
 
 pub fn create_mesh_with_geometry(String, MeshGeometry, flat_normal? : Bool, topology? : Int32, mirrored? : Bool) -> Mesh
 
@@ -408,6 +408,11 @@ pub(all) struct ImageProcessingUpdate {
 }
 pub fn ImageProcessingUpdate::new(exposure? : Double, contrast? : Double, tone_mapping_enabled? : Bool) -> Self
 
+pub struct InterleavedAllocation {
+  buffer : @gpu.Buffer
+  mut ref_count : Int32
+}
+
 pub(all) struct InterleavedAttributeSource {
   buffer_view_id : Int32
   data : Bytes
@@ -505,6 +510,10 @@ pub(all) struct MeshGpu {
   position_packing : AttributePacking?
   normal_packing : AttributePacking?
   uv_packing : AttributePacking?
+  tangent_packing : AttributePacking?
+  uvs2_packing : AttributePacking?
+  colors_packing : AttributePacking?
+  interleaved_allocations : Array[InterleavedAllocation]
   mut ref_count : Int32
 }
 

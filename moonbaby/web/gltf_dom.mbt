@@ -440,11 +440,11 @@ fn gltf_after_textures(
   engine : @core.EngineContext,
   doc : @gltf.GltfDocument,
   base_url : String,
+  comps : Array[@gltf.GltfOrmCompositeRequest],
   textures : Map[String, @texture.Texture2D],
   on_done : (@core.AssetContainer) -> Unit,
   on_error : (@core.MoonbabyError) -> Unit,
 ) -> Unit {
-  let comps = try! @gltf.collect_orm_composite_requests(doc)
   let orm_composites : Map[Int32, @texture.Texture2D] = Map([])
   if comps.length() == 0 {
     gltf_build_after_resources(
@@ -477,12 +477,17 @@ fn load_gltf_with_doc(
   on_done : (@core.AssetContainer) -> Unit,
   on_error : (@core.MoonbabyError) -> Unit,
 ) -> Unit {
-  let requests = @gltf.collect_image_requests(doc) catch {
+  let collected = (
+    @gltf.collect_image_requests(doc),
+    @gltf.collect_orm_composite_requests(doc),
+  ) catch {
     e => {
       on_error(gltf_validation_error(e.message()))
       return
     }
   }
+  let requests = collected.0
+  let comps = collected.1
   let textures : Map[String, @texture.Texture2D] = Map([])
   load_gltf_texture_list(
     engine,
@@ -491,7 +496,9 @@ fn load_gltf_with_doc(
     0,
     textures,
     fn() {
-      gltf_after_textures(engine, doc, base_url, textures, on_done, on_error)
+      gltf_after_textures(
+        engine, doc, base_url, comps, textures, on_done, on_error,
+      )
     },
     on_error,
   )

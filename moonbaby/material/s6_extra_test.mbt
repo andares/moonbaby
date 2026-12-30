@@ -84,3 +84,61 @@ test "double-sided flat normal, uv2 emissive and unlit UBO branches" {
   assert_eq(data2[idx2 + 1], 0.25)
   assert_eq(data2[idx2 + 2], 0.125)
 }
+
+///|
+fn dummy_tex_for_extra() -> @texture.Texture2D {
+  let mock = @mock.MockBackend::new()
+  let gpu = mock.gpu()
+  let adapter : Ref[@gpu.Adapter?] = { val: None, }
+  gpu.request_adapter(on_done=fn(a) { adapter.val = a })
+  let device : Ref[@gpu.Device?] = { val: None, }
+  adapter.val.unwrap().request_device(on_done=fn(d) { device.val = d })
+  try! @texture.create_texture_2d_from_pixels(device.val.unwrap(), None, 1, 1)
+}
+
+///|
+test "PBR UBO writes occlusionStrength for reflectance fragment slice" {
+  let props = @material.create_pbr_material()
+  props.occlusion_strength = 0.35
+  props.orm_texture = Some(dummy_tex_for_extra())
+  let feats = @material.pbr_material_features(props)
+  let shader = @material.compose_pbr_shader(
+    feats.features,
+    feats.features2,
+    2,
+    "",
+  )
+  let spec = shader.material_ubo_spec.unwrap()
+  let data = @material.write_pbr_material_data(
+    props,
+    spec.total_bytes,
+    spec.offsets,
+  )
+  let off = spec.offsets.get("occlusionStrength").unwrap() / 4
+  assert_eq(data[off], 0.35)
+  assert_eq(data[off + 1], 1.0)
+  assert_eq(data[off + 2], 1.0)
+  assert_eq(data[off + 4], 1.0)
+  assert_eq(data[off + 5], 1.0)
+  assert_eq(data[off + 6], 1.0)
+
+  // Zero strength with manual UV2 occlusion mask clears occlusion sampling.
+  let props0 = @material.create_pbr_material()
+  props0.occlusion_strength = 0.0
+  props0.occlusion_texture = Some(dummy_tex_for_extra())
+  props0.occlusion_tex_coord = 0
+  props0._uv2_mask = Some(32)
+  let f0 = @material.pbr_material_features(props0)
+  assert_eq(f0.features & @material.PBR_HAS_OCCLUSION, 0)
+  assert_eq(f0.features2 & @material.PBR2_OCCL_UV_SPLIT, 0)
+  let s0 = @material.compose_pbr_shader(
+    f0.features,
+    f0.features2,
+    2,
+    "",
+    mesh_features=@material.MSH_HAS_UV2,
+    uv2_mask=32,
+  )
+  assert_true(s0.fragment_wgsl.contains("var occlusion=1.0;"))
+  assert_false(s0.fragment_wgsl.contains("var occlusionTexture:"))
+}

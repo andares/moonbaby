@@ -35,6 +35,15 @@ pub(all) struct MeshGeometrySpec {
 }
 
 ///|
+/// Ref-counted GPU buffer backing an interleaved glTF bufferView. Shared by
+/// all attributes and all primitives referencing that bufferView so the raw
+/// bytes are uploaded once and destroyed once after the last owner retires.
+pub struct InterleavedAllocation {
+  buffer : @gpu.Buffer
+  mut ref_count : Int32
+}
+
+///|
 /// GPU buffers owned by a mesh (possibly shared by repeated glTF primitives).
 pub(all) struct MeshGpu {
   positions : @gpu.Buffer
@@ -51,6 +60,10 @@ pub(all) struct MeshGpu {
   position_packing : AttributePacking?
   normal_packing : AttributePacking?
   uv_packing : AttributePacking?
+  tangent_packing : AttributePacking?
+  uvs2_packing : AttributePacking?
+  colors_packing : AttributePacking?
+  interleaved_allocations : Array[InterleavedAllocation]
   mut ref_count : Int32
 }
 
@@ -180,23 +193,36 @@ pub fn create_mesh_geometry(
   engine : EngineContext,
   name : String,
   spec : MeshGeometrySpec,
+  extra_interleave? : Array[(String, InterleavedAttributeSource)],
+  interleave_pool? : Map[Int32, InterleavedAllocation],
 ) -> MeshGeometry {
   let device = engine.device
   let queue = device.queue()
-  let shared : Map[Int32, @gpu.Buffer] = Map([])
+  let pool = interleave_pool.unwrap_or(Map([]))
+  let adopted_ids : Array[Int32] = []
+  let adopted_allocs : Array[InterleavedAllocation] = []
+  let extra_for = fn(key : String) -> InterleavedAttributeSource? {
+    match extra_interleave {
+      None => None
+      Some(entries) => {
+        for entry in entries {
+          if entry.0 == key {
+            return Some(entry.1)
+          }
+        }
+        None
+      }
+    }
+  }
   let upload_attr = fn(
     interleave : InterleavedAttributeSource?,
     values : FixedArray[Double]?,
     label : String,
   ) {
     match interleave {
-      Some(src) =>
-        match shared.get(src.buffer_view_id) {
-          Some(buffer) =>
-            (
-              Some(buffer),
-              Some(AttributePacking::{ stride: src.stride, offset: src.offset, }),
-            )
+      Some(src) => {
+        let alloc = match pool.get(src.buffer_view_id) {
+          Some(existing) => existing
           None => {
             let buffer = create_raw_vertex_buffer(
               device,
@@ -204,13 +230,21 @@ pub fn create_mesh_geometry(
               src.data,
               label,
             )
-            shared.set(src.buffer_view_id, buffer)
-            (
-              Some(buffer),
-              Some(AttributePacking::{ stride: src.stride, offset: src.offset, }),
-            )
+            let created = InterleavedAllocation::{ buffer, ref_count: 0, }
+            pool.set(src.buffer_view_id, created)
+            created
           }
         }
+        if !adopted_ids.contains(src.buffer_view_id) {
+          adopted_ids.push(src.buffer_view_id)
+          alloc.ref_count = alloc.ref_count + 1
+          adopted_allocs.push(alloc)
+        }
+        (
+          Some(alloc.buffer),
+          Some(AttributePacking::{ stride: src.stride, offset: src.offset, }),
+        )
+      }
       None =>
         match values {
           Some(vals) =>
@@ -248,20 +282,43 @@ pub fn create_mesh_geometry(
         ),
       )
   }
-  let tangents = match spec.tangents {
-    Some(vals) if vals.length() > 0 =>
-      Some(create_vertex_buffer(device, queue, vals, name + "-tangents"))
-    _ => None
+  let has_interleave = fn(src : InterleavedAttributeSource?) -> Bool {
+    src is Some(_)
   }
-  let uvs2 = match spec.uvs2 {
-    Some(vals) if vals.length() > 0 =>
-      Some(create_vertex_buffer(device, queue, vals, name + "-uvs2"))
-    _ => None
+  let non_empty = fn(vals : FixedArray[Double]?) -> Bool {
+    match vals {
+      Some(v) => v.length() > 0
+      None => false
+    }
   }
-  let colors = match spec.colors {
-    Some(vals) if vals.length() > 0 =>
-      Some(create_vertex_buffer(device, queue, vals, name + "-colors"))
-    _ => None
+  let tan_src = extra_for("tangent")
+  let (tan_buf_opt, tan_pack) = upload_attr(
+    tan_src,
+    spec.tangents,
+    name + "-tangents",
+  )
+  let tangents = if has_interleave(tan_src) || non_empty(spec.tangents) {
+    tan_buf_opt
+  } else {
+    None
+  }
+  let uv2_src = extra_for("uv2")
+  let (uv2_buf_opt, uv2_pack) = upload_attr(uv2_src, spec.uvs2, name + "-uvs2")
+  let uvs2 = if has_interleave(uv2_src) || non_empty(spec.uvs2) {
+    uv2_buf_opt
+  } else {
+    None
+  }
+  let col_src = extra_for("color")
+  let (col_buf_opt, col_pack) = upload_attr(
+    col_src,
+    spec.colors,
+    name + "-colors",
+  )
+  let colors = if has_interleave(col_src) || non_empty(spec.colors) {
+    col_buf_opt
+  } else {
+    None
   }
   let indices_buffer = create_index_buffer_bytes(
     device,
@@ -289,6 +346,10 @@ pub fn create_mesh_geometry(
       position_packing: pos_pack,
       normal_packing: norm_pack,
       uv_packing: uv_pack,
+      tangent_packing: tan_pack,
+      uvs2_packing: uv2_pack,
+      colors_packing: col_pack,
+      interleaved_allocations: adopted_allocs,
       ref_count: 0,
     },
     bound_min,
@@ -504,37 +565,45 @@ fn Mesh::release_gpu(self : Mesh, engine : EngineContext) -> Unit {
     gpu.ref_count = gpu.ref_count - 1
   }
   if gpu.ref_count == 0 {
-    let buffers : Array[@gpu.Buffer] = [
-      gpu.positions,
-      gpu.normals,
-      gpu.uvs,
-      gpu.indices,
-    ]
+    // Non-interleaved buffers belong to this MeshGpu. Interleaved raw buffers
+    // belong to shared InterleavedAllocation objects and are only destroyed
+    // when their last geometry reference retires.
+    let buffers : Array[@gpu.Buffer] = [gpu.indices]
+    if gpu.position_packing is None {
+      buffers.push(gpu.positions)
+    }
+    if gpu.normal_packing is None {
+      buffers.push(gpu.normals)
+    }
+    if gpu.uv_packing is None {
+      buffers.push(gpu.uvs)
+    }
     match gpu.tangents {
-      Some(b) => buffers.push(b)
+      Some(b) => if gpu.tangent_packing is None { buffers.push(b) }
       None => ()
     }
     match gpu.uvs2 {
-      Some(b) => buffers.push(b)
+      Some(b) => if gpu.uvs2_packing is None { buffers.push(b) }
       None => ()
     }
     match gpu.colors {
-      Some(b) => buffers.push(b)
+      Some(b) => if gpu.colors_packing is None { buffers.push(b) }
       None => ()
     }
+    for alloc in gpu.interleaved_allocations {
+      if alloc.ref_count > 0 {
+        alloc.ref_count = alloc.ref_count - 1
+      }
+      if alloc.ref_count == 0 {
+        buffers.push(alloc.buffer)
+      }
+    }
+    // Every tight buffer above is freshly allocated per geometry, and each
+    // interleaved allocation appears once per geometry (deduplicated by
+    // bufferView id at creation), so `buffers` never holds a duplicate.
     retire_gpu_resource(engine, fn() {
-      let destroyed : Array[@gpu.Buffer] = []
       for buffer in buffers {
-        let mut seen = false
-        for prior in destroyed {
-          if physical_equal(prior, buffer) {
-            seen = true
-          }
-        }
-        if !seen {
-          destroyed.push(buffer)
-          buffer.destroy()
-        }
+        buffer.destroy()
       }
     })
   }

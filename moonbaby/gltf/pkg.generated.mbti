@@ -26,9 +26,13 @@ pub fn extract_primitive(GltfDocument, Int32, Int32, Int32, Map[String, @json.Js
 
 pub fn extract_scene_primitives(GltfDocument) -> Array[GltfPrimitiveData] raise GltfError
 
+pub let fixture_bad_light : Bytes
+
 pub let fixture_basisu : Bytes
 
 pub let fixture_core_triangle : Bytes
+
+pub let fixture_emissive_strength : Bytes
 
 pub let fixture_external0_bin : Bytes
 
@@ -42,13 +46,27 @@ pub let fixture_instancing : Bytes
 
 pub let fixture_interleaved_quad : Bytes
 
+pub let fixture_node_visibility : Bytes
+
+pub let fixture_normal_scale : Bytes
+
 pub let fixture_orm_composite : Bytes
 
 pub let fixture_orm_composite_ktx2 : Bytes
 
+pub let fixture_punctual_lights : Bytes
+
 pub let fixture_sparse_triangle : Bytes
 
 pub let fixture_texture_transform : Bytes
+
+pub let fixture_texture_transform_uv2 : Bytes
+
+pub let fixture_texture_webp : Bytes
+
+pub let fixture_unlit : Bytes
+
+pub let fixture_webp : Bytes
 
 pub let gltf_number_goldens : Array[GltfNumberGolden]
 
@@ -148,6 +166,9 @@ pub(all) struct GltfPrimitiveData {
   interleave_position : GltfInterleaveSource?
   interleave_normal : GltfInterleaveSource?
   interleave_uv : GltfInterleaveSource?
+  interleave_tangent : GltfInterleaveSource?
+  interleave_uv2 : GltfInterleaveSource?
+  interleave_color : GltfInterleaveSource?
 }
 
 // Type aliases

@@ -376,6 +376,8 @@ fn decode_ktx2_rgba_bitmap(
           }
           let w = js_prop_int(m, "width")
           let h = js_prop_int(m, "height")
+          last_ktx2_transcoder_name.val = js_prop_string(d, "transcoderName")
+          last_ktx2_transcoded_format.val = js_prop_int(d, "transcodedFormat")
           js_rgba_to_bitmap(w, h, data, on_ok=fn(bmp) { on_done(bmp) }, on_err=fn(
             msg,
           ) {
