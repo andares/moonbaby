@@ -9,7 +9,7 @@ network request is made.
 
 | URL | Shadow algorithm / feature | Status string |
 | --- | --- | --- |
-| `/06-shadows/` (default) | Directional **ESM** (three-pass encode + separable Gaussian blur), Standard ground receiver + BoomBox PBR caster, soft-transparent PBR box and Standard caster-material override box | `MOONBABY_DEMO06_ESM_OK` |
+| `/06-shadows/` (default) | Directional **ESM** (three-pass encode + separable Gaussian blur), Standard ground receiver + BoomBox PBR caster, soft-transparent PBR box and a soft-transparent Standard caster-material override box | `MOONBABY_DEMO06_ESM_OK` |
 | `?mode=pcf` | Directional **PCF** (single depth map, comparison sampler) with the same casters/soft/override | `MOONBABY_DEMO06_PCF_OK` |
 | `?mode=spot` | Spot-light **PCF** with perspective cone projection | `MOONBABY_DEMO06_SPOT_OK` |
 | `?mode=point` | Point-light **omni PCF** (six cube faces, medium 3×3 kernel) | `MOONBABY_DEMO06_POINT_OK` |
@@ -21,7 +21,8 @@ The shadow modes expose `#demo06-toggle` (enable/disable shadows),
 drain GPU retirements). The picking mode exposes `#demo06-pick-btn` (CSS
 canvas-centre pick), `#demo06-ignore` (ignore the front box and pick the next
 layer), `#demo06-stress` (two queued picks) and `#demo06-lifecycle-pick`
-(dispose picker then verify late picks are rejected). The HUD also prints the
+(dispose picker then verify late picks are rejected). Actual canvas clicks use
+their CSS coordinates; clicking empty space reports a miss. The HUD also prints the
 full picking summary (`hit`, string mesh ID, thin instance index, point,
 distance, face/bu/bv, normal/UV) in `#demo06-pick`.
 

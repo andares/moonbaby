@@ -254,7 +254,8 @@ fn sync_renderable_list(
                 }
               }
             }
-            if !@material.materials_equal(entry.material, material) ||
+            if refresh ||
+              !@material.materials_equal(entry.material, material) ||
               entry.mesh_features != next_mesh_features ||
               entry.transparent != next_transparent ||
               selection_changed {

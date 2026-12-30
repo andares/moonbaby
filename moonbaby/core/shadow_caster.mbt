@@ -223,12 +223,19 @@ fn shadow_variant_compose(
   soft : Bool,
 ) -> @shader.ComposedShader {
   let composed = match material {
-    @material.Material::Standard(_) =>
+    @material.Material::Standard(_) => {
+      let fragments = if (features & @material.STD_HAS_UV_TRANSFORM) != 0 {
+        [@material.standard_uv_transform_fragment(features)]
+      } else {
+        []
+      }
       @material.compose_standard_shader(
         features,
+        fragments~,
         mesh_features~,
         soft_transparent=soft,
       )
+    }
     @material.Material::Pbr(_) =>
       @material.compose_pbr_shader(
         features,
@@ -795,34 +802,37 @@ fn ensure_shadow_caster_draws(
 ) -> Bool {
   let casters = sg.casters
   let kept : Array[CasterDraw] = []
+  let stale : Array[CasterDraw] = []
   let mut any_new = false
   for draw in state.draws {
     let mut still = false
     for mesh in casters {
       if mesh.entity_id == draw.mesh_id && !mesh.disposed {
-        let terminal = match mesh.material {
-          Some(m) => @material.resolve_shadow_caster_material(m)
-          None => draw.terminal_material
-        }
-        let esm = sg.kind == Esm
-        let (features, features2) = shadow_material_features(terminal, esm)
-        let soft = shadow_soft_transparent(terminal)
-        let mesh_features = mesh_features_of(mesh) &
-          (@material.MSH_RECEIVE_SHADOWS ^ -1)
-        let uv2_mask = shadow_uv2_mask(terminal)
-        let key = shadow_caster_variant_key(
-          terminal, features, features2, mesh, mesh_features, esm, soft, uv2_mask,
-        )
-        if key == draw.variant_key &&
-          @material.materials_equal(terminal, draw.terminal_material) {
-          still = true
+        match mesh.material {
+          Some(m) => {
+            let terminal = @material.resolve_shadow_caster_material(m)
+            let esm = sg.kind == Esm
+            let (features, features2) = shadow_material_features(terminal, esm)
+            let soft = shadow_soft_transparent(terminal)
+            let mesh_features = mesh_features_of(mesh) &
+              (@material.MSH_RECEIVE_SHADOWS ^ -1)
+            let uv2_mask = shadow_uv2_mask(terminal)
+            let key = shadow_caster_variant_key(
+              terminal, features, features2, mesh, mesh_features, esm, soft, uv2_mask,
+            )
+            if key == draw.variant_key &&
+              @material.materials_equal(terminal, draw.terminal_material) {
+              still = true
+            }
+          }
+          None => ()
         }
       }
     }
     if still {
       kept.push(draw)
     } else {
-      retire_caster_draw(engine, draw)
+      stale.push(draw)
       any_new = true
     }
   }
@@ -851,6 +861,11 @@ fn ensure_shadow_caster_draws(
   state.draws.clear()
   for d in next {
     state.draws.push(d)
+  }
+  // Make all replacement bind groups/texture references before queueing the
+  // old packets for fence-gated destruction.
+  for draw in stale {
+    retire_caster_draw(engine, draw)
   }
   any_new
 }
@@ -1016,9 +1031,11 @@ pub fn render_shadow_generator(
   engine : EngineContext,
   sg : ShadowGenerator,
 ) -> Int32 {
-  if !sg.enabled || sg.casters.length() == 0 {
+  if !sg.enabled {
     return 0
   }
+  // An empty caster set still renders its clear pass (and ESM blur) when
+  // dirty; otherwise receivers would keep sampling the previous shadow map.
   let encoder = match engine.current_encoder {
     Some(e) => e
     None => return 0

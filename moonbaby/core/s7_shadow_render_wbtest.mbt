@@ -477,3 +477,45 @@ test "ESM caster PBR occlusion uv2/split and double-sided paths render" {
   flush_gpu_retirements(engine)
   let _ = mock
 }
+
+///|
+test "shadow caster dedup, empty clear, material removal and Standard UV fragment" {
+  let mock = @mock.MockBackend::new()
+  let engine = s6_engine(mock)
+  let light = create_directional_light({ x: 0.0, y: -1.0, z: 0.0, })
+  let sg = create_pcf_directional_shadow_generator(engine, light)
+  let props = @material.create_standard_material()
+  props.diffuse_texture = Some(s7_tex(engine))
+  let material = @material.Material::Standard(props)
+  let _ = @material.enable_material_uv_transform(material)
+  let caster = s7_std_mesh(engine, "uv-caster", props)
+  set_shadow_task_caster_meshes(sg, [caster, caster])
+  assert_eq(sg.casters.length(), 1)
+  let encoder = engine.device.create_command_encoder()
+  engine.current_encoder = Some(encoder)
+  assert_eq(render_shadow_generator(engine, sg), 1)
+  let state = sg.task_state.unwrap()
+  assert_eq(state.draws.length(), 1)
+  assert_true(state.draws[0].variant.composed.vertex_wgsl.contains("stdTxfUV"))
+  assert_true(
+    state.draws[0].variant.composed.mesh_bgl_descriptor.entries.length() >= 3,
+  )
+
+  set_shadow_task_caster_meshes(sg, [])
+  let before_clear = mock.call_count()
+  assert_eq(render_shadow_generator(engine, sg), 0)
+  assert_true(mock.call_count() > before_clear)
+  assert_eq(state.draws.length(), 0)
+  assert_true(mock.log().contains("begin_render_pass(label=shadow-caster"))
+
+  set_shadow_task_caster_meshes(sg, [caster])
+  assert_eq(render_shadow_generator(engine, sg), 1)
+  assert_eq(state.draws.length(), 1)
+  caster.material = None
+  assert_eq(render_shadow_generator(engine, sg), 0)
+  assert_eq(state.draws.length(), 0)
+  engine.current_encoder = None
+  encoder.release()
+  dispose_shadow_generator(sg)
+  drain_gpu_retirements(engine)
+}

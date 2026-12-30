@@ -308,6 +308,13 @@ fn shadow_caster_version(casters : Array[Mesh]) -> Int32 {
       Some(ti) => sum += ti.version
       None => ()
     }
+    match mesh.material {
+      Some(visible) => {
+        let terminal = @material.resolve_shadow_caster_material(visible)
+        sum += @material.material_ubo_version(terminal)
+      }
+      None => ()
+    }
   }
   sum
 }

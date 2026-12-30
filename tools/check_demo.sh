@@ -354,6 +354,8 @@ async function main() {
       return JSON.stringify({
         status: t(${JSON.stringify(cfg.prefix + '-status')}),
         pixel: t(${JSON.stringify(cfg.prefix + '-pixel')}),
+        lit: t(${JSON.stringify(cfg.prefix + '-lit')}),
+        soft: t(${JSON.stringify(cfg.prefix + '-soft')}),
         corner: t(${JSON.stringify(cfg.prefix + '-corner')}),
         hash: t(${JSON.stringify(cfg.prefix + '-hash')}),
         smooth: t(${JSON.stringify(cfg.prefix + '-smooth')}),
@@ -616,12 +618,25 @@ async function main() {
       if (!String(cur.info || '').includes(expectInfo) || !String(cur.info || '').includes('ready=true')) {
         await fail(`${cfg.label}: shadow info wrong (${cur.info})`);
       }
+      const rgba = /^\d+,\d+,\d+,\d+$/;
+      if (!rgba.test(String(cur.pixel || '')) || !rgba.test(String(cur.lit || ''))) {
+        await fail(`${cfg.label}: invalid shadow/lit samples (shadow=${cur.pixel}, lit=${cur.lit})`);
+      }
       if (cur.pixel === cur.lit) await fail(`${cfg.label}: shadow and lit samples identical (${cur.pixel})`);
+      if (cfg.algo === 'point' && !String(cur.info || '').includes('passes=6')) {
+        await fail(`${cfg.label}: point shadow must report six face passes (${cur.info})`);
+      }
       const baseHash = cur.hash;
+      const basePixel = cur.pixel;
+      const baseSoft = cur.soft;
       await evalText(`(() => { document.getElementById('demo06-toggle').click(); return 'clicked'; })()`);
       cur = await waitFreshCaptures(2);
       if (!String(cur.info || '').includes('enabled=false')) await fail(`${cfg.label}: toggle did not disable shadows (${cur.info})`);
       if (cur.hash === baseHash) await fail(`${cfg.label}: disabling shadows did not change frame hash`);
+      if (cur.pixel === basePixel) await fail(`${cfg.label}: disabling shadows did not change the fixed shadow sample (${basePixel})`);
+      if ((cfg.algo === 'esm' || cfg.algo === 'pcf') && cur.soft === baseSoft) {
+        await fail(`${cfg.label}: disabling shadows did not change the soft-shadow sample (${baseSoft})`);
+      }
       await evalText(`(() => { document.getElementById('demo06-toggle').click(); return 'clicked'; })()`);
       cur = await waitFreshCaptures(2);
       if (!String(cur.info || '').includes('enabled=true')) await fail(`${cfg.label}: toggle did not re-enable shadows (${cur.info})`);
@@ -678,6 +693,18 @@ async function main() {
           await fail(`${cfg.label}: detailed pick did not resolve normal/UV (${cur.pick})`);
         }
       }
+      const canvasClick = async (fx, fy) => evalText(`(() => {
+        const c = document.getElementById('gpu');
+        const r = c.getBoundingClientRect();
+        c.dispatchEvent(new MouseEvent('click', {
+          clientX: r.left + r.width * ${fx}, clientY: r.top + r.height * ${fy}, bubbles: true,
+        }));
+        return 'clicked';
+      })()`);
+      await canvasClick(0.84, 0.53);
+      cur = await waitPick((p) => p.includes('hit=true,mesh=thin-cube,thin=0'), 'actual off-centre thin-instance canvas click');
+      await canvasClick(0.05, 0.05);
+      cur = await waitPick((p) => p.includes('hit=false'), 'actual empty canvas click');
       await evalText(`(() => { document.getElementById('demo06-ignore').click(); return 'clicked'; })()`);
       cur = await waitPick((p, s) => p.includes('hit=true,mesh=interleave') && String(s.lifecycle || '').includes('ignore=true'), 'ignored front -> back hit');
       await evalText(`(() => { document.getElementById('demo06-stress').click(); return 'clicked'; })()`);

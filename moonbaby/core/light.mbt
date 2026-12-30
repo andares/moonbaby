@@ -644,7 +644,7 @@ pub fn HemisphericLight::excluded_mesh_ids(
 
 ///|
 pub fn HemisphericLight::light_version(self : HemisphericLight) -> Int32 {
-  self.base.light_version()
+  self.base.light_version() + self.state.world_matrix_version()
 }
 
 ///|
@@ -729,7 +729,7 @@ pub fn DirectionalLight::excluded_mesh_ids(
 
 ///|
 pub fn DirectionalLight::light_version(self : DirectionalLight) -> Int32 {
-  self.base.light_version()
+  self.base.light_version() + self.state.world_matrix_version()
 }
 
 ///|
@@ -804,7 +804,7 @@ pub fn PointLight::excluded_mesh_ids(self : PointLight) -> Array[String]? {
 
 ///|
 pub fn PointLight::light_version(self : PointLight) -> Int32 {
-  self.base.light_version()
+  self.base.light_version() + self.state.world_matrix_version()
 }
 
 ///|
@@ -879,7 +879,7 @@ pub fn SpotLight::excluded_mesh_ids(self : SpotLight) -> Array[String]? {
 
 ///|
 pub fn SpotLight::light_version(self : SpotLight) -> Int32 {
-  self.base.light_version()
+  self.base.light_version() + self.state.world_matrix_version()
 }
 
 ///|
@@ -1006,7 +1006,7 @@ pub fn Light::base(self : Light) -> LightBaseState {
 
 ///|
 pub fn Light::light_version(self : Light) -> Int32 {
-  self.base().light_version()
+  self.base().light_version() + self.state().world_matrix_version()
 }
 
 ///|

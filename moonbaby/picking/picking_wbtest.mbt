@@ -65,9 +65,12 @@ fn pw_req(
 
 ///|
 fn pw_exec(picker : GpuPicker, req : PickRequest) -> PickExecution {
+  let camera = @core.get_camera_position(picker.scene.camera.unwrap())
   {
     picker,
     request: req,
+    detailed: picker.detailed,
+    camera_position: (camera.x, camera.y, camera.z),
     ranges: [],
     vp: @math.create_identity_mat4(),
     width: 8,
@@ -821,6 +824,8 @@ fn exec_with_detail(base : PickExecution, detail : Bytes) -> PickExecution {
   {
     picker: base.picker,
     request: base.request,
+    detailed: base.detailed,
+    camera_position: base.camera_position,
     ranges: base.ranges,
     vp: base.vp,
     width: base.width,
@@ -852,6 +857,8 @@ test "picking read stage engine disposed, map failures, readback too small and f
   picking_read_stage({
     picker: picker2,
     request: req_err,
+    detailed: false,
+    camera_position: (0.0, 0.0, 0.0),
     ranges: [],
     vp: @math.create_identity_mat4(),
     width: 8,
@@ -914,6 +921,8 @@ test "picking queue dispose while busy and finish error branches" {
   let exec_sing = PickExecution::{
     picker,
     request: req_sing,
+    detailed: false,
+    camera_position: (0.0, 0.0, 0.0),
     ranges: [
       PickRange::{
         base: 1,
@@ -958,6 +967,8 @@ test "picking queue dispose while busy and finish error branches" {
   let exec_ww = PickExecution::{
     picker,
     request: req_ww,
+    detailed: false,
+    camera_position: (0.0, 0.0, 0.0),
     ranges: [
       PickRange::{
         base: 1,
@@ -1053,5 +1064,141 @@ test "picking map error on depth/detail stages and detailed snapshot/missing bra
   assert_true(scene_errs[0].contains("disposed"))
   dispose_picker(picker)
   dispose_picker(picker_scene)
+  @core.dispose_engine(f.engine)
+}
+
+///|
+test "pick execution snapshots detailed mode and camera origin across readback" {
+  let f = pw_fixture(detailed_feature=true)
+  let mesh = pw_mesh(f, "snapshot")
+  let picker = create_gpu_picker(f.scene)
+  let targets = picker_ensure_targets(picker)
+  let misses : Array[PickingInfo] = []
+  let req = pw_req(fn(info) { misses.push(info) }, fn(e) {
+    abort(@core.decode_error(e))
+  })
+  let exec = pw_exec(picker, req)
+  exec.stage = 2
+  exec.color_bytes = Some(b"\x00\x00\x00")
+  exec.depth_bytes = Some(b"\x00\x00\x00\x3f")
+  picker.busy = true
+  enable_detailed_picking(picker)
+  assert_true(picker.detailed)
+  picking_read_stage(exec)
+  assert_eq(misses.length(), 1)
+  assert_false(misses[0].hit)
+  assert_true(targets.detail_staging is None)
+
+  // The old VP and camera origin remain valid even if the live camera leaves
+  // the scene before map completion resolves the hit.
+  let picker2 = create_gpu_picker(f.scene)
+  let hits : Array[PickingInfo] = []
+  let req2 = pw_req(fn(info) { hits.push(info) }, fn(e) {
+    abort(@core.decode_error(e))
+  })
+  let exec2 = PickExecution::{
+    picker: picker2,
+    request: req2,
+    detailed: false,
+    camera_position: (1.0, 2.0, 3.0),
+    ranges: [
+      PickRange::{
+        base: 1,
+        count: 1,
+        mesh,
+        thin: false,
+        thin_version: 0,
+        world: @math.create_identity_mat4(),
+        cpu_positions: None,
+        cpu_normals: None,
+        cpu_indices: None,
+      },
+    ],
+    vp: @math.create_identity_mat4(),
+    width: 8,
+    height: 8,
+    sample_x: 4.0,
+    sample_y: 4.0,
+    temp_buffers: [],
+    stage: 3,
+    color_bytes: Some(b"\x00\x00\x01"),
+    depth_bytes: Some(b"\x00\x00\x00\x3f"),
+    detail_bytes: None,
+  }
+  picker2.busy = true
+  @core.remove_from_scene(f.scene, @core.SceneEntity::Camera(f.camera))
+  resolve_pick_execution(exec2)
+  assert_eq(hits.length(), 1)
+  assert_true(hits[0].picked_point is Some(_))
+  assert_true(hits[0].distance > 0.0)
+
+  // Disposing a scene during readback rejects rather than delivering a late
+  // success, while the picker itself remains caller-owned.
+  let late_errors : Array[String] = []
+  let exec3 = PickExecution::{
+    picker: picker2,
+    request: pw_req(fn(_) { () }, fn(e) {
+      late_errors.push(@core.decode_error(e))
+    }),
+    detailed: false,
+    camera_position: (0.0, 0.0, 0.0),
+    ranges: [],
+    vp: @math.create_identity_mat4(),
+    width: 8,
+    height: 8,
+    sample_x: 4.0,
+    sample_y: 4.0,
+    temp_buffers: [],
+    stage: 3,
+    color_bytes: None,
+    depth_bytes: None,
+    detail_bytes: None,
+  }
+  picker2.busy = true
+  @core.dispose_scene(f.scene)
+  finish_pick_request(exec3, Some(empty_picking_info()), None)
+  assert_eq(late_errors.length(), 1)
+  assert_true(late_errors[0].contains("disposed"))
+  dispose_picker(picker)
+  dispose_picker(picker2)
+  @core.dispose_engine(f.engine)
+}
+
+///|
+test "detailed helpers reject missing, negative, out-of-range and degenerate faces" {
+  let f = pw_fixture(detailed_feature=true)
+  let valid = pw_mesh(f, "valid")
+  assert_false(picked_face_has_area(valid, -1))
+  let empty = @core.create_mesh_from_data(f.engine, "empty", [], [], [])
+  assert_false(picked_face_has_area(empty, 0))
+  let make_mesh = fn(name : String, indices : FixedArray[Int32]) {
+    @core.create_mesh_from_data(
+      f.engine,
+      name,
+      [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+      [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+      indices,
+      uvs=[0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+    )
+  }
+  let negative = make_mesh("negative", [-1, 0, 0])
+  let outside = make_mesh("outside", [99, 0, 0])
+  let degenerate = make_mesh("degenerate", [0, 0, 0])
+  assert_false(picked_face_has_area(negative, 0))
+  assert_false(picked_face_has_area(outside, 0))
+  assert_false(picked_face_has_area(degenerate, 0))
+  let info = empty_picking_info()
+  info.hit = true
+  info.picked_mesh = Some(negative)
+  info.face_id = 0
+  assert_true(get_picked_normal(info) is None)
+  assert_true(get_picked_uv(info) is None)
+  info.picked_mesh = Some(degenerate)
+  assert_true(get_picked_normal(info, use_world_coordinates=true) is None)
+  assert_true(get_picked_uv(info) is None)
+  @core.dispose_mesh_gpu(empty)
+  @core.dispose_mesh_gpu(negative)
+  @core.dispose_mesh_gpu(outside)
+  @core.dispose_mesh_gpu(degenerate)
   @core.dispose_engine(f.engine)
 }

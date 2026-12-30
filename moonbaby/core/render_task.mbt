@@ -81,6 +81,7 @@ pub struct RenderTask {
   explicit_meshes : Array[Mesh]
   priv mut explicit_renderables : Array[Renderable]
   mut next_explicit_seq : Int32
+  priv excluded_mesh_ids : Array[Int32]
   mut disposed : Bool
   priv draws : Array[MeshDraw]
   priv bg_draws : Array[BackgroundDraw]
@@ -115,6 +116,7 @@ pub fn create_render_task(
     explicit_meshes: [],
     explicit_renderables: [],
     next_explicit_seq: 0,
+    excluded_mesh_ids: [],
     disposed: false,
     draws: [],
     bg_draws: [],
@@ -130,9 +132,25 @@ pub fn RenderTask::set_enabled(self : RenderTask, enabled : Bool) -> Unit {
 }
 
 ///|
+/// Re-allows a mesh after an explicit task removal.
+fn RenderTask::allow_mesh(self : RenderTask, mesh : Mesh) -> Unit {
+  let kept : Array[Int32] = []
+  for id in self.excluded_mesh_ids {
+    if id != mesh.entity_id {
+      kept.push(id)
+    }
+  }
+  self.excluded_mesh_ids.clear()
+  for id in kept {
+    self.excluded_mesh_ids.push(id)
+  }
+}
+
+///|
 /// Adds a mesh to the task's explicit render list (rendered in addition to the
 /// scene's meshes).
 pub fn add_mesh_to_task(task : RenderTask, mesh : Mesh) -> Unit {
+  task.allow_mesh(mesh)
   task.explicit_meshes.push(mesh)
 }
 
@@ -140,6 +158,7 @@ pub fn add_mesh_to_task(task : RenderTask, mesh : Mesh) -> Unit {
 /// Adds meshes in order to the task's explicit render list.
 pub fn add_meshes_to_task(task : RenderTask, meshes : Array[Mesh]) -> Unit {
   for mesh in meshes {
+    task.allow_mesh(mesh)
     task.explicit_meshes.push(mesh)
   }
 }
@@ -265,7 +284,9 @@ fn RenderTask::effective_renderables(self : RenderTask) -> Array[Renderable] {
   }
   let all : Array[Renderable] = []
   for r in self.scene.renderables {
-    all.push(r)
+    if !self.excluded_mesh_ids.contains(r.mesh.entity_id) {
+      all.push(r)
+    }
   }
   for r in self.explicit_renderables {
     let mut duplicate = false
@@ -982,20 +1003,22 @@ fn release_draw_resources(draw : MeshDraw) -> Unit {
 }
 
 ///|
-fn RenderTask::release_draw(self : RenderTask, draw : MeshDraw) -> Unit {
-  let _ = self
-  release_draw_resources(draw)
-}
-
-///|
 fn RenderTask::retire_draw(self : RenderTask, draw : MeshDraw) -> Unit {
   retire_gpu_resource(self.engine, fn() { release_draw_resources(draw) })
 }
 
 ///|
-/// Removes a mesh from this task's explicit list and releases its task-owned
-/// draw resources. Idempotent. Used by the public `remove_mesh_from_task` and
-/// by scene removals through the `Task` hook.
+/// Removes a mesh and prevents automatic scene mirroring from resurrecting it.
+fn RenderTask::exclude_mesh(self : RenderTask, mesh : Mesh) -> Unit {
+  self.remove_mesh_internal(mesh)
+  if !self.excluded_mesh_ids.contains(mesh.entity_id) {
+    self.excluded_mesh_ids.push(mesh.entity_id)
+  }
+}
+
+///|
+/// Synchronously drops current task membership/draws without adding an
+/// automatic-mirroring exclusion; used by scene removal notifications.
 pub fn RenderTask::remove_mesh_internal(self : RenderTask, mesh : Mesh) -> Unit {
   if self.disposed {
     return
@@ -1312,52 +1335,62 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
 }
 
 ///|
+fn release_task_gpu(gpu : TaskGpu) -> Unit {
+  for variant in gpu.variants {
+    for entry in variant.pipelines {
+      entry.1.release()
+    }
+    variant.pipelines.clear()
+    variant.pipeline_layout.release()
+    match variant.shadow_layout {
+      Some(layout) => layout.release()
+      None => ()
+    }
+    variant.group1_layout.release()
+    variant.vertex_module.release()
+    variant.fragment_module.release()
+  }
+  gpu.variants.clear()
+  gpu.scene_bind_group.release()
+  gpu.scene_ubo.destroy()
+  gpu.lights_ubo.destroy()
+  let _ = @texture.release_texture(gpu.white_texture)
+  gpu.group0_layout.release()
+}
+
+///|
 fn RenderTask::dispose_resources(self : RenderTask) -> Unit {
   if self.disposed {
     return
   }
   self.disposed = true
   for draw in self.draws {
-    self.release_draw(draw)
+    self.retire_draw(draw)
   }
   self.draws.clear()
-  for d in self.bg_draws {
-    release_background_draw(d)
-  }
+  let backgrounds = self.bg_draws.copy()
   self.bg_draws.clear()
   self.explicit_renderables.clear()
-  match self.gpu {
-    Some(gpu) => {
-      for variant in gpu.variants {
-        for entry in variant.pipelines {
-          entry.1.release()
-        }
-        variant.pipelines.clear()
-        variant.pipeline_layout.release()
-        match variant.shadow_layout {
-          Some(layout) => layout.release()
-          None => ()
-        }
-        variant.group1_layout.release()
-        variant.vertex_module.release()
-        variant.fragment_module.release()
-      }
-      gpu.variants.clear()
-      gpu.scene_bind_group.release()
-      gpu.scene_ubo.destroy()
-      gpu.lights_ubo.destroy()
-      let _ = @texture.release_texture(gpu.white_texture)
-      gpu.group0_layout.release()
-    }
-    None => ()
-  }
+  let gpu = self.gpu
   self.gpu = None
-  dispose_render_target(Some(self.depth_rt))
-  dispose_render_target(Some(self.config.rt))
-  match self.config.rst {
-    Some(rst) => dispose_render_target(Some(rst))
-    None => ()
-  }
+  let depth_rt = self.depth_rt
+  let color_rt = self.config.rt
+  let resolve_rt = self.config.rst
+  retire_gpu_resource(self.engine, fn() {
+    for draw in backgrounds {
+      release_background_draw(draw)
+    }
+    match gpu {
+      Some(resources) => release_task_gpu(resources)
+      None => ()
+    }
+    dispose_render_target(Some(depth_rt))
+    dispose_render_target(Some(color_rt))
+    match resolve_rt {
+      Some(rst) => dispose_render_target(Some(rst))
+      None => ()
+    }
+  })
 }
 
 ///|

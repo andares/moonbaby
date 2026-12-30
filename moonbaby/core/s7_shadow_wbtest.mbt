@@ -390,3 +390,58 @@ test "shadow task methods, dedup, dirty marking and disposal" {
   assert_true(sg2.resources_disposed)
   let _ = scene
 }
+
+///|
+test "shadow dirty tracking includes light world and terminal material UBO versions" {
+  let mock = @mock.MockBackend::new()
+  let engine = s6_engine(mock)
+  let light = create_directional_light({ x: 0.0, y: -1.0, z: 0.0, })
+  let scene_light : Light = Light::Directional(light)
+  let sg = create_pcf_directional_shadow_generator(engine, light)
+  let material = @material.Material::Standard(
+    @material.create_standard_material(),
+  )
+  let caster = s6_tri_mesh(engine)
+  caster.set_material(material)
+  set_shadow_task_caster_meshes(sg, [caster])
+  let version = shadow_caster_version(sg.casters)
+  sg.last_caster_version = version
+  sg.last_light_version = scene_light.light_version()
+  sg.last_visibility_version = shadow_light_visibility_version(scene_light)
+  sg.needs_render = false
+  assert_false(shadow_light_matrix_dirty(sg, version))
+  light.position().set(0.0, 10.0, 0.0)
+  assert_true(shadow_light_matrix_dirty(sg, version))
+  sg.last_light_version = scene_light.light_version()
+  assert_false(shadow_light_matrix_dirty(sg, version))
+  @material.mark_material_ubo_dirty(material)
+  let next_version = shadow_caster_version(sg.casters)
+  assert_true(next_version > version)
+  assert_true(shadow_light_matrix_dirty(sg, next_version))
+  dispose_shadow_generator(sg)
+  drain_gpu_retirements(engine)
+  assert_eq(mock.log().split("resource_release(kind=sampler,").count() - 1, 1)
+}
+
+///|
+test "ESM fractional blur delta and unique resource ownership" {
+  let mock = @mock.MockBackend::new()
+  let engine = s6_engine(mock)
+  let light = create_directional_light({ x: 0.0, y: -1.0, z: 0.0, })
+  let sg = create_esm_directional_shadow_generator(
+    engine,
+    light,
+    cfg=EsmDirectionalShadowGeneratorConfig::new(map_size=64, blur_scale=3.0),
+  )
+  let payloads = mock.buffer_write_payloads()
+  assert_eq(payloads.length(), 4)
+  let expected_h = @buffer.Buffer::Buffer(capacity=16)
+  for value in [3.0 / 64.0, 0.0, 0.0, 0.0] {
+    expected_h.write_float_le(@float.Float::from_double(value))
+  }
+  assert_true(payloads.contains(expected_h.to_bytes()))
+  dispose_shadow_generator(sg)
+  drain_gpu_retirements(engine)
+  assert_eq(mock.log().split("texture_destroy").count() - 1, 4)
+  assert_eq(mock.log().split("resource_release(kind=sampler,").count() - 1, 0)
+}

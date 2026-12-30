@@ -383,9 +383,17 @@ test "lifecycle remove/wait APIs and retirement loop branches" {
   remove_mesh_from_task(task, mesh)
   assert_eq(task.explicit_renderables.length(), 0)
   remove_mesh_from_task(task, mesh)
+  let other_excluded = s6_tri_mesh(engine)
+  remove_mesh_from_task(task, other_excluded)
   add_mesh_to_task(task, mesh)
+  assert_true(task.excluded_mesh_ids.contains(other_excluded.entity_id))
+  render_frame(engine, 16.0)
+  assert_eq(task.draws.length(), 1)
   remove_meshes_from_task(task, [mesh, mesh])
   assert_eq(task.explicit_meshes.length(), 0)
+  render_frame(engine, 16.0)
+  render_frame(engine, 16.0)
+  assert_eq(task.draws.length(), 0)
   // disposed errors
   task.disposed = true
   assert_true(s6_raises(() => remove_mesh_from_task(task, mesh), "disposed"))
@@ -727,4 +735,76 @@ test "nested retirement pushes re-enter wait loop through fence callback" {
   })
   assert_true(nested.val)
   assert_true(done.val)
+}
+
+///|
+test "re-register refreshes generator-only shadow topology" {
+  let mock = @mock.MockBackend::new()
+  let engine = s6_engine(mock)
+  let scene = s7_scene(engine)
+  let mesh = s6_tri_mesh(engine)
+  mesh.set_material(
+    @material.Material::Standard(@material.create_standard_material()),
+  )
+  mesh.set_receive_shadows(true)
+  add_to_scene(scene, SceneEntity::Mesh(mesh))
+  let light = create_directional_light({ x: 0.0, y: -1.0, z: 0.0, })
+  add_to_scene(scene, SceneEntity::Light(Light::Directional(light)))
+  s7_camera(scene)
+  register_scene(scene, on_done=fn() { () }, on_error=fn(e) {
+    abort(decode_error(e))
+  })
+  assert_eq(scene.renderables[0].shadow_slots.length(), 0)
+
+  unregister_scene(scene)
+  let sg = create_pcf_directional_shadow_generator(engine, light)
+  light.set_shadow_generator(Some(sg))
+  add_to_scene(scene, SceneEntity::Shadow(sg))
+  register_scene_with_shadow_support(scene, on_done=fn() { () }, on_error=fn(
+    e,
+  ) {
+    abort(decode_error(e))
+  })
+  assert_eq(scene.renderables[0].shadow_slots.length(), 1)
+
+  unregister_scene(scene)
+  remove_from_scene(scene, SceneEntity::Shadow(sg))
+  register_scene_with_shadow_support(scene, on_done=fn() { () }, on_error=fn(
+    e,
+  ) {
+    abort(decode_error(e))
+  })
+  assert_eq(scene.renderables[0].shadow_slots.length(), 0)
+  dispose_scene(scene)
+  drain_gpu_retirements(engine)
+}
+
+///|
+test "retirement wait reclaims failed fence batches and drain reaches fixed point" {
+  let mock = @mock.MockBackend::new()
+  mock.set_on_submitted_work_done(@mock.MockOutcome::Error("first fence fails"))
+  let engine = s6_engine(mock)
+  let events : Array[Int32] = []
+  retire_gpu_resource(engine, fn() { events.push(1) })
+  flush_gpu_retirements(engine)
+  assert_eq(events.length(), 0)
+  assert_eq(engine.retiring.length(), 1)
+  mock.set_on_submitted_work_done(@mock.MockOutcome::Ok)
+  let done = Ref::{ val: false, }
+  wait_for_gpu_resource_retirements(engine, on_done=fn() { done.val = true }, on_error=fn(
+    e,
+  ) {
+    abort(decode_error(e))
+  })
+  assert_true(done.val)
+  assert_eq(events, [1])
+  assert_eq(engine.retiring.length(), 0)
+  retire_gpu_resource(engine, fn() {
+    events.push(2)
+    retire_gpu_resource(engine, fn() { events.push(3) })
+  })
+  drain_gpu_retirements(engine)
+  assert_eq(events, [1, 2, 3])
+  assert_eq(engine.retirements.length(), 0)
+  assert_eq(engine.retiring.length(), 0)
 }

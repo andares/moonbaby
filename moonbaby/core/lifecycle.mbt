@@ -14,7 +14,7 @@ pub fn remove_mesh_from_task(
       ),
     )
   }
-  task.remove_mesh_internal(mesh)
+  task.exclude_mesh(mesh)
 }
 
 ///|
@@ -32,7 +32,7 @@ pub fn remove_meshes_from_task(
     )
   }
   for mesh in meshes {
-    task.remove_mesh_internal(mesh)
+    task.exclude_mesh(mesh)
   }
 }
 
@@ -64,10 +64,21 @@ fn wait_retirements_loop(
     on_done()
     return
   }
+  // These batches were submitted before this fence. A later successful fence
+  // can therefore claim them even if their original fence previously failed.
+  let ids : Array[Int32] = []
+  for entry in engine.retiring {
+    ids.push(entry.0)
+  }
   engine.device
   .queue()
   .on_submitted_work_done(
-    on_done=fn() { wait_retirements_loop(engine, on_done, on_error) },
+    on_done=fn() {
+      for id in ids {
+        claim_retirement_batch(engine, id)
+      }
+      wait_retirements_loop(engine, on_done, on_error)
+    },
     on_error=fn(err) { on_error(MoonbabyError::gpu(err)) },
   )
 }

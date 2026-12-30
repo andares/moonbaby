@@ -425,7 +425,7 @@ test "background removal, frame graph release and std cube None binding branch" 
   assert_true((r.features & @material.STD_HAS_CUBE_REFLECTION) != 0)
   @material.set_standard_reflection_cube_texture(props)
   let extra = rt.create_draw(gpu, r)
-  rt.release_draw(extra)
+  release_draw_resources(extra)
 
   scene.dispose_frame_graph()
   scene.dispose_frame_graph()

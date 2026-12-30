@@ -9,7 +9,9 @@ extern "js" fn js_bind_canvas_click(
   #|  if (!c || typeof c.addEventListener !== 'function') return;
   #|  c.addEventListener('click', (e) => {
   #|    const r = c.getBoundingClientRect();
-  #|    cb((e.clientX - r.left) * (c.width / Math.max(1, r.width)), (e.clientY - r.top) * (c.height / Math.max(1, r.height)));
+  #|    // web.pick_async accepts CSS-space coordinates and performs the backing
+  #|    // conversion itself; do not pre-scale here.
+  #|    cb(e.clientX - r.left, e.clientY - r.top);
   #|  });
   #|}
 
@@ -179,8 +181,12 @@ fn start_esm_or_pcf(
       override_caster.diffuse_color = @math.Color3::{ r: 1.0, g: 1.0, b: 1.0, }
       override_caster.diffuse_texture = Some(alpha_checker_texture(engine))
       override_caster.alpha_cut_off = 0.5
+      override_caster.alpha = 0.55
+      @core.set_standard_soft_transparent_shadow(override_caster)
       let override_vis_mat = @material.Material::Standard(override_vis)
       let override_caster_mat = @material.Material::Standard(override_caster)
+      // Exercise the standalone Standard caster UV-transform BGL in Chrome.
+      let _ = @material.enable_material_uv_transform(override_caster_mat)
       try! @core.set_shadow_caster_material(
         override_vis_mat,
         Some(override_caster_mat),
@@ -427,7 +433,9 @@ fn start_spot_or_point(
       "info",
       "algo=" +
       (if point { "point" } else { "spot" }) +
-      ",fmt=depth32float,map=256,passes=1,casters=2,draws=2,enabled=" +
+      ",fmt=depth32float,map=256,passes=" +
+      (if point { "6" } else { "1" }) +
+      ",casters=2,draws=2,enabled=" +
       enabled.val.to_string() +
       ",ready=" +
       @core.is_shadow_generator_ready(sg).to_string(),
@@ -471,8 +479,10 @@ fn start_spot_or_point(
           "MOONBABY_DEMO06_SPOT_OK"
         },
         on_shot=fn(shot) {
-          hud.set("pixel", shot.projected(camera, 0.0, -0.55, 0.0))
-          hud.set("lit", shot.projected(camera, 2.4, -0.55, 2.0))
+          // Fixed ground point inside box_b's outward shadow; the cone/
+          // point-light centre remains the fully lit comparison.
+          hud.set("pixel", shot.projected(camera, 1.55, -0.55, 0.35))
+          hud.set("lit", shot.projected(camera, 0.0, -0.55, 0.0))
           hud.set("soft", shot.projected(camera, -0.5, 0.15, 0.0))
           hud.set("corner", shot.pixel(0, 0))
           hud.set("hash", shot.hash())
@@ -488,9 +498,15 @@ fn pick_summary(info : @picking.PickingInfo) -> String {
   if !info.hit {
     return "hit=false"
   }
-  let mesh = info.picked_mesh.unwrap()
+  let mesh = match info.picked_mesh {
+    Some(mesh) => mesh
+    None => return "hit=true,mesh=none"
+  }
   let id = mesh.get_id().unwrap_or("unnamed")
-  let point = info.picked_point.unwrap()
+  let point = match info.picked_point {
+    Some(point) => point
+    None => return "hit=true,mesh=" + id + ",point=none"
+  }
   let uv = match @picking.get_picked_uv(info) {
     Some(v) => v.x.to_string() + "," + v.y.to_string()
     None => "none"
@@ -505,6 +521,10 @@ fn pick_summary(info : @picking.PickingInfo) -> String {
   info.thin_instance_index.to_string() +
   ",face=" +
   info.face_id.to_string() +
+  ",bu=" +
+  info.bu.to_string() +
+  ",bv=" +
+  info.bv.to_string() +
   ",point=" +
   point.x.to_string() +
   "," +
@@ -640,10 +660,7 @@ fn start_picking(
               on_error=fn(e) { hud.fail(@core.decode_error(e)) },
             )
           }
-          js_bind_canvas_click(canvas, fn(_x, _y) {
-            let (cx, cy) = canvas_css_center(canvas)
-            do_pick(cx, cy)
-          })
+          js_bind_canvas_click(canvas, fn(x, y) { do_pick(x, y) })
           @demo.bind_click("demo06-pick-btn", fn() {
             let (cx, cy) = canvas_css_center(canvas)
             do_pick(cx, cy)

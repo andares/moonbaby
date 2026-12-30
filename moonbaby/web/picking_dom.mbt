@@ -19,10 +19,11 @@ pub fn pick_async(
     Some(canvas) => {
       let bw = js_get(canvas, "width").as_int()
       let bh = js_get(canvas, "height").as_int()
-      if bw > 0 && bh > 0 {
-        backing_width = bw
-        backing_height = bh
-      }
+      // A bound canvas is authoritative, including a zero backing extent.
+      // Falling back to a live surface size here would turn a zero-size pick
+      // into an unexpected GPU hit instead of an empty result.
+      backing_width = bw
+      backing_height = bh
       let cw_raw = js_get(canvas, "clientWidth").as_int()
       let ch_raw = js_get(canvas, "clientHeight").as_int()
       let cw = if cw_raw > 0 { cw_raw } else { backing_width }

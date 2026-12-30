@@ -17,6 +17,8 @@ priv struct PickRange {
 priv struct PickExecution {
   picker : GpuPicker
   request : PickRequest
+  detailed : Bool
+  camera_position : (Double, Double, Double)
   ranges : Array[PickRange]
   vp : @math.Mat4
   width : Int32
@@ -354,6 +356,7 @@ fn picker_pipeline(
       constants: [],
     }),
   })
+  layout.release()
   shader_mod.release()
   picker.pipelines.push((key, pipeline))
   pipeline
@@ -525,7 +528,7 @@ fn picking_read_stage(exec : PickExecution) -> Unit {
         return
       }
     _ => {
-      if picker.detailed && exec.detail_bytes is None {
+      if exec.detailed && exec.detail_bytes is None {
         let staging = targets.detail_staging.unwrap()
         staging.map_async_read(
           on_done=fn() {
@@ -550,6 +553,7 @@ fn finish_pick_request(
   error : @core.MoonbabyError?,
 ) -> Unit {
   let picker = exec.picker
+  let scene = picker.scene
   for buffer in exec.temp_buffers {
     buffer.destroy()
   }
@@ -562,6 +566,11 @@ fn finish_pick_request(
       picker.pending_dispose = false
       release_picker_resources(picker)
     }
+    return
+  }
+  if scene.disposed || scene.surface.engine.disposed {
+    (req.on_error)(picking_error("pickAsync: scene or engine is disposed"))
+    start_next_pick(picker)
     return
   }
   match error {
@@ -631,6 +640,8 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
       return
     }
   }
+  let detailed = picker.detailed
+  let camera_position = @core.get_camera_position(camera)
   let width = req.width.unwrap_or(scene.surface.width)
   let height = req.height.unwrap_or(scene.surface.height)
   if width <= 0 ||
@@ -703,7 +714,7 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
     }
     let base = next_id
     next_id += count
-    let (cpu_pos, cpu_norm, cpu_idx) = if picker.detailed {
+    let (cpu_pos, cpu_norm, cpu_idx) = if detailed {
       (mesh.cpu_positions(), mesh.cpu_normals(), Some(mesh.cpu_indices()))
     } else {
       (None, None, None)
@@ -739,7 +750,7 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
   picker_ensure_scene_resources(picker)
   picker_ensure_mesh_layouts(picker)
   let targets = picker_ensure_targets(picker)
-  if picker.detailed {
+  if detailed {
     ensure_detail_target(picker, targets)
   }
   let device = engine.device
@@ -777,7 +788,7 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
       depth_slice: None,
     }),
   ]
-  if picker.detailed {
+  if detailed {
     attachments.push(
       Some(@gpu.RenderPassColorAttachment::{
         view: targets.detail_view.unwrap(),
@@ -862,13 +873,7 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
       Some(p) => p.offset
       None => 0L
     }
-    let pipeline = picker_pipeline(
-      picker,
-      range.thin,
-      picker.detailed,
-      stride,
-      offset,
-    )
+    let pipeline = picker_pipeline(picker, range.thin, detailed, stride, offset)
     let mesh_bg = if range.thin {
       let mat_buffer = @core.ensure_thin_instance_gpu(mesh).unwrap()
       device.create_bind_group(@gpu.BindGroupDescriptor::{
@@ -940,7 +945,7 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
     },
     @gpu.Extent3D::new(1, 1),
   )
-  if picker.detailed {
+  if detailed {
     encoder.copy_texture_to_buffer(
       @gpu.TexelCopyTextureInfo::{
         texture: targets.detail_texture.unwrap(),
@@ -964,6 +969,8 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
   let exec = PickExecution::{
     picker,
     request: req,
+    detailed,
+    camera_position: (camera_position.x, camera_position.y, camera_position.z),
     ranges,
     vp,
     width,
@@ -988,6 +995,8 @@ fn finish_success(
   let exec = PickExecution::{
     picker,
     request: req,
+    detailed: picker.detailed,
+    camera_position: (0.0, 0.0, 0.0),
     ranges: [],
     vp: @math.create_identity_mat4(),
     width: 0,
@@ -1012,6 +1021,8 @@ fn finish_failed(
   let exec = PickExecution::{
     picker,
     request: req,
+    detailed: picker.detailed,
+    camera_position: (0.0, 0.0, 0.0),
     ranges: [],
     vp: @math.create_identity_mat4(),
     width: 0,
@@ -1092,9 +1103,6 @@ fn detailed_world_matrix(
 
 ///|
 fn resolve_pick_execution(exec : PickExecution) -> Unit {
-  let picker = exec.picker
-  let targets = picker.targets.unwrap()
-  let _ = targets
   let color = exec.color_bytes.unwrap()
   let depth_data = exec.depth_bytes.unwrap()
   if color.length() < 3 || depth_data.length() < 4 {
@@ -1130,7 +1138,6 @@ fn resolve_pick_execution(exec : PickExecution) -> Unit {
   info.hit = true
   info.picked_mesh = Some(range.mesh)
   info.thin_instance_index = if range.thin { pick_id - range.base } else { -1 }
-  let camera = picker.scene.camera.unwrap()
   let inv_vp = @math.invert_mat4(exec.vp)
   match inv_vp {
     Some(inv) => {
@@ -1143,7 +1150,7 @@ fn resolve_pick_execution(exec : PickExecution) -> Unit {
       let inv_w = if ww == 0.0 { 1.0 } else { 1.0 / ww }
       let point = @math.Vec3::{ x: wx * inv_w, y: wy * inv_w, z: wz * inv_w, }
       info.picked_point = Some(point)
-      let pick_ray = if picker.detailed {
+      let pick_ray = if exec.detailed {
         @math.create_picking_ray(
           exec.sample_x,
           exec.sample_y,
@@ -1159,16 +1166,13 @@ fn resolve_pick_execution(exec : PickExecution) -> Unit {
           let d = ray.origin
           (d.0, d.1, d.2)
         }
-        None => {
-          let p = @core.get_camera_position(camera)
-          (p.x, p.y, p.z)
-        }
+        None => exec.camera_position
       }
       let dx = point.x - origin.0
       let dy = point.y - origin.1
       let dz = point.z - origin.2
       info.distance = @cmath.hypot(@cmath.hypot(dx, dy), dz)
-      if picker.detailed {
+      if exec.detailed {
         info.ray = pick_ray
         resolve_detailed_info(exec, range, pick_id, info)
       }
@@ -1338,6 +1342,46 @@ fn resolve_detailed_info(
 }
 
 ///|
+fn picked_face_has_area(mesh : @core.Mesh, face : Int32) -> Bool {
+  if face < 0 {
+    return false
+  }
+  let positions = match mesh.cpu_positions() {
+    Some(v) => v
+    None => return false
+  }
+  let indices = mesh.cpu_indices()
+  if face * 3 + 2 >= indices.length() {
+    return false
+  }
+  let i0 = indices[face * 3]
+  let i1 = indices[face * 3 + 1]
+  let i2 = indices[face * 3 + 2]
+  if i0 < 0 || i1 < 0 || i2 < 0 {
+    return false
+  }
+  if i0 * 3 + 2 >= positions.length() ||
+    i1 * 3 + 2 >= positions.length() ||
+    i2 * 3 + 2 >= positions.length() {
+    return false
+  }
+  let o0 = i0 * 3
+  let o1 = i1 * 3
+  let o2 = i2 * 3
+  let e0x = positions[o1] - positions[o0]
+  let e0y = positions[o1 + 1] - positions[o0 + 1]
+  let e0z = positions[o1 + 2] - positions[o0 + 2]
+  let e1x = positions[o2] - positions[o0]
+  let e1y = positions[o2 + 1] - positions[o0 + 1]
+  let e1z = positions[o2 + 2] - positions[o0 + 2]
+  let d00 = e0x * e0x + e0y * e0y + e0z * e0z
+  let d01 = e0x * e1x + e0y * e1y + e0z * e1z
+  let d11 = e1x * e1x + e1y * e1y + e1z * e1z
+  let denom = d00 * d11 - d01 * d01
+  denom < -2.220446049250313e-16 || denom > 2.220446049250313e-16
+}
+
+///|
 pub fn get_picked_normal(
   info : PickingInfo,
   use_world_coordinates? : Bool,
@@ -1358,7 +1402,7 @@ pub fn get_picked_normal(
     Some(m) => m
     None => return None
   }
-  if info.face_id < 0 {
+  if info.face_id < 0 || !picked_face_has_area(mesh, info.face_id) {
     return None
   }
   let normals = match mesh.cpu_normals() {
@@ -1367,9 +1411,6 @@ pub fn get_picked_normal(
   }
   let indices = mesh.cpu_indices()
   let face = info.face_id
-  if face * 3 + 2 >= indices.length() {
-    return None
-  }
   let i0 = indices[face * 3]
   let i1 = indices[face * 3 + 1]
   let i2 = indices[face * 3 + 2]
@@ -1426,7 +1467,7 @@ pub fn get_picked_uv(info : PickingInfo) -> @math.Vec2? {
     Some(m) => m
     None => return None
   }
-  if info.face_id < 0 {
+  if info.face_id < 0 || !picked_face_has_area(mesh, info.face_id) {
     return None
   }
   let uvs = match mesh.cpu_uvs() {
@@ -1435,9 +1476,6 @@ pub fn get_picked_uv(info : PickingInfo) -> @math.Vec2? {
   }
   let indices = mesh.cpu_indices()
   let face = info.face_id
-  if face * 3 + 2 >= indices.length() {
-    return None
-  }
   let i0 = indices[face * 3]
   let i1 = indices[face * 3 + 1]
   let i2 = indices[face * 3 + 2]

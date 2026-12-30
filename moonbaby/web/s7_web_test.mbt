@@ -92,15 +92,14 @@ test "web pick_async scales CSS coordinates to backing pixels and handles missin
     abort(@core.decode_error(e))
   })
   assert_true(hits[1])
-  // Zero canvas backing falls back to surface size; CSS still scales.
+  // A bound canvas with zero backing extent returns empty without a GPU pick.
   s7_set_canvas_metrics(canvas, 0, 0, 100, 100)
-  mock.set_map_payloads([b"\x00\x00\x01", b"\x00\x00\x00\x3f"])
   @web.pick_async(picker, 50.0, 50.0, on_done=fn(i) { hits.push(i.hit) }, on_error=fn(
     e,
   ) {
     abort(@core.decode_error(e))
   })
-  assert_true(hits[2])
+  assert_false(hits[2])
   // Zero CSS client size falls back to backing size (scale 1).
   s7_set_canvas_metrics(canvas, 8, 8, 0, 0)
   mock.set_map_payloads([b"\x00\x00\x01", b"\x00\x00\x00\x3f"])
@@ -110,6 +109,13 @@ test "web pick_async scales CSS coordinates to backing pixels and handles missin
     abort(@core.decode_error(e))
   })
   assert_true(hits[3])
+  s7_set_canvas_metrics(canvas, 8, 0, 100, 100)
+  @web.pick_async(picker, 50.0, 50.0, on_done=fn(i) { hits.push(i.hit) }, on_error=fn(
+    e,
+  ) {
+    abort(@core.decode_error(e))
+  })
+  assert_false(hits[4])
   @picking.dispose_picker(picker)
   @core.dispose_engine(engine)
 }

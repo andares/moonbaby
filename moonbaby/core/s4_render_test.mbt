@@ -154,6 +154,7 @@ test "pbr multi-light textured material binds all maps and releases refs" {
   // targets and the task's white fallback are destroyed during disposal too.
   let destroys_before = count_of(log, "texture_destroy")
   @core.dispose_scene(f.scene)
+  @core.drain_gpu_retirements(f.engine)
   assert_true(@texture.release_texture(base_tex))
   assert_true(@texture.release_texture(orm_tex))
   assert_true(@texture.release_texture(normal_tex))
@@ -208,6 +209,7 @@ test "pbr material UBO updates follow mark dirty and rebuild" {
   )
   // The rebuilt draw acquires the new texture and releases it on rebuild back.
   @core.dispose_scene(f.scene)
+  @core.drain_gpu_retirements(f.engine)
   assert_true(@texture.release_texture(normal_tex))
 }
 
@@ -460,5 +462,6 @@ test "removing one renderable preserves a shared texture for the others" {
   assert_false(@texture.release_texture(shared))
   assert_eq(count_of(f.mock.log(), "texture_destroy"), 0)
   @core.dispose_scene(f.scene)
+  @core.drain_gpu_retirements(f.engine)
   assert_true(count_of(f.mock.log(), "texture_destroy") > 0)
 }

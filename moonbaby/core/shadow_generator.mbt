@@ -415,7 +415,10 @@ fn init_shadow_generator_resources(sg : ShadowGenerator) -> Unit {
       sg.esm_view = Some(esm.create_view())
       sg.esm_depth_texture = Some(depth_tex)
       sg.esm_depth_view = Some(depth_tex.create_view())
-      let raw_blur_size = (size.to_double() / sg.blur_scale).to_int()
+      // Upstream keeps blurSize fractional for the texel delta even though
+      // the actual GPU texture extent is an integer.
+      let blur_extent = size.to_double() / sg.blur_scale
+      let raw_blur_size = blur_extent.to_int()
       let blur_size = if raw_blur_size < 1 { 1 } else { raw_blur_size }
       let blur_h = device.create_texture(
         @gpu.TextureDescriptor::new(
@@ -533,9 +536,9 @@ fn init_shadow_generator_resources(sg : ShadowGenerator) -> Unit {
       let h_ubo = shadow_uniform_buffer(device, 16, "shadow-blur-h")
       let v_ubo = shadow_uniform_buffer(device, 16, "shadow-blur-v")
       let h_data = FixedArray::make(4, 0.0)
-      h_data[0] = 1.0 / blur_size.to_double()
+      h_data[0] = 1.0 / blur_extent
       let v_data = FixedArray::make(4, 0.0)
-      v_data[1] = 1.0 / blur_size.to_double()
+      v_data[1] = 1.0 / blur_extent
       let h_bytes = @buffer.Buffer::Buffer(capacity=16)
       for v in h_data {
         h_bytes.write_float_le(@float.Float::from_double(v))
@@ -917,7 +920,17 @@ pub fn set_shadow_task_caster_meshes(
   shadow_generator : ShadowGenerator,
   caster_meshes : Array[Mesh],
 ) -> Unit {
-  shadow_generator.casters = caster_meshes.copy()
+  // The upstream caster collection is set-like. Preserve first-seen order
+  // while preventing duplicate draws and duplicate retirement of one packet.
+  let unique : Array[Mesh] = []
+  let seen : Array[Int32] = []
+  for mesh in caster_meshes {
+    if !seen.contains(mesh.entity_id) {
+      seen.push(mesh.entity_id)
+      unique.push(mesh)
+    }
+  }
+  shadow_generator.casters = unique
   shadow_generator.caster_generation = shadow_generator.caster_generation + 1
   shadow_generator.needs_render = true
   shadow_generator.ready = true
@@ -1024,6 +1037,8 @@ fn ShadowGenerator::resources_disposed_cleanup(
   let engine = self.engine
   let depth_texture = self.depth_texture
   let depth_view = self.depth_view
+  let depth_sampler = self.depth_sampler
+  let kind = self.kind
   let omni_views = self.omni_face_views.copy()
   let esm_texture = self.esm_texture
   let esm_view = self.esm_view
@@ -1082,16 +1097,30 @@ fn ShadowGenerator::resources_disposed_cleanup(
     for v in omni_views {
       v.release()
     }
+    match depth_sampler {
+      Some(sampler) =>
+        match kind {
+          // ESM uses the device-wide pooled sampler, released with the pool.
+          Esm => ()
+          _ => sampler.release()
+        }
+      None => ()
+    }
     match depth_view {
       Some(v) =>
-        match self.kind {
+        match kind {
           Esm => ()
           _ => v.release()
         }
       None => ()
     }
     match depth_texture {
-      Some(t) => t.destroy()
+      Some(t) =>
+        match kind {
+          // blur_v_texture is the sole owner of ESM's receiver texture.
+          Esm => ()
+          _ => t.destroy()
+        }
       None => ()
     }
     match esm_view {
@@ -1150,6 +1179,7 @@ pub fn ShadowGenerator::dispose_resources(self : ShadowGenerator) -> Unit {
   self.depth_texture = None
   self.depth_view = None
   self.depth_sampler = None
+  self.blur_sampler = None
   self.shadow_params_ubo = None
   self.shadow_ubo = None
   self.esm_texture = None

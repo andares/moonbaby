@@ -151,14 +151,18 @@ test "disposing a recorded render task releases pipelines, buffers and targets" 
   register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   task.record()
+  let destroys_before = f.mock.log().split("buffer_destroy|").count()
   task.dispose()
-  assert_true(f.mock.log().contains("buffer_destroy|"))
+  assert_eq(f.mock.log().split("buffer_destroy|").count(), destroys_before)
+  @core.drain_gpu_retirements(f.engine)
+  assert_true(f.mock.log().split("buffer_destroy|").count() > destroys_before)
   // Disposing again is safe even though the task has no GPU resources now.
   task.dispose()
   // Re-registering the frame graph rebuilds the task on the next frame.
   @core.render_frame(f.engine, 16.0)
   assert_eq(f.engine.draw_call_count, 1)
   task.dispose()
+  @core.drain_gpu_retirements(f.engine)
 }
 
 ///|
