@@ -10,23 +10,24 @@ moonbaby is a MoonBit port of [Babylon Lite](https://doc.babylonjs.com/lite/) �
 
 ## Status
 
-**Stage S4 — PBR core, WGSL composer and scene build closure (`demo/03-pbr-sphere`).** S0–S4 are complete. Packages in `andares/moonbaby`:
+**Stage S5 — environment / IBL / texture variants (`demo/04-environment`).** S0–S3 are closed and accepted; S4 and S5 pass all automated gates (pending human acceptance). Packages in `andares/moonbaby`: Packages in `andares/moonbaby`:
 
 - `andares/moonbaby/math` — pure MoonBit math (Vec2/Vec3/Vec4/Mat4/Quat/Color3/Color4/Aabb/Ray/Spherical/Polar/Observable*), js + wasm-gc, 100% branch coverage.
 - `andares/moonbaby/gpu` — pure MoonBit WebGPU-shaped contract (handles, descriptors, enums/flags, error scopes, limits/features, `GpuBackend` trait, `Surface`); no JS or DOM types in its public API.
 - `andares/moonbaby/gpu/js` — browser WebGPU backend (js-only): generated signature schema, descriptor converters (unsigned 32-bit fields emitted unsigned) and per-overload call shells from pinned `@webgpu/types` via TypeScript AST, plus handwritten resource/owner/error-scope/Promise bridges.
 - `andares/moonbaby/gpu/mock` — pure MoonBit recording mock backend (ordered call log, injectable outcomes, released-handle tracking), testable on wasm-gc.
 - `andares/moonbaby/mesh` — pure geometry data factories `create_box_data` / `create_sphere_data` / `create_ground_data` / `create_plane_data` / `create_torus_data` matching upstream values (js + wasm-gc).
-- `andares/moonbaby/texture` — pure 2D textures (`Texture2D`, `create_texture_2d_from_pixels`, `create_texture_2d_from_external_source`, `acquire_texture` / `release_texture`, `clone_texture_2d`, pooled samplers, GPU mipmap generation; contract GPU handles only, js + wasm-gc).
+- `andares/moonbaby/texture` — pure textures: `Texture2D`, `CubeTexture` (contract handles + metadata struct), `EnvironmentTextures` (specular cube, BRDF LUT, 27-float polynomial + 36-float pre-scaled SH), `prefilter_cube_texture` / `dispose_prefiltered_cube_texture` (GGX prefilter with exact mip0 copy), per-face `generate_mipmaps(..., face?)`, `parse_ktx1` / `upload_ktx1`, `upload_ktx2_decoded` / `device_ktx2_caps` / `srgb_format`, pooled bilinear/trilinear samplers and reference counting (contract GPU handles only, js + wasm-gc, 100% branch coverage).
+- `andares/moonbaby/environment` — pure environment parsing and GPU pipelines (no DOM/Promise/JS): RGBE `.hdr` flat + RLE parser (`parse_rgbe`), irradiance SH integration + `polynomial_to_pre_scaled_harmonics`, `.env` manifest/binary parser (`parse_env_file`), equirect→cubemap compute, GGX prefilter, 256×256 BRDF split-sum LUT generation, RGBD cubemap/BRDF compute decode and `load_hdr_environment_from_bytes` (js + wasm-gc, 100% branch coverage).
 - `andares/moonbaby/shader` — pure WGSL shader composer: fragment / template types, UBO layout (`compute_ubo_layout`), `compose_shader` (topological fragment order, slot injection, section replacement, dedup, binding/BGL/vertex layout generation), upstream 368-byte `SceneUniforms` WGSL/bytes and generic golden corpus; depends only on `gpu`, js + wasm-gc, 100% branch coverage.
 - `andares/moonbaby/material` — pure material properties and shader assembly: closed `Material` enum (`Standard` / `Pbr`), `StandardMaterialProps`, `PbrMaterialProps` + `create_pbr_material` + `set_pbr_emissive` / `set_pbr_alpha_cutoff`, guards / family / explicit dirty/rebuild helpers, feature bits, upstream Standard and PBR WGSL templates (direct-light GGX, cotangent normal, alpha test/blend, UV transform), and 24/UBO-layout material writers.
-- `andares/moonbaby/core` — pure engine, surface, scene, `IParentable` / `IWorldMatrixProvider` hierarchy (nodes, lights and cameras as parents), `ArcRotateCamera` (+ `create_default_camera`, `set_camera_limits`), hemispheric/directional/point/spot lights (`set_max_lights`), mesh factories (`create_box` / `create_sphere` / `create_ground` / `create_plane` / `create_torus` / `create_mesh_from_data` with UV upload and zero-filled UV fallback), minimal `FrameGraph` / `Task` / `RenderTask` / `RenderTarget` / `FrameGraphContext` family, callback-based `register_scene` / `register_frame_graph_context_async` with task preload + first-frame variant precompile, `render_frame`, `capture_screenshot`, `dispose_scene` / `dispose_engine`, `MoonbabyError` + `decode_error` with the full 1532-entry upstream error table. Standard/PBR pipelines use the upstream composer output, 368-byte SceneUniforms, 64-byte-per-light UBO, explicit material UBO dirty/rebuild semantics, opaque/transparent stable ordering, texture ref-counting, 4x MSAA and reverse-Z depth. Direct lighting only (IBL lands in S5).
-- `andares/moonbaby/web` — js-only DOM boundary (`create_engine(canvas, …)`, `start_engine` / `stop_engine`, `resize_engine` / `set_engine_size`, `attach_control` orbit/pan/wheel/touch-pinch + inertia + `AttachControlOptions`, `create_texture_2d_from_external_image`).
+- `andares/moonbaby/core` — pure engine, surface, scene, `IParentable` / `IWorldMatrixProvider` hierarchy (nodes, lights and cameras as parents), `ArcRotateCamera` (+ `create_default_camera`, `set_camera_limits`), hemispheric/directional/point/spot lights (`set_max_lights`), mesh factories (`create_box` / `create_sphere` / `create_ground` / `create_plane` / `create_torus` / `create_mesh_from_data` with UV upload and zero-filled UV fallback), minimal `FrameGraph` / `Task` / `RenderTask` / `RenderTarget` / `FrameGraphContext` family, callback-based `register_scene` / `register_frame_graph_context_async` with task preload + first-frame variant precompile, `render_frame`, `capture_screenshot`, `dispose_scene` / `dispose_engine`, `MoonbabyError` + `decode_error` with the full 1532-entry upstream error table. Standard/PBR pipelines use the upstream composer output, 368-byte SceneUniforms, 64-byte-per-light UBO, explicit material UBO dirty/rebuild semantics, opaque/transparent stable ordering, texture ref-counting, 4x MSAA and reverse-Z depth. S5 adds IBL (`PBR_HAS_ENV`) and default Standard exponential tone mapping (`PBR_HAS_TONEMAP`) scene features, environment/image-processing 368-byte SceneUniforms slices, `install_scene_environment`, `set_scene_image_processing`, `set_environment_rotation` / `set_environment_lighting_rotation` / `set_environment_skybox_rotation` / `set_environment_blur`, `set_environment_primary_color`, order-0 solid/HDR/Standard skybox background renderables and opportunistic upstream `OPTIONAL_DEVICE_FEATURES` requests.
+- `andares/moonbaby/web` — js-only DOM boundary (`create_engine(canvas, …)`, `start_engine` / `stop_engine`, `resize_engine` / `set_engine_size`, `attach_control` orbit/pan/wheel/touch-pinch + inertia + `AttachControlOptions`, `create_texture_2d_from_external_image`), plus URL loaders and decoder boundary: `load_texture_2d` (URL+options cache), `load_ktx_texture_2d` (KTX1 + PNG fallback), `load_ktx2_texture_2d` and `set_ktx2_decoder_url` (self-hosted main-thread KTX2 decoder, cached instance with retry on failure), `load_cube_texture` (shared six-face cache), `load_hdr_environment` and `load_environment` (join-owned face/BRDF decode and upstream image-processing side effects), `load_skybox`.
 - `andares/moonkit/js` — utility package (`JsValue` and `JsPromise` bridge).
 
-Demos: `demo/00-smoke` (clear + pixel readback), `demo/01-clear` (lit sphere and box, 4× MSAA, orbit camera), `demo/02-lit-sphere` (textured Standard sphere + ground + torus, specular highlights, four light kinds, orbit/pan/pinch camera with limits) and **`demo/03-pbr-sphere`** (PBR metallic/roughness matrix, composite baseColor/ORM/normal/emissive sphere, Standard checker ground, four lights; verified by `tools/check_demo.sh`). API coverage: **130 `ported` + 82 `partial`** symbols in [docs/parity.md](../docs/parity.md) (82 with registered upstream differences; all divergences are listed in [docs/divergences.md](../docs/divergences.md)). Other lists: utilities [docs/toolkit.md](../docs/toolkit.md), demos [docs/demos.md](../docs/demos.md). Port conventions: [PORTING.md](./PORTING.md).
+Demos: `demo/00-smoke` (clear + pixel readback), `demo/01-clear` (lit sphere and box, 4× MSAA, orbit camera), `demo/02-lit-sphere` (textured Standard sphere + ground + torus, four light kinds, orbit/pan/pinch with limits), `demo/03-pbr-sphere` (PBR metallic/roughness matrix + composite sphere) and **`demo/04-environment`** (CC0 `studio_small_09` HDR IBL + HDR skybox, `.env` + solid skybox, Standard six-face skybox + cube reflection, and KTX1/KTX2 self-test modes — all offline with self-hosted decoder assets). API coverage: **135 `ported` + 99 `partial`** symbols in [docs/parity.md](../docs/parity.md) (99 with registered upstream differences in [docs/divergences.md](../docs/divergences.md)). Other lists: utilities [docs/toolkit.md](../docs/toolkit.md), demos [docs/demos.md](../docs/demos.md). Port conventions: [PORTING.md](./PORTING.md).
 
-The port follows the ten-stage plan in [docs/plan-v2.md](../docs/plan-v2.md) (S0–S9). Next: S5 (IBL / environment lighting; see `specs/PLAN.md`).
+The port follows the ten-stage plan in [docs/plan-v2.md](../docs/plan-v2.md) (S0–S9). Next: S6 (glTF; see `specs/PLAN.md`).
 
 A quick executable check of the utility package:
 
@@ -46,15 +47,17 @@ Requirements: the MoonBit toolchain (`moon`), Node.js 22+ (the headless smoke dr
 ```bash
 moon check --target js
 moon test --target js
-moon test --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core   # pure layers
+moon test --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment   # pure layers
 tools/check_pure_layers.sh     # no JS/DOM leakage in pure layers
 tools/check_coverage.sh        # 100% branch coverage gate (all library packages)
 node tools/check_webgpu_surface.mjs   # signature-level WebGPU contract completeness gate (.mbti)
 node --test tools/webgpu_generator_test.mjs   # binding generator / signature gate tests
 node --test tools/error_messages_generator_test.mjs && node tools/gen_error_messages.mjs   # upstream error-message table generator
 node --test tools/shader_golden_generator_test.mjs && node tools/gen_shader_goldens.mjs   # upstream WGSL/UBO golden generator
+node tools/gen_environment_fixtures.mjs && node --test tools/environment_golden_generator_test.mjs && node tools/gen_environment_goldens.mjs   # S5 environment/KTX fixtures and upstream goldens
+tools/check_demo_assets.sh   # offline sha256 verification of committed CC0 HDR and self-hosted KTX2 decoder
 tools/smoke_chrome.sh          # headless Chrome: demo/00-smoke clear + pixel readback
-tools/check_demo.sh            # headless Chrome: every demo (01-clear, 02-lit-sphere, 03-pbr-sphere); pass a demo name to run just one
+tools/check_demo.sh            # headless Chrome: every demo (01–03 and all 5 modes of 04-environment); pass a demo name to run just one
 tools/ci.sh                    # every gate: fmt, check, test, pure layers, wasm-gc, coverage, parity, generated files, smoke, check_demo
 ```
 
@@ -67,11 +70,17 @@ python3 -m http.server -d _site 8080
 #   http://localhost:8080/01-clear/        S2: lit sphere + box, drag to orbit / wheel to zoom
 #   http://localhost:8080/02-lit-sphere/   S3: textured sphere + ground + torus, drag orbit / right-drag pan / wheel or pinch zoom
 #   http://localhost:8080/03-pbr-sphere/   S4: PBR metallic/roughness matrix + composite sphere + Standard ground, drag to orbit
-tools/check_demo.sh                 # headless Chrome check for all demos (pixels + CDP orbit drag)
-tools/check_demo.sh 03-pbr-sphere   # run one demo only (also: 01-clear, 02-lit-sphere)
+#   http://localhost:8080/04-environment/  S5: CC0 HDR IBL spheres + HDR skybox, rotation & blur sliders (also ?mode=env, ?mode=standard, ?mode=ktx, ?mode=lighting)
+tools/check_demo.sh                 # headless Chrome check for all demos and 04 modes (pixels, GPU/decoder checks, local-only network, CDP drag)
+tools/check_demo.sh 04-environment  # run only demo 04 (all five modes)
 ```
 
-Each demo is pure MoonBit + a static `index.html`; `tools/check_demo.sh` verifies the same pages headlessly (DOM status, centre pixel vs corner pixel, real CDP drag changing the frame hash; `02-lit-sphere` additionally checks the centre pixel is chromatic, proving the diffuse texture was sampled; `03-pbr-sphere` additionally checks smooth vs rough metal sample difference and composite chroma/brightness).
+Each demo is pure MoonBit + a static `index.html`; `tools/check_demo.sh` verifies the same pages headlessly (DOM status, centre pixel vs corner pixel, real CDP drag changing the frame hash; `02-lit-sphere` checks chromatic centre pixel; `03-pbr-sphere` checks smooth vs rough metal difference and composite chroma/brightness; `04-environment` runs five URL modes, checks GPU prefilter copy/dispatch execution, reversible rotation/blur sliders, `.env` defaults, Standard reflection clear/rebuild and real KTX2 decoder ASTC/BC7/RGBA8 uploads with a local-origin-only, zero-HTTP-error network log).
+
+Environment & KTX usage notes:
+
+- Call `load_hdr_environment` / `load_environment` **before** `register_scene` (with meshes already added) so deferred skybox builders see mesh bounds and your pre-registration image-processing changes. Call `set_environment_rotation` / `set_environment_skybox_rotation` / `set_environment_blur` once before skybox build to install their skybox shader patch path; later lighting-rotation and blur updates flow through the scene UBO.
+- KTX2 decoding uses the real upstream decoder lazily on first use. By default it loads from the pinned upstream CDN URL; to self-host, call `set_ktx2_decoder_url(script_url, wasm_urls=...)` before the first KTX2 load and point `MSCTranscoder.JSModuleURL` / `WasmModuleURL`, every `LiteTranscoder_UASTC_*` `WasmModuleURL` and `ZSTDDecoder.WasmModuleURL` at local files (see `demo/04-environment/main/main.mbt` `local_ktx2_urls()` and `demo/assets/ktx2-decoder/`).
 
 Publishing notes:
 

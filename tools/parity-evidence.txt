@@ -1,5 +1,6 @@
 # Evidence for docs/parity.md: upstream symbol | kind | moonbaby package | symbol | test file
-# Only rows listed here are reported as `ported`; keep in sync with math tests.
+# Rows provide verified test evidence and explicit moonbaby mapping.
+# Rows without a docs/divergences.md row report `ported`; rows with DIV rows report `partial`.
 Color3|interface|andares/moonbaby/math|Color3|moonbaby/math/math_test.mbt
 Color4|interface|andares/moonbaby/math|Color4|moonbaby/math/math_test.mbt
 DecomposedTransform|interface|andares/moonbaby/math|DecomposedTransform|moonbaby/math/math_test.mbt
@@ -210,3 +211,25 @@ MaterialRenderFeatures|interface|andares/moonbaby/material|MaterialRenderFeature
 rebuildMaterial|function|andares/moonbaby/core|rebuild_material|moonbaby/core/s4_render_test.mbt
 RebuildMaterialOptions|interface|andares/moonbaby/core|RebuildMaterialOptions|moonbaby/core/s4_render_test.mbt
 registerFrameGraphContextAsync|function|andares/moonbaby/core|register_frame_graph_context_async|moonbaby/core/s4_async_test.mbt
+CubeTexture|interface|andares/moonbaby/texture|CubeTexture|moonbaby/texture/s5_cube_wbtest.mbt
+EnvironmentTextures|interface|andares/moonbaby/texture|EnvironmentTextures|moonbaby/environment/environment_test.mbt
+PrefilterCubeTextureOptions|interface|andares/moonbaby/texture|PrefilterCubeTextureOptions|moonbaby/texture/s5_cube_wbtest.mbt
+prefilterCubeTexture|function|andares/moonbaby/texture|prefilter_cube_texture|moonbaby/texture/s5_cube_wbtest.mbt
+disposePrefilteredCubeTexture|function|andares/moonbaby/texture|dispose_prefiltered_cube_texture|moonbaby/texture/s5_cube_wbtest.mbt
+loadHdrEnvironment|function|andares/moonbaby/web|load_hdr_environment|moonbaby/web/s5_loaders_test.mbt
+loadEnvironment|function|andares/moonbaby/web|load_environment|moonbaby/web/s5_loaders_test.mbt
+loadTexture2D|function|andares/moonbaby/web|load_texture_2d|moonbaby/web/s5_loaders_test.mbt
+loadKtxTexture2D|function|andares/moonbaby/web|load_ktx_texture_2d|moonbaby/web/s5_loaders_test.mbt
+loadKtx2Texture2D|function|andares/moonbaby/web|load_ktx2_texture_2d|moonbaby/web/s5_loaders_test.mbt
+setKtx2DecoderUrl|function|andares/moonbaby/web|set_ktx2_decoder_url|moonbaby/web/s5_loaders_test.mbt
+loadCubeTexture|function|andares/moonbaby/web|load_cube_texture|moonbaby/web/s5_loaders_test.mbt
+loadSkybox|function|andares/moonbaby/web|load_skybox|moonbaby/web/s5_loaders_test.mbt
+setStandardReflectionCubeTexture|function|andares/moonbaby/material|set_standard_reflection_cube_texture|moonbaby/material/s5_golden_test.mbt
+getStandardReflectionCubeTexture|function|andares/moonbaby/material|get_standard_reflection_cube_texture|moonbaby/material/s5_golden_test.mbt
+setSceneImageProcessing|function|andares/moonbaby/core|set_scene_image_processing|moonbaby/core/s5_environment_test.mbt
+setEnvironmentRotation|function|andares/moonbaby/core|set_environment_rotation|moonbaby/core/s5_environment_test.mbt
+setEnvironmentLightingRotation|function|andares/moonbaby/core|set_environment_lighting_rotation|moonbaby/core/s5_environment_test.mbt
+setEnvironmentSkyboxRotation|function|andares/moonbaby/core|set_environment_skybox_rotation|moonbaby/core/s5_environment_test.mbt
+setEnvironmentBlur|function|andares/moonbaby/core|set_environment_blur|moonbaby/core/s5_environment_test.mbt
+ImageProcessingConfig|interface|andares/moonbaby/core|ImageProcessingConfig|moonbaby/core/s5_environment_test.mbt
+ImageProcessingUpdate|type|andares/moonbaby/core|ImageProcessingUpdate|moonbaby/core/s5_environment_test.mbt

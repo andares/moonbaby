@@ -91,4 +91,4 @@ extern "js" fn js_get_mapped_range(
   offset : Int64,
   has_size : Bool,
   size : Int64,
-) -> Bytes = "(b, hasOff, off, hasSz, sz) => { if (!b || typeof b.getMappedRange !== 'function') return new Uint8Array(0); try { let r; if (hasOff && hasSz) r = b.getMappedRange(off, sz); else if (hasOff) r = b.getMappedRange(off); else if (hasSz) r = b.getMappedRange(0, sz); else r = b.getMappedRange(); return new Uint8Array(r); } catch (e) { globalThis.__moonbabyGpuError = e; return new Uint8Array(0); } }"
+) -> Bytes = "(b, hasOff, off, hasSz, sz) => { if (!b || typeof b.getMappedRange !== 'function') return new Uint8Array(0); try { let r; if (hasOff && hasSz) r = b.getMappedRange(Number(off), Number(sz)); else if (hasOff) r = b.getMappedRange(Number(off)); else if (hasSz) r = b.getMappedRange(0, Number(sz)); else r = b.getMappedRange(); return new Uint8Array(r); } catch (e) { globalThis.__moonbabyGpuError = e; return new Uint8Array(0); } }"

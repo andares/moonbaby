@@ -34,6 +34,8 @@ priv struct VariantGpu {
 /// Per-renderable GPU state owned by a render task.
 priv struct MeshDraw {
   renderable_id : Int32
+  order : Int32
+  seq : Int32
   mesh : Mesh
   material : @material.Material
   variant : VariantGpu
@@ -76,6 +78,7 @@ pub struct RenderTask {
   priv mut explicit_renderables : Array[Renderable]
   mut next_explicit_seq : Int32
   priv draws : Array[MeshDraw]
+  priv bg_draws : Array[BackgroundDraw]
   priv depth_rt : RenderTarget
   priv mut gpu : TaskGpu?
 }
@@ -108,6 +111,7 @@ pub fn create_render_task(
     explicit_renderables: [],
     next_explicit_seq: 0,
     draws: [],
+    bg_draws: [],
     depth_rt,
     gpu: None,
   }
@@ -281,6 +285,7 @@ fn RenderTask::ensure_variant(
   single_light_type : String,
 ) -> VariantGpu {
   let max = max_lights()
+  let scene_features = self.scene.pbr_scene_features()
   let key = variant_key(
     renderable.kind,
     renderable.features,
@@ -288,6 +293,7 @@ fn RenderTask::ensure_variant(
     light_mode,
     single_light_type,
     max,
+    scene_features,
   )
   for variant in gpu.variants {
     if variant.key == key {
@@ -300,6 +306,7 @@ fn RenderTask::ensure_variant(
       renderable.features2,
       light_mode,
       single_light_type,
+      scene_features~,
     )
   } else {
     let fragments = if (renderable.features & @material.STD_HAS_UV_TRANSFORM) !=
@@ -660,6 +667,29 @@ fn RenderTask::create_draw(
       })
       binding += 1
     }
+    if (self.scene.pbr_scene_features() & @material.PBR_HAS_ENV) != 0 {
+      let env = self.scene.environment.unwrap()
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::TextureView(env.brdf_lut_view),
+      })
+      binding += 1
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::Sampler(env.brdf_sampler),
+      })
+      binding += 1
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::TextureView(env.specular_cube_view),
+      })
+      binding += 1
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::Sampler(env.cube_sampler),
+      })
+      binding += 1
+    }
   } else {
     entries.push(@gpu.BindGroupEntry::{
       binding,
@@ -698,7 +728,8 @@ fn RenderTask::create_draw(
       None => ()
     }
     // The Standard UV-transform fragment is appended after the template's
-    // base bindings by the composer (mesh, mat, diffuse, up, stdUvTx).
+    // base bindings by the composer (mesh, mat, diffuse, up, stdUvTx), and
+    // "std-cube-reflection" sorts after "0-std-uv-transform" by fragment id.
     match uv_tx {
       Some(buffer) => {
         entries.push(@gpu.BindGroupEntry::{
@@ -711,6 +742,26 @@ fn RenderTask::create_draw(
       }
       None => ()
     }
+    if (renderable.features & @material.STD_HAS_CUBE_REFLECTION) != 0 {
+      match
+        @material.get_standard_reflection_cube_texture(
+          @material.as_standard_material(renderable.material).unwrap(),
+        ) {
+        Some(cube) => {
+          entries.push(@gpu.BindGroupEntry::{
+            binding,
+            resource: @gpu.BindingResource::TextureView(cube.view),
+          })
+          binding += 1
+          entries.push(@gpu.BindGroupEntry::{
+            binding,
+            resource: @gpu.BindingResource::Sampler(cube.sampler),
+          })
+          binding += 1
+        }
+        None => ()
+      }
+    }
   }
   let _ = binding
   let bind_group = device.create_bind_group(@gpu.BindGroupDescriptor::{
@@ -720,6 +771,8 @@ fn RenderTask::create_draw(
   })
   MeshDraw::{
     renderable_id: renderable.id,
+    order: renderable.order,
+    seq: renderable.seq,
     mesh: renderable.mesh,
     material: renderable.material,
     variant,
@@ -774,6 +827,7 @@ fn RenderTask::sync_draws(self : RenderTask, gpu : TaskGpu) -> Unit {
             light_mode,
             single_type,
             max,
+            self.scene.pbr_scene_features(),
           ) ==
           draw.variant_key &&
           draw.generation == renderable.generation &&
@@ -866,6 +920,7 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
     None => self.scene.clear_color
   }
   self.sync_draws(gpu)
+  self.sync_background_draws(gpu)
   let queue = self.engine.device.queue()
   let camera = match self.config.cam {
     Some(camera) => Some(camera)
@@ -925,47 +980,55 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
         get_camera_position(cam),
         self.scene.surface.width,
         self.scene.surface.height,
+        self.scene,
       )
       write_lights_ubo(queue, gpu.lights_ubo, self.scene.lights)
       pass.set_bind_group(0, Some(gpu.scene_bind_group))
-      for draw in self.draws {
-        let mesh = draw.mesh
-        if !mesh.visible() || mesh.disposed {
-          continue
-        }
-        write_mesh_ubo(
-          queue,
-          draw.world_ubo,
-          mesh.world_matrix(),
-          self.scene.lights.length(),
-        )
-        let version = @material.material_ubo_version(draw.material)
-        if version != draw.last_ubo_version {
-          write_material_ubo_values(
-            draw.material,
-            draw.variant.composed,
-            draw.material_ubo,
+      let plan = self.build_draw_plan()
+      for item in plan {
+        if item.is_bg {
+          self.execute_background_draw(pass, item.index, format, samples)
+          draws += 1
+        } else {
+          let draw = self.draws[item.index]
+          let mesh = draw.mesh
+          if !mesh.visible() || mesh.disposed {
+            continue
+          }
+          write_mesh_ubo(
             queue,
+            draw.world_ubo,
+            mesh.world_matrix(),
+            self.scene.lights.length(),
           )
-          draw.last_ubo_version = version
+          let version = @material.material_ubo_version(draw.material)
+          if version != draw.last_ubo_version {
+            write_material_ubo_values(
+              draw.material,
+              draw.variant.composed,
+              draw.material_ubo,
+              queue,
+            )
+            draw.last_ubo_version = version
+          }
+          let pipeline = self.pipeline_for(
+            draw.variant,
+            format,
+            samples,
+            draw.transparent,
+            draw.double_sided,
+          )
+          pass.set_pipeline(pipeline)
+          pass.set_bind_group(1, Some(draw.bind_group))
+          pass.set_vertex_buffer(0, Some(mesh.gpu.positions))
+          pass.set_vertex_buffer(1, Some(mesh.gpu.normals))
+          if draw.variant.composed.vertex_buffer_layouts.length() > 2 {
+            pass.set_vertex_buffer(2, Some(mesh.gpu.uvs))
+          }
+          pass.set_index_buffer(mesh.gpu.indices, @gpu.IndexFormat::Uint32)
+          pass.draw_indexed(mesh.gpu.index_count)
+          draws += 1
         }
-        let pipeline = self.pipeline_for(
-          draw.variant,
-          format,
-          samples,
-          draw.transparent,
-          draw.double_sided,
-        )
-        pass.set_pipeline(pipeline)
-        pass.set_bind_group(1, Some(draw.bind_group))
-        pass.set_vertex_buffer(0, Some(mesh.gpu.positions))
-        pass.set_vertex_buffer(1, Some(mesh.gpu.normals))
-        if draw.variant.composed.vertex_buffer_layouts.length() > 2 {
-          pass.set_vertex_buffer(2, Some(mesh.gpu.uvs))
-        }
-        pass.set_index_buffer(mesh.gpu.indices, @gpu.IndexFormat::Uint32)
-        pass.draw_indexed(mesh.gpu.index_count)
-        draws += 1
       }
     }
   }
@@ -979,6 +1042,10 @@ fn RenderTask::dispose_resources(self : RenderTask) -> Unit {
     self.release_draw(draw)
   }
   self.draws.clear()
+  for d in self.bg_draws {
+    release_background_draw(d)
+  }
+  self.bg_draws.clear()
   self.explicit_renderables.clear()
   match self.gpu {
     Some(gpu) => {
@@ -1034,6 +1101,7 @@ pub impl Task for RenderTask with fn scene(self) -> SceneContext? {
 pub impl Task for RenderTask with fn record(self) -> Unit {
   let gpu = self.record_resources()
   self.sync_draws(gpu)
+  self.sync_background_draws(gpu)
 }
 
 ///|

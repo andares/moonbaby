@@ -1271,3 +1271,24 @@ test "mock swapchain texture reports the configured size and format" {
   )
   assert_true(mock.log().contains("surface_get_current_texture|"))
 }
+
+///|
+test "MockBackend records buffer write payloads" {
+  let mock = @mock.MockBackend::new()
+  let gpu = mock.gpu()
+  let adapter : Ref[@gpu.Adapter?] = { val: None, }
+  gpu.request_adapter(on_done=fn(a) { adapter.val = a })
+  let device : Ref[@gpu.Device?] = { val: None, }
+  adapter.val.unwrap().request_device(on_done=fn(d) { device.val = d })
+  let dev = device.val.unwrap()
+  let buf = dev.create_buffer(
+    @gpu.BufferDescriptor::new(
+      4L,
+      @gpu.BUFFER_USAGE_UNIFORM | @gpu.BUFFER_USAGE_COPY_DST,
+    ),
+  )
+  dev.queue().write_buffer(buf, 0L, b"\x01\x02\x03\x04")
+  let payloads = mock.buffer_write_payloads()
+  assert_eq(payloads.length(), 1)
+  assert_eq(payloads[0], b"\x01\x02\x03\x04")
+}

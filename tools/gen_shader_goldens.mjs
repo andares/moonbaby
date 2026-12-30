@@ -58,11 +58,15 @@ async function loadUpstream() {
     spot: await imp('material/pbr/fragments/singlelight-spot-wgsl.js'),
   };
   const cotangent = await imp('material/pbr/fragments/pbr-normal-cotangent-wgsl.js');
+  const ibl = await imp('material/pbr/fragments/ibl-fragment.js');
+  const stdCube = await imp('material/standard/fragments/std-cube-reflection-fragment.js');
+  const tm = await imp('material/pbr/tone-mapping.js');
+  pbrFlags._registerPbrExt(ibl.pbrExt);
   return {
     pkg, composer, ubo, roStorage, lightTypes,
     stdPipeline, stdFlags, stdUv,
     pbrCompose, pbrTemplateExt, pbrFlags, pbrMaterial,
-    setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent,
+    setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent, ibl, stdCube, tm,
   };
 }
 
@@ -288,12 +292,12 @@ export function standardCases(stdFlags) {
 }
 
 function composeStandard(upstream, spec) {
-  const { stdPipeline, stdUv, lightTypes } = upstream;
+  const { stdPipeline, stdUv, stdCube, lightTypes } = upstream;
   lightTypes.setMaxLights(spec.lights);
   try {
-    const fragments = spec.uvTransform
-      ? [stdUv.stdUvTransformExt._frag(spec.features, 0, null)]
-      : [];
+    const fragments = [];
+    if (spec.uvTransform) fragments.push(stdUv.stdUvTransformExt._frag(spec.features, 0, null));
+    if (spec.cubeReflection) fragments.push(stdCube.createStdCubeReflectionFragment());
     return stdPipeline.composeStandardShader(spec.features, 0, fragments, '', null, undefined);
   } finally {
     lightTypes.setMaxLights(16);
@@ -363,7 +367,7 @@ export function pbrCaseSpecs() {
 }
 
 function composePbr(upstream, spec) {
-  const { pbrCompose, pbrTemplateExt, pbrFlags, setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent, lightTypes, pbrMaterial } = upstream;
+  const { pbrCompose, pbrTemplateExt, pbrFlags, setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent, lightTypes, pbrMaterial, tm } = upstream;
   const mat = spec.mat;
   if (spec.emissive) setEmissive.setPbrEmissive(mat, [0.25, 0.5, 0.75]);
   if (spec.alphaCutoff !== undefined) setAlphaCutoff.setPbrAlphaCutoff(mat, spec.alphaCutoff);
@@ -381,7 +385,7 @@ function composePbr(upstream, spec) {
       _getSingleLightBlock: single ? () => single.getSingleLightBlock() : null,
       _multiLightWGSL: multiLight.MULTI_LIGHT_STRUCTS() + multiLight.COMPUTE_PBR_LIGHT,
       _multiLightLoop: multiLight.getMultiLightLoop(),
-      _tm: undefined,
+      _tm: spec.toneMap ? tm.StandardToneMapping : undefined,
       _fogHelper: '',
       _fogBlock: '',
       _createPbrTemplateExt: pbrTemplateExt.createPbrTemplateExt,
@@ -397,7 +401,7 @@ function composePbr(upstream, spec) {
       features,
       features2,
       0,
-      0,
+      (spec.hasEnv ? (1 << 2) : 0) | (spec.toneMap ? (1 << 4) : 0),
       spec.lightMode,
       spec.singleType ?? '',
       '',
@@ -410,6 +414,41 @@ function composePbr(upstream, spec) {
   } finally {
     lightTypes.setMaxLights(16);
   }
+}
+
+
+export function s5StandardCases() {
+  const CUBE = 1 << 17;
+  const D = 1;
+  const UV = 1 << 23;
+  const UNLIT = 1 << 14;
+  return [
+    { id: 'std_cube_only', features: CUBE, uvTransform: false, cubeReflection: true, lights: 16 },
+    { id: 'std_cube_diffuse', features: D | CUBE, uvTransform: false, cubeReflection: true, lights: 16 },
+    { id: 'std_cube_uvtx_only', features: UV | CUBE, uvTransform: true, cubeReflection: true, lights: 16 },
+    { id: 'std_cube_diffuse_uvtx', features: D | UV | CUBE, uvTransform: true, cubeReflection: true, lights: 16 },
+    { id: 'std_cube_unlit', features: UNLIT | CUBE, uvTransform: false, cubeReflection: true, lights: 16 },
+  ];
+}
+
+export function s5PbrCaseSpecs() {
+  return [
+    { id: 'pbr_ibl_nolight', build: () => ({ mat: defaultPbrMat(), hasEnv: true, lightMode: 0 }) },
+    { id: 'pbr_ibl_multi', build: () => ({ mat: defaultPbrMat(), hasEnv: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_directional', build: () => ({ mat: defaultPbrMat(), hasEnv: true, lightMode: 1, singleType: 'directional' }) },
+    { id: 'pbr_ibl_normal', build: () => ({ mat: { ...defaultPbrMat(), normalTexture: {} }, hasEnv: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_normal_emissive', build: () => ({ mat: { ...defaultPbrMat(), normalTexture: {}, emissiveTexture: {} }, emissive: true, hasEnv: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_alpha_blend', build: () => ({ mat: { ...defaultPbrMat(), alpha: 0.5, alphaBlend: true }, hasEnv: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_alpha_auto', build: () => ({ mat: { ...defaultPbrMat(), alpha: 0.4 }, hasEnv: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_alpha_test', build: () => ({ mat: defaultPbrMat(), alphaCutoff: 0.5, hasEnv: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_uv_transform', build: () => ({ mat: { ...defaultPbrMat(), baseColorTexture: {} }, uvTransform: true, hasEnv: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_double_sided', build: () => ({ mat: { ...defaultPbrMat(), doubleSided: true }, hasEnv: true, lightMode: 2 }) },
+    { id: 'pbr_tonemap_only_no_ibl', build: () => ({ mat: defaultPbrMat(), toneMap: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_tonemap', build: () => ({ mat: defaultPbrMat(), hasEnv: true, toneMap: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_tonemap_alpha_blend', build: () => ({ mat: { ...defaultPbrMat(), alpha: 0.5, alphaBlend: true }, hasEnv: true, toneMap: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_tonemap_combined', build: () => ({ mat: { alpha: 0.8, alphaBlend: true, doubleSided: true, baseColorFactor: [0.9, 0.8, 0.7, 1], baseColorTexture: {}, ormTexture: {}, normalTexture: {}, emissiveTexture: {} }, emissive: true, alphaCutoff: 0.3, uvTransform: true, hasEnv: true, toneMap: true, lightMode: 2 }) },
+    { id: 'pbr_ibl_lights20', build: () => ({ mat: defaultPbrMat(), hasEnv: true, lightMode: 2, lights: 20 }) },
+  ];
 }
 
 // ── rendering ────────────────────────────────────────────────────────────────
@@ -559,12 +598,12 @@ export async function generate({ write = true } = {}) {
     ]);
   });
 
-  for (const spec of standardCases(upstream.stdFlags)) {
+  for (const spec of [...standardCases(upstream.stdFlags), ...s5StandardCases()]) {
     const composed = composeStandard(upstream, spec);
     shaderGoldens.push(goldenEntry(spec.id, composed));
   }
 
-  for (const spec of pbrCaseSpecs()) {
+  for (const spec of [...pbrCaseSpecs(), ...s5PbrCaseSpecs()]) {
     const input = spec.build();
     const composed = composePbr(upstream, input);
     shaderGoldens.push(goldenEntry(spec.id, composed));

@@ -87,9 +87,30 @@ test('generate produces the expected upstream cases without writing', async () =
   assert.deepEqual(first.errorCaseIds, ['error_duplicate_id', 'error_missing_dependency', 'error_cycle']);
 
   const material = first.shaderGoldens.filter((g) => !g.id.startsWith('generic_'));
-  assert.equal(material.filter((g) => g.id.startsWith('std_')).length, 10);
-  assert.equal(material.filter((g) => g.id.startsWith('pbr_')).length, 24);
-  assert.equal(assertUniqueGoldenIds(material), 34);
+  assert.equal(material.filter((g) => g.id.startsWith('std_')).length, 15);
+  assert.equal(material.filter((g) => g.id.startsWith('std_cube_')).length, 5);
+  assert.equal(material.filter((g) => g.id.startsWith('pbr_')).length, 39);
+  assert.equal(assertUniqueGoldenIds(material), 54);
+
+  const s5Ids = material
+    .filter((g) => g.id.startsWith('std_cube_') || g.id.startsWith('pbr_ibl_') || g.id.startsWith('pbr_tonemap_'))
+    .map((g) => g.id)
+    .sort();
+  assert.deepEqual(s5Ids, [
+    'pbr_ibl_alpha_auto', 'pbr_ibl_alpha_blend', 'pbr_ibl_alpha_test', 'pbr_ibl_directional',
+    'pbr_ibl_double_sided', 'pbr_ibl_lights20', 'pbr_ibl_multi', 'pbr_ibl_nolight',
+    'pbr_ibl_normal', 'pbr_ibl_normal_emissive', 'pbr_ibl_tonemap', 'pbr_ibl_tonemap_alpha_blend',
+    'pbr_ibl_tonemap_combined', 'pbr_ibl_uv_transform', 'pbr_tonemap_only_no_ibl',
+    'std_cube_diffuse', 'std_cube_diffuse_uvtx', 'std_cube_only', 'std_cube_unlit', 'std_cube_uvtx_only',
+  ]);
+  const iblOnly = first.shaderGoldens.find((g) => g.id === 'pbr_ibl_nolight');
+  assert.ok(iblOnly.fragment_wgsl.includes('brdfLUT'));
+  assert.ok(iblOnly.fragment_wgsl.includes('environmentRadiance'));
+  assert.ok(iblOnly.material_ubo_offsets.includes('environmentIntensity'));
+  const tonemapOnly = first.shaderGoldens.find((g) => g.id === 'pbr_tonemap_only_no_ibl');
+  assert.ok(tonemapOnly.fragment_wgsl.includes('color=1.0-exp2(-1.590579*color);'));
+  const stdCube = first.shaderGoldens.find((g) => g.id === 'std_cube_only');
+  assert.ok(stdCube.fragment_wgsl.includes('textureSample(cRT,cRS,reflect(v,normalW)).rgb*mat.rLvl'));
 
   const minimal = first.shaderGoldens.find((g) => g.id === 'generic_minimal');
   assert.ok(minimal.fragment_key === '');

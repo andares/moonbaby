@@ -19,6 +19,8 @@ pub(all) struct StandardMaterialProps {
   mut uv_scale : (Double, Double)
   mut uv_offset : (Double, Double)
   mut alpha_cut_off : Double
+  mut reflection_level : Double
+  mut _reflection_cube_texture : @texture.CubeTexture?
   mut _has_uv_tx : Bool
   mut _ubo_version : Int32
   mut _render_features : MaterialRenderFeatures?
@@ -43,6 +45,8 @@ pub fn create_standard_material() -> StandardMaterialProps {
     uv_scale: (1.0, 1.0),
     uv_offset: (0.0, 0.0),
     alpha_cut_off: 0.0,
+    reflection_level: 1.0,
+    _reflection_cube_texture: None,
     _has_uv_tx: false,
     _ubo_version: 0,
     _render_features: None,
@@ -74,9 +78,35 @@ pub fn standard_material_features(
       if props._has_uv_tx {
         features = features | STD_HAS_UV_TRANSFORM
       }
+      match props._reflection_cube_texture {
+        Some(_) => features = features | STD_HAS_CUBE_REFLECTION
+        None => ()
+      }
       let result = MaterialRenderFeatures::{ features, features2: 0, }
       props._render_features = Some(result)
       result
     }
   }
+}
+
+///|
+/// Sets (or clears with `None` / omitted) the cube reflection texture on a
+/// Standard material (upstream `setStandardReflectionCubeTexture`). Enabling
+/// or clearing changes the material feature bits and therefore requires
+/// `rebuild_material`; changing `reflection_level` afterwards uses
+/// `mark_material_ubo_dirty`.
+pub fn set_standard_reflection_cube_texture(
+  mat : StandardMaterialProps,
+  cube? : @texture.CubeTexture,
+) -> Unit {
+  mat._reflection_cube_texture = cube
+}
+
+///|
+/// Returns the current cube reflection texture (upstream
+/// `getStandardReflectionCubeTexture`).
+pub fn get_standard_reflection_cube_texture(
+  mat : StandardMaterialProps,
+) -> @texture.CubeTexture? {
+  mat._reflection_cube_texture
 }

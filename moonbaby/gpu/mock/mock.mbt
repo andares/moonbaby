@@ -38,6 +38,7 @@ pub struct MockBackend {
   buffer_descriptors : Map[Int32, @gpu.BufferDescriptor]
   buffer_states : Map[Int32, @gpu.BufferMapState]
   texture_descriptors : Map[Int32, @gpu.TextureDescriptor]
+  write_buffer_payloads : Array[Bytes]
   query_set_descriptors : Map[Int32, @gpu.QuerySetDescriptor]
   surface_width : Ref[Int32]
   surface_height : Ref[Int32]
@@ -74,6 +75,7 @@ pub fn MockBackend::new() -> MockBackend {
     buffer_descriptors: Map([]),
     buffer_states: Map([]),
     texture_descriptors: Map([]),
+    write_buffer_payloads: [],
     query_set_descriptors: Map([]),
     surface_width: { val: 4, },
     surface_height: { val: 4, },
@@ -101,6 +103,13 @@ fn MockBackend::mark_released(self : MockBackend, id : Int32) -> Unit {
 /// Number of handles the mock has observed released/destroyed/finished.
 pub fn MockBackend::released_count(self : MockBackend) -> Int32 {
   self.released.length()
+}
+
+///|
+/// Payloads passed to `queue.writeBuffer` in call order (test observability
+/// for UBO byte comparison against goldens).
+pub fn MockBackend::buffer_write_payloads(self : MockBackend) -> Array[Bytes] {
+  self.write_buffer_payloads
 }
 
 ///|
@@ -831,6 +840,7 @@ impl @gpu.GpuBackend for MockBackend with fn queue_write_buffer(
   data_offset,
   size,
 ) {
+  self.write_buffer_payloads.push(data)
   self.record(
     "queue_write_buffer(offset=" +
     buffer_offset.to_string() +

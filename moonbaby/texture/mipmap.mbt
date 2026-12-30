@@ -37,6 +37,7 @@ pub fn generate_mipmaps(
   device : @gpu.Device,
   texture : @gpu.Texture,
   format : @gpu.TextureFormat,
+  face? : Int32,
 ) -> Unit {
   let levels = texture.mip_level_count()
   if levels <= 1 {
@@ -108,28 +109,37 @@ pub fn generate_mipmaps(
   let encoder = device.create_command_encoder()
   let views : Array[@gpu.TextureView] = []
   let bind_groups : Array[@gpu.BindGroup] = []
+  let view_dim = match face {
+    Some(_) => Some(@gpu.TextureViewDimension::D2D)
+    None => None
+  }
+  let base_layer = face.unwrap_or(0)
+  let layer_count = match face {
+    Some(_) => Some(1)
+    None => None
+  }
   for mip in 1..<levels {
     let src_view = texture.create_view(descriptor=@gpu.TextureViewDescriptor::{
       label: "mipmap-blit-src",
       format: None,
-      dimension: None,
+      dimension: view_dim,
       aspect: @gpu.TextureAspect::All,
       base_mip_level: mip - 1,
       mip_level_count: Some(1),
-      base_array_layer: 0,
-      array_layer_count: None,
+      base_array_layer: base_layer,
+      array_layer_count: layer_count,
       usage: None,
       swizzle: None,
     })
     let dst_view = texture.create_view(descriptor=@gpu.TextureViewDescriptor::{
       label: "mipmap-blit-dst",
       format: None,
-      dimension: None,
+      dimension: view_dim,
       aspect: @gpu.TextureAspect::All,
       base_mip_level: mip,
       mip_level_count: Some(1),
-      base_array_layer: 0,
-      array_layer_count: None,
+      base_array_layer: base_layer,
+      array_layer_count: layer_count,
       usage: None,
       swizzle: None,
     })

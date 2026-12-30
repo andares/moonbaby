@@ -14,6 +14,8 @@
 pub suberror TextureError {
   InvalidSize(String)
   DataTooShort(String)
+  InvalidData(String)
+  UnsupportedFormat(String)
 }
 
 ///|
@@ -22,6 +24,8 @@ pub fn TextureError::message(self : TextureError) -> String {
   match self {
     InvalidSize(message) => message
     DataTooShort(message) => message
+    InvalidData(message) => message
+    UnsupportedFormat(message) => message
   }
 }
 

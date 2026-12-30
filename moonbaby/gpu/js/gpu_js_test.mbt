@@ -133,6 +133,7 @@ extern "js" fn fake_install() -> Unit =
   #|    },
   #|    getMappedRange(offset, size) {
   #|      calls.push('getMappedRange:' + (offset === undefined ? 'u' : offset) + ':' + (size === undefined ? 'u' : size));
+  #|      if ((offset !== undefined && typeof offset !== 'number') || (size !== undefined && typeof size !== 'number')) calls.push('badMappedArgType');
   #|      if (globalThis.__mbMappedRangeMode === 'throw') throw new RangeError('buffer not mapped');
   #|      return new Uint8Array([51, 102, 153, 255]).buffer;
   #|    },
@@ -808,6 +809,7 @@ test "full contract flow through the js backend" {
   assert_true(log.contains("onSubmittedWorkDone"))
   assert_true(log.contains("mapAsync:1:u:u"))
   assert_true(log.contains("getMappedRange:u:u"))
+  assert_false(log.contains("badMappedArgType"))
   assert_true(log.contains("getMappedRange:0:4"))
   assert_true(log.contains("unmap"))
   assert_true(log.contains("buffer.destroy"))

@@ -27,6 +27,7 @@ fn write_scene_ubo(
   eye : @math.Vec3,
   width : Int32,
   height : Int32,
+  scene : SceneContext,
 ) -> Unit {
   let out = @buffer.Buffer::Buffer(capacity=368)
   for i in 0..<16 {
@@ -39,20 +40,64 @@ fn write_scene_ubo(
   push_f32(out, eye.y)
   push_f32(out, eye.z)
   push_f32(out, 0.0)
-  // envRotationY, _envPad0 (canvas height), _envPad1, _envPad2
-  push_f32(out, 0.0)
+  // envRotationY, _envPad0 (canvas height), _envPad1 (blur), _envPad2 (lod offset)
+  push_f32(
+    out,
+    if scene.env_ubo_enabled {
+      scene.environment_rotation
+    } else {
+      0.0
+    },
+  )
   push_f32(out, height.to_double())
-  push_f32(out, 0.0)
-  push_f32(out, 0.0)
+  push_f32(
+    out,
+    if scene.env_blur_ubo_enabled {
+      scene.environment_blur
+    } else {
+      0.0
+    },
+  )
+  let lod_offset = match (scene.env_blur_ubo_enabled, scene.environment) {
+    (true, Some(env)) => env.lod_generation_offset.unwrap_or(0.0)
+    _ => 0.0
+  }
+  push_f32(out, lod_offset)
   // vSphericalL00 .. vSphericalL22 (36 floats)
-  for _ in 0..<36 {
-    push_f32(out, 0.0)
+  match scene.environment {
+    Some(env) =>
+      if scene.env_ubo_enabled {
+        for v in env.spherical_harmonics {
+          push_f32(out, v)
+        }
+      } else {
+        for _ in 0..<36 {
+          push_f32(out, 0.0)
+        }
+      }
+    None =>
+      for _ in 0..<36 {
+        push_f32(out, 0.0)
+      }
   }
   // vImageInfos: exposure, contrast, lodGenerationScale, toneMappingEnabled
-  push_f32(out, 1.0)
-  push_f32(out, 1.0)
-  push_f32(out, 0.8)
-  push_f32(out, 0.0)
+  push_f32(out, scene.image_processing.exposure)
+  push_f32(out, scene.image_processing.contrast)
+  push_f32(
+    out,
+    match scene.environment {
+      Some(env) => env.lod_generation_scale
+      None => 0.8
+    },
+  )
+  push_f32(
+    out,
+    if scene.image_processing.tone_mapping_enabled {
+      1.0
+    } else {
+      0.0
+    },
+  )
   // vFogInfos
   for _ in 0..<4 {
     push_f32(out, 0.0)

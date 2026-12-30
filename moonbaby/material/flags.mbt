@@ -62,3 +62,17 @@ pub fn MaterialRenderFeatures::new(
 ) -> MaterialRenderFeatures {
   { features, features2, }
 }
+
+///|
+/// Scene-only PBR feature bit: environment IBL (never mixed into material
+/// `_render_features`, matches upstream `PBR_HAS_ENV`).
+pub const PBR_HAS_ENV : Int32 = 4
+
+///|
+/// Scene-only PBR feature bit: tone mapping enabled in scene image processing.
+pub const PBR_HAS_TONEMAP : Int32 = 16
+
+///|
+/// Standard feature bit for the opt-in cube reflection fragment
+/// (upstream `HAS_CUBE_REFLECTION`, `1 << 17`). Does not set `STD_NEEDS_UV`.
+pub const STD_HAS_CUBE_REFLECTION : Int32 = 131072

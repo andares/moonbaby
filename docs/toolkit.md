@@ -4,7 +4,7 @@
 
 | Package | What | Source (self / core / moonbitlang/x / moonbitstack) | Used by | Coverage |
 | --- | --- | --- | --- | --- |
-| `andares/moonkit/js` | JS value / Promise / typed-array bridge over `extern "js"`: `JsValue` (object, get/set, from/as conversions, `Bytes` ↔ `ArrayBuffer`, fixed arrays), `JsPromise` (`then`, `on_error`) | self | `andares/moonbaby/gpu/js`, `demo/00-smoke` | 100% (branch) |
+| `andares/moonkit/js` | JS value / Promise / typed-array bridge over `extern "js"`: `JsValue` (object, get/set, from/as conversions, `Bytes` ↔ `ArrayBuffer`, fixed arrays), `JsPromise` (`then`, `on_error`) | self | `andares/moonbaby/gpu/js`, `andares/moonbaby/web`, `demo/00-smoke` | 100% (branch) |
 
 ## Evaluated, not adopted
 

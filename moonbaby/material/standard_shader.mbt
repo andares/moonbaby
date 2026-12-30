@@ -193,8 +193,11 @@ pub fn compose_standard_shader(
     diffuse, needs_uv, disable_lighting, light_cap,
   )
   let frags = match fragments {
-    Some(f) => f
+    Some(f) => f.copy()
     None => []
+  }
+  if (features & STD_HAS_CUBE_REFLECTION) != 0 {
+    frags.push(standard_cube_reflection_fragment())
   }
   let composed = try! @shader.compose_shader(template, frags)
   @shader.apply_post_compose(composed, frags)

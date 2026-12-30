@@ -3,6 +3,7 @@ package "andares/moonbaby/web"
 
 import {
   "andares/moonbaby/core",
+  "andares/moonbaby/math",
   "andares/moonbaby/texture",
   "andares/moonkit/js",
 }
@@ -18,9 +19,33 @@ pub fn create_texture_2d_from_external_image(@core.EngineContext, @js.JsValue, o
 
 pub fn get_canvas_by_id(String) -> @js.JsValue?
 
+pub fn last_ktx2_transcoder_info() -> (String, Int32)
+
+pub fn load_cube_texture(@core.EngineContext, String, ext? : String, on_done~ : (@texture.CubeTexture) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn load_environment(@core.SceneContext, String, options? : EnvironmentLoadOptions, on_done~ : (@texture.EnvironmentTextures) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn load_hdr_environment(@core.SceneContext, String, options? : HdrLoadOptions, on_done~ : (@texture.EnvironmentTextures) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn load_ktx2_texture_2d(@core.EngineContext, String, srgb? : Bool, on_done~ : (@texture.Texture2D) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn load_ktx2_texture_2d_force_rgba(@core.EngineContext, String, on_done~ : (@texture.Texture2D) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn load_ktx2_texture_2d_with_caps(@core.EngineContext, String, @texture.Ktx2DecoderCaps, on_done~ : (@texture.Texture2D) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn load_ktx_texture_2d(@core.EngineContext, String, Array[String], options? : @texture.Texture2DOptions, on_done~ : (@texture.Texture2D) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn load_skybox(@core.SceneContext, String, String, size? : Double, on_done~ : () -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn load_texture_2d(@core.EngineContext, String, options? : @texture.Texture2DOptions, on_done~ : (@texture.Texture2D) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn reset_ktx2_decoder_cache() -> Unit
+
 pub fn resize_engine(@core.EngineContext) -> Unit
 
 pub fn set_engine_size(@core.EngineContext, Int32, Int32) -> Unit
+
+pub fn set_ktx2_decoder_url(String, wasm_urls? : Map[String, Map[String, String]]) -> Unit
 
 pub fn start_engine(@core.EngineContext) -> Unit
 
@@ -47,6 +72,26 @@ pub(all) struct AttachControlOptions {
   is_external_pick_pending : (() -> Bool)?
 }
 pub fn AttachControlOptions::new(pointer_mappings? : ArcRotatePointerMappings, should_handle_pointer_down? : (@js.JsValue) -> Bool, is_external_drag_active? : () -> Bool, is_external_pick_pending? : () -> Bool) -> Self
+
+pub(all) struct EnvironmentLoadOptions {
+  ground_texture_url : String?
+  skip_skybox : Bool?
+  skip_ground : Bool?
+  skybox_url : String?
+  skybox_size : Double?
+  brdf_url : String?
+}
+pub fn EnvironmentLoadOptions::new(ground_texture_url? : String, skip_skybox? : Bool, skip_ground? : Bool, skybox_url? : String, skybox_size? : Double, brdf_url? : String) -> Self
+
+pub(all) struct HdrLoadOptions {
+  face_size : Int32?
+  use_cubemap_skybox : Bool?
+  skip_skybox : Bool?
+  skip_ground : Bool?
+  skybox_size : Double?
+  skybox_position : @math.Vec3?
+}
+pub fn HdrLoadOptions::new(face_size? : Int32, use_cubemap_skybox? : Bool, skip_skybox? : Bool, skip_ground? : Bool, skybox_size? : Double, skybox_position? : @math.Vec3) -> Self
 
 // Type aliases
 

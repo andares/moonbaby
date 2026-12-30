@@ -112,3 +112,201 @@ pub fn create_texture_2d_from_external_image(
     on_error=report_rejection,
   )
 }
+
+// ── URL 2D texture loader (`loadTexture2D`) ──────────────────────────────────
+
+///|
+priv struct Tex2DCacheEntry {
+  mut result : @texture.Texture2D?
+  done_cbs : Array[(@texture.Texture2D) -> Unit]
+  err_cbs : Array[(@core.MoonbabyError) -> Unit]
+}
+
+///|
+priv struct Tex2DCacheBucket {
+  engine : @core.EngineContext
+  entries : Map[String, Tex2DCacheEntry]
+}
+
+///|
+let tex2d_url_caches : Array[Tex2DCacheBucket] = []
+
+///|
+fn released_engine_error(msg : String) -> @core.MoonbabyError {
+  @core.MoonbabyError::gpu(@gpu.GpuError::new(@gpu.GpuErrorKind::Released, msg))
+}
+
+///|
+fn validation_error(msg : String) -> @core.MoonbabyError {
+  @core.MoonbabyError::gpu(
+    @gpu.GpuError::new(@gpu.GpuErrorKind::Validation, msg),
+  )
+}
+
+///|
+fn tex2d_bucket_for(engine : @core.EngineContext) -> Tex2DCacheBucket {
+  for b in tex2d_url_caches {
+    if physical_equal(b.engine, engine) {
+      return b
+    }
+  }
+  let bucket : Tex2DCacheBucket = { engine, entries: Map([]), }
+  tex2d_url_caches.push(bucket)
+  @core.add_engine_disposable(engine, fn() {
+    for _, entry in bucket.entries {
+      match entry.result {
+        Some(tex) => {
+          let _ = @texture.release_texture(tex)
+        }
+        None => ()
+      }
+    }
+    bucket.entries.clear()
+  })
+  bucket
+}
+
+///|
+fn noop_loader_http_cb(_status : Int32, _content_type : String) -> Unit {
+
+}
+
+///|
+fn texture_cache_key(url : String, o : @texture.Texture2DOptions) -> String {
+  let mip_maps = o.mip_maps.unwrap_or(true)
+  let min_f = o.min_filter.unwrap_or(@gpu.FilterMode::Linear)
+  let mag_f = o.mag_filter.unwrap_or(@gpu.FilterMode::Linear)
+  url +
+  "\u{0}" +
+  mip_maps.to_string() +
+  "\u{0}" +
+  o.address_mode_u.unwrap_or(@gpu.AddressMode::Repeat).to_string() +
+  "\u{0}" +
+  o.address_mode_v.unwrap_or(@gpu.AddressMode::Repeat).to_string() +
+  "\u{0}" +
+  min_f.to_string() +
+  "\u{0}" +
+  mag_f.to_string() +
+  "\u{0}" +
+  o.invert_y.unwrap_or(true).to_string() +
+  "\u{0}" +
+  o.srgb.unwrap_or(false).to_string() +
+  "\u{0}" +
+  o.premultiply_alpha.unwrap_or(false).to_string()
+}
+
+///|
+fn load_texture_2d_impl(
+  engine : @core.EngineContext,
+  url : String,
+  options : @texture.Texture2DOptions?,
+  on_done : (@texture.Texture2D) -> Unit,
+  on_error : (@core.MoonbabyError) -> Unit,
+) -> Unit {
+  if engine.disposed {
+    on_error(released_engine_error("loadTexture2D: engine is disposed"))
+    return
+  }
+  let o = options.unwrap_or(@texture.Texture2DOptions::new())
+  let ext_opts : @texture.ExternalImageTexture2DOptions = {
+    mip_maps: o.mip_maps,
+    address_mode_u: o.address_mode_u,
+    address_mode_v: o.address_mode_v,
+    min_filter: o.min_filter,
+    mag_filter: o.mag_filter,
+    invert_y: o.invert_y,
+    srgb: o.srgb,
+    premultiply_alpha: o.premultiply_alpha,
+  }
+  let bucket = tex2d_bucket_for(engine)
+  let key = texture_cache_key(url, o)
+  match bucket.entries.get(key) {
+    Some(entry) => {
+      match entry.result {
+        Some(tex) => on_done(tex)
+        None => {
+          entry.done_cbs.push(on_done)
+          entry.err_cbs.push(on_error)
+        }
+      }
+      return
+    }
+    None => ()
+  }
+  let entry : Tex2DCacheEntry = {
+    result: None,
+    done_cbs: [on_done],
+    err_cbs: [on_error],
+  }
+  bucket.entries.set(key, entry)
+  let pm = if o.premultiply_alpha.unwrap_or(false) {
+    "premultiply"
+  } else {
+    "none"
+  }
+  let fail_entry = fn(err : @core.MoonbabyError) {
+    ignore(bucket.entries.remove(key))
+    let errs = entry.err_cbs.copy()
+    entry.done_cbs.clear()
+    entry.err_cbs.clear()
+    for cb in errs {
+      cb(err)
+    }
+  }
+  let succeed_entry = fn(tex : @texture.Texture2D) {
+    entry.result = Some(tex)
+    let oks = entry.done_cbs.copy()
+    entry.done_cbs.clear()
+    entry.err_cbs.clear()
+    for cb in oks {
+      cb(tex)
+    }
+  }
+  js_fetch_bitmap_cb(
+    url,
+    pm,
+    false,
+    on_ok=fn(_status, bmp) {
+      create_texture_2d_from_external_image(
+        engine,
+        bmp,
+        options=ext_opts,
+        on_done=fn(tex) {
+          js_close_bitmap(bmp)
+          if engine.disposed {
+            let _ = @texture.release_texture(tex)
+            fail_entry(
+              released_engine_error(
+                "loadTexture2D: engine disposed during texture load",
+              ),
+            )
+          } else {
+            succeed_entry(tex)
+          }
+        },
+        on_error=fn(err) {
+          js_close_bitmap(bmp)
+          fail_entry(err)
+        },
+      )
+    },
+    on_http=noop_loader_http_cb,
+    on_err=fn(msg, _, _) { fail_entry(validation_error(msg)) },
+  )
+}
+
+///|
+/// Loads a `Texture2D` from `url` (upstream `loadTexture2D`). Results are
+/// cached per engine by URL + effective sampler/decode options; concurrent
+/// callers with the same key share one fetch/decode/upload, failures evict
+/// the cache entry so a later call can retry. Like upstream, HTTP status is
+/// not pre-checked on this path (`createImageBitmap` reports decode errors).
+pub fn load_texture_2d(
+  engine : @core.EngineContext,
+  url : String,
+  options? : @texture.Texture2DOptions,
+  on_done~ : (@texture.Texture2D) -> Unit,
+  on_error~ : (@core.MoonbabyError) -> Unit,
+) -> Unit {
+  load_texture_2d_impl(engine, url, options, on_done, on_error)
+}

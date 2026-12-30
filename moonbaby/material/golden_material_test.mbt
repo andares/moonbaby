@@ -10,7 +10,10 @@ let consumed_material_golden_ids : Array[String] = []
 fn assert_consumed_material_ids(prefix : String) -> Unit raise {
   let expected : Array[String] = []
   for entry in @material.material_shader_goldens {
-    if entry.id.has_prefix(prefix) {
+    let s5_extra = entry.id.has_prefix("std_cube_") ||
+      entry.id.has_prefix("pbr_ibl_") ||
+      entry.id.has_prefix("pbr_tonemap_")
+    if entry.id.has_prefix(prefix) && !s5_extra {
       expected.push(entry.id)
     }
   }

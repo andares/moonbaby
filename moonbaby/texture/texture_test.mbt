@@ -85,6 +85,8 @@ fn invalid_size_message(
   ignore(@texture.create_texture_2d_from_pixels(device, None, width, height)) catch {
     @texture.TextureError::InvalidSize(message) => out = message
     @texture.TextureError::DataTooShort(message) => out = message
+    @texture.TextureError::InvalidData(message) => out = message
+    @texture.TextureError::UnsupportedFormat(message) => out = message
   }
   out
 }
@@ -103,6 +105,8 @@ test "create_texture_2d_from_pixels validates dimensions and data length" {
   ) catch {
     @texture.TextureError::InvalidSize(message) => data_error = message
     @texture.TextureError::DataTooShort(message) => data_error = message
+    @texture.TextureError::InvalidData(message) => data_error = message
+    @texture.TextureError::UnsupportedFormat(message) => data_error = message
   }
   assert_true(data_error.contains("data too short"))
 }
@@ -203,6 +207,8 @@ test "external image options disable mipmaps and tune sampler/filter" {
   ) catch {
     @texture.TextureError::InvalidSize(_) => raised = true
     @texture.TextureError::DataTooShort(_) => ()
+    @texture.TextureError::InvalidData(_) => ()
+    @texture.TextureError::UnsupportedFormat(_) => ()
   }
   assert_true(raised)
 }

@@ -53,6 +53,44 @@ pub fn get_or_create_sampler(
 }
 
 ///|
+/// Bilinear sampler (`linear` mag/min, `nearest` mipmap, WebGPU default
+/// clamp-to-edge addressing). Mirrors upstream `getBilinearSampler`.
+pub fn get_bilinear_sampler(device : @gpu.Device) -> @gpu.Sampler {
+  get_or_create_sampler(device, descriptor=@gpu.SamplerDescriptor::{
+    label: "bilinear",
+    address_mode_u: @gpu.AddressMode::ClampToEdge,
+    address_mode_v: @gpu.AddressMode::ClampToEdge,
+    address_mode_w: @gpu.AddressMode::ClampToEdge,
+    mag_filter: @gpu.FilterMode::Linear,
+    min_filter: @gpu.FilterMode::Linear,
+    mipmap_filter: @gpu.MipmapFilterMode::Nearest,
+    lod_min_clamp: 0.0,
+    lod_max_clamp: 32.0,
+    max_anisotropy: 1,
+    compare: None,
+  })
+}
+
+///|
+/// Trilinear sampler (`linear` mag/min/mipmap, WebGPU default clamp-to-edge
+/// addressing). Mirrors upstream `getTrilinearSampler`.
+pub fn get_trilinear_sampler(device : @gpu.Device) -> @gpu.Sampler {
+  get_or_create_sampler(device, descriptor=@gpu.SamplerDescriptor::{
+    label: "trilinear",
+    address_mode_u: @gpu.AddressMode::ClampToEdge,
+    address_mode_v: @gpu.AddressMode::ClampToEdge,
+    address_mode_w: @gpu.AddressMode::ClampToEdge,
+    mag_filter: @gpu.FilterMode::Linear,
+    min_filter: @gpu.FilterMode::Linear,
+    mipmap_filter: @gpu.MipmapFilterMode::Linear,
+    lod_min_clamp: 0.0,
+    lod_max_clamp: 32.0,
+    max_anisotropy: 1,
+    compare: None,
+  })
+}
+
+///|
 /// Clears and releases every pooled sampler owned by `device`. Called by
 /// `core.dispose_engine` so disposed devices are not retained by the pool
 /// (upstream `clearSamplerCache`).

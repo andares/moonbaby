@@ -16,6 +16,9 @@ esac
 
 rm -rf "$out"
 mkdir -p "$out"
+if [ -d "$root/demo/assets" ]; then
+  cp -R "$root/demo/assets" "$out/assets"
+fi
 
 for dir in "$root"/demo/*/; do
   [ -f "$dir/moon.mod" ] || continue

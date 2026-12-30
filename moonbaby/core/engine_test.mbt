@@ -63,7 +63,7 @@ test "create_engine_with acquires a device and configures the surface" {
   assert_true(
     log.contains("request_adapter(power=high-performance,fallback=false)|"),
   )
-  assert_true(log.contains("adapter_request_device(label=,features=-)|"))
+  assert_true(log.contains("adapter_request_device(label=,features="))
   assert_true(
     log.contains("surface_configure(format=bgra8unorm,usage=16,alpha=opaque)|"),
   )

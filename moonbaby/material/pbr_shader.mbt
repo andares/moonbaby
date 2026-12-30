@@ -189,8 +189,16 @@ fn create_pbr_template(
   light_mode : Int32,
   single_light_type : String,
   max_lights : Int32,
+  scene_features : Int32,
 ) -> @shader.ShaderTemplate {
   let has = fn(bit : Int32) { (features & bit) != 0 }
+  let has_ibl = (scene_features & PBR_HAS_ENV) != 0
+  let has_tonemap = (scene_features & PBR_HAS_TONEMAP) != 0
+  let tonemap_block = if has_tonemap {
+    standard_tone_mapping_call_wgsl
+  } else {
+    pbr_exposure_wgsl
+  }
   let has_single_light = light_mode == 1
   let has_multi_light = light_mode == 2
   let has_normal = has(PBR_HAS_NORMAL_MAP)
@@ -354,8 +362,11 @@ fn create_pbr_template(
   } else {
     "var directDiffuse=vec3<f32>(0.0);var directSpecular=vec3<f32>(0.0); /*BL*/"
   }
+  let lum_spec = if has_ibl { "finalSpecularScaled" } else { "directSpecular" }
   let alpha_block = if has_alpha_blend {
-    "var finalAlpha=alpha*material.materialAlpha;var luminanceOverAlpha=0.0; /*BA*/luminanceOverAlpha+=dot(directSpecular,vec3<f32>(0.2126,0.7152,0.0722));finalAlpha=saturate(finalAlpha+luminanceOverAlpha*luminanceOverAlpha); /*FA*/return vec4<f32>(color,finalAlpha);"
+    "var finalAlpha=alpha*material.materialAlpha;var luminanceOverAlpha=0.0; /*BA*/luminanceOverAlpha+=dot(" +
+    lum_spec +
+    ",vec3<f32>(0.2126,0.7152,0.0722));finalAlpha=saturate(finalAlpha+luminanceOverAlpha*luminanceOverAlpha); /*FA*/return vec4<f32>(color,finalAlpha);"
   } else {
     "return vec4<f32>(color,alpha*material.materialAlpha);"
   }
@@ -426,7 +437,7 @@ fn create_pbr_template(
     " var color=directDiffuse+directSpecular+emissive; /*AI*/ /*NI*/ /*IP_BEGIN*/" +
     "" +
     " " +
-    pbr_exposure_wgsl +
+    tonemap_block +
     " " +
     pbr_display_output_wgsl +
     "/*IP_END*/ /*BC*/ " +
@@ -490,10 +501,12 @@ pub fn compose_pbr_shader(
   light_mode : Int32,
   single_light_type : String,
   max_lights? : Int32,
+  scene_features? : Int32,
 ) -> @shader.ComposedShader {
   let light_cap = max_lights.unwrap_or(@shader.max_lights())
+  let sf = scene_features.unwrap_or(0)
   let template = create_pbr_template(
-    features, features2, light_mode, single_light_type, light_cap,
+    features, features2, light_mode, single_light_type, light_cap, sf,
   )
   let fragments : Array[@shader.ShaderFragment] = []
   if (features & PBR_HAS_EMISSIVE_COLOR) != 0 {
@@ -511,6 +524,9 @@ pub fn compose_pbr_shader(
   }
   if (features & PBR_HAS_ALPHA_TEST) != 0 {
     fragments.push(pbr_alpha_test_fragment())
+  }
+  if (sf & PBR_HAS_ENV) != 0 {
+    fragments.push(pbr_ibl_fragment((features & PBR_HAS_NORMAL_MAP) != 0))
   }
   let composed = try! @shader.compose_shader(template, fragments)
   @shader.apply_post_compose(composed, fragments)

@@ -22,13 +22,19 @@ pub const PBR_HAS_EMISSIVE : Int32 = 2
 
 pub const PBR_HAS_EMISSIVE_COLOR : Int32 = 2097152
 
+pub const PBR_HAS_ENV : Int32 = 4
+
 pub const PBR_HAS_NORMAL_MAP : Int32 = 1
 
 pub const PBR_HAS_OCCLUSION : Int32 = 32768
 
+pub const PBR_HAS_TONEMAP : Int32 = 16
+
 pub const STD_DISABLE_LIGHTING : Int32 = 16384
 
 pub const STD_DOUBLE_SIDED : Int32 = 512
+
+pub const STD_HAS_CUBE_REFLECTION : Int32 = 131072
 
 pub const STD_HAS_DIFFUSE_TEXTURE : Int32 = 1
 
@@ -42,7 +48,7 @@ pub fn as_pbr_material(Material) -> PbrMaterialProps?
 
 pub fn as_standard_material(Material) -> StandardMaterialProps?
 
-pub fn compose_pbr_shader(Int32, Int32, Int32, String, max_lights? : Int32) -> @shader.ComposedShader
+pub fn compose_pbr_shader(Int32, Int32, Int32, String, max_lights? : Int32, scene_features? : Int32) -> @shader.ComposedShader
 
 pub fn compose_standard_shader(Int32, fragments? : Array[@shader.ShaderFragment], max_lights? : Int32) -> @shader.ComposedShader
 
@@ -60,7 +66,17 @@ pub fn get_pbr_alpha_cutoff(PbrMaterialProps) -> Double?
 
 pub fn get_pbr_emissive_color(PbrMaterialProps) -> @math.Color3?
 
+pub fn get_standard_reflection_cube_texture(StandardMaterialProps) -> @texture.CubeTexture?
+
 pub fn has_material_uv_transform(Material) -> Bool
+
+pub let ibl_ai_no_normal_wgsl : String
+
+pub let ibl_ai_with_normal_wgsl : String
+
+pub let ibl_ba_wgsl : String
+
+pub let ibl_helpers_wgsl : String
 
 pub fn invalidate_material_features(Material) -> Unit
 
@@ -86,6 +102,8 @@ pub let pbr_display_output_wgsl : String
 
 pub let pbr_exposure_wgsl : String
 
+pub fn pbr_ibl_fragment(Bool) -> @shader.ShaderFragment
+
 pub fn pbr_material_features(PbrMaterialProps) -> MaterialRenderFeatures
 
 pub fn pbr_replace_all(String, String, String) -> String
@@ -96,11 +114,19 @@ pub fn set_pbr_alpha_cutoff(PbrMaterialProps, Double) -> Unit
 
 pub fn set_pbr_emissive(PbrMaterialProps, @math.Color3) -> Unit
 
+pub fn set_standard_reflection_cube_texture(StandardMaterialProps, cube? : @texture.CubeTexture) -> Unit
+
+pub fn standard_cube_reflection_fragment() -> @shader.ShaderFragment
+
 pub fn standard_lighting_function() -> String
 
 pub fn standard_material_features(StandardMaterialProps) -> MaterialRenderFeatures
 
+pub let standard_tone_mapping_call_wgsl : String
+
 pub fn standard_uv_transform_fragment(Int32) -> @shader.ShaderFragment
+
+pub let std_cube_reflection_ad_wgsl : String
 
 pub fn write_pbr_material_data(PbrMaterialProps, Int32, Map[String, Int32]) -> FixedArray[Double]
 
@@ -162,6 +188,8 @@ pub(all) struct StandardMaterialProps {
   mut uv_scale : (Double, Double)
   mut uv_offset : (Double, Double)
   mut alpha_cut_off : Double
+  mut reflection_level : Double
+  mut _reflection_cube_texture : @texture.CubeTexture?
   mut _has_uv_tx : Bool
   mut _ubo_version : Int32
   mut _render_features : MaterialRenderFeatures?

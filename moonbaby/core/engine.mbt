@@ -83,6 +83,7 @@ pub struct EngineContext {
   gpu_error_handlers : Array[(Int32, (@gpu.GpuError) -> Unit)]
   mut next_handler_id : Int32
   mut disposed : Bool
+  disposables : Array[() -> Unit]
 }
 
 ///|
@@ -138,6 +139,36 @@ pub fn RenderingContext::dispose(self : RenderingContext) -> Unit {
 }
 
 ///|
+/// Builds the upstream `OPTIONAL_DEVICE_FEATURES` request descriptor:
+/// each optional feature is requested only when the adapter supports it,
+/// and required limits never exceed adapter limits.
+fn optional_device_descriptor(
+  adapter : @gpu.Adapter,
+) -> @gpu.RequestDeviceDescriptor {
+  let supported = adapter.features()
+  let optional_bits = @gpu.FEATURE_FLOAT32_FILTERABLE |
+    @gpu.FEATURE_TEXTURE_COMPRESSION_ASTC |
+    @gpu.FEATURE_TEXTURE_COMPRESSION_BC |
+    @gpu.FEATURE_TEXTURE_COMPRESSION_ETC2 |
+    @gpu.FEATURE_TEXTURE_COMPRESSION_UNALIGNED |
+    @gpu.FEATURE_TIMESTAMP_QUERY |
+    @gpu.FEATURE_PRIMITIVE_INDEX
+  let mut chosen = @gpu.GpuFeatures::empty()
+  for name in @gpu.feature_names_of_bits(optional_bits) {
+    let bit = @gpu.feature_bits_of_name(name)
+    if supported.has(bit) {
+      chosen = @gpu.GpuFeatures::from_bits(chosen.bits() | bit)
+    }
+  }
+  @gpu.RequestDeviceDescriptor::{
+    label: "",
+    required_features: chosen,
+    required_limits: adapter.limits(),
+    default_queue_label: None,
+  }
+}
+
+///|
 /// Creates an engine on an already-acquired contract surface: requests an
 /// adapter and a device, configures the surface and installs the uncaptured
 /// error handler. `moonbaby/web`'s `create_engine(canvas, …)` wraps this with
@@ -166,6 +197,7 @@ pub fn create_engine_with(
         None => on_error(MoonbabyError::lite(70))
         Some(adapter) =>
           adapter.request_device(
+            descriptor=optional_device_descriptor(adapter),
             on_done=fn(device) {
               match device {
                 None =>
@@ -197,6 +229,7 @@ pub fn create_engine_with(
                     gpu_error_handlers: [],
                     next_handler_id: 0,
                     disposed: false,
+                    disposables: [],
                   }
                   device.on_uncaptured_error(fn(err) {
                     for entry in engine.gpu_error_handlers {
@@ -296,8 +329,29 @@ pub fn dispose_engine(engine : EngineContext) -> Unit {
     surface.surface.unconfigure()
   }
   engine.surfaces.clear()
+  let cleanups = engine.disposables.copy()
+  engine.disposables.clear()
+  for cleanup in cleanups {
+    cleanup()
+  }
   @texture.clear_sampler_cache(engine.device)
   engine.device.destroy()
   engine.gpu_error_handlers.clear()
   engine.current_encoder = None
+}
+
+///|
+/// Registers a callback run when `dispose_engine` tears down the engine's GPU
+/// device (before sampler caches and device destroy). Runs immediately if the
+/// engine is already disposed. Used by URL texture/cube caches to release
+/// cache-held GPU references on device disposal.
+pub fn add_engine_disposable(
+  engine : EngineContext,
+  cleanup : () -> Unit,
+) -> Unit {
+  if engine.disposed {
+    cleanup()
+  } else {
+    engine.disposables.push(cleanup)
+  }
 }

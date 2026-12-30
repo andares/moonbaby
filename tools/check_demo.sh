@@ -2,29 +2,31 @@
 # Checks one or more demos in headless Chrome (WebGPU on SwiftShader) via the
 # DevTools protocol.
 #
-#   tools/check_demo.sh                 # every registered demo
+#   tools/check_demo.sh                 # every registered demo (01..04 all modes)
 #   tools/check_demo.sh 01-clear        # one demo
-#   tools/check_demo.sh 01-clear 02-lit-sphere 03-pbr-sphere
+#   tools/check_demo.sh 04-environment  # all 04-environment modes
 #
-# For each demo:
-#   1. #<prefix>-status reaches "MOONBABY_DEMO<N>_OK" (fails fast on FAIL text).
-#   2. #<prefix>-pixel (centre pixel) differs from #<prefix>-corner (top-left),
-#      proving geometry rendered rather than a bare clear pass.
-#   3. A real CDP mouse drag on the canvas changes #<prefix>-hash (the per-frame
-#      FNV-1a checksum read back from the swapchain), proving the orbit camera
-#      moved the rendered image.
-#   4. 02-lit-sphere additionally requires the centre pixel to be chromatic
-#      (the generated red/blue checker texture sampled by the lit sphere),
-#      proving the diffuse texture reached the shader.
-#   5. 03-pbr-sphere additionally requires the smooth vs rough metal samples to
-#      differ materially and the composite sample to be chromatic and bright
-#      enough (baseColor/normal/emissive textures reached the PBR shader).
-#
-# Environment:
-#   CHROME           browser binary (defaults to google-chrome/chromium on PATH)
-#   SMOKE_SITE       site directory (defaults to _site; built first unless SKIP_BUILD=1)
-#   SKIP_BUILD=1     reuse an existing _site
-#   DEMO_SCREENSHOT  optional path to save a full-page PNG of the last demo
+# Generic per page:
+#   1. #<prefix>-status reaches the case's OK text (fails fast on _FAIL).
+#   2. #<prefix>-pixel (sampled point) differs from #<prefix>-corner.
+#   3. A real CDP mouse drag on the canvas changes #<prefix>-hash.
+# Per-demo / per-mode extras:
+#   01-clear      : geometry vs clear background.
+#   02-lit-sphere : centre pixel chromatic (diffuse texture sampled).
+#   03-pbr-sphere : smooth vs rough metal differ (>=20), composite chromatic.
+#   04-environment:
+#     hdr      : smooth vs rough metal differ, GPU cube/BRDF/LUT readback non-zero
+#                and mip0 sum differs from last-mip sum, rotation & blur sliders
+#                dynamically change the image, all network on local origin.
+#     lighting : lighting-rotation slider changes lighting/frame hash while the
+#                skybox sample stays fixed, GPU readback non-zero.
+#     env      : `.env` default image processing side-effects (tm=1,exp=0.8,con=1.2).
+#     standard : load_skybox + load_cube_texture share cache, cube reflection
+#                differs from plain Standard, reflection toggle rebuilds cleanly.
+#     ktx      : real KTX2 decoder default caps + forceRGBA (rgba8unorm) + real
+#                decode error retry succeed; self-hosted decoder/WASM requests
+#                all hit local origin with HTTP 200 (no CDN, no 404s).
+
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -50,11 +52,11 @@ fi
 
 demos=("$@")
 if [ "${#demos[@]}" -eq 0 ]; then
-  demos=(01-clear 02-lit-sphere 03-pbr-sphere)
+  demos=(01-clear 02-lit-sphere 03-pbr-sphere 04-environment)
 fi
 
 export CHECK_DEMO_SITE_DIR="$site" CHECK_DEMO_CHROME_BIN="$chrome" CHECK_DEMO_SCREENSHOT="${DEMO_SCREENSHOT:-}"
-export CHECK_DEMO_LIST="${demos[*]}"
+export CHECK_DEMO_LIST="${demos[*]}" CHECK_DEMO04_MODE="${CHECK_DEMO04_MODE:-}"
 exec node - <<'JS'
 const http = require('node:http');
 const fs = require('node:fs');
@@ -66,23 +68,41 @@ const site = process.env.CHECK_DEMO_SITE_DIR;
 const chromeBin = process.env.CHECK_DEMO_CHROME_BIN;
 const screenshotPath = process.env.CHECK_DEMO_SCREENSHOT;
 const demoList = (process.env.CHECK_DEMO_LIST || '').split(/\s+/).filter(Boolean);
+const onlySub = process.env.CHECK_DEMO04_MODE || '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.map': 'application/json',
+  '.wasm': 'application/wasm',
+  '.png': 'image/png',
+  '.hdr': 'image/vnd.radiance',
+  '.env': 'application/octet-stream',
 };
 
 const DEMOS = {
-  '01-clear': { prefix: 'demo01', ok: 'MOONBABY_DEMO01_OK', texture: false },
-  '02-lit-sphere': { prefix: 'demo02', ok: 'MOONBABY_DEMO02_OK', texture: true },
-  '03-pbr-sphere': { prefix: 'demo03', ok: 'MOONBABY_DEMO03_OK', pbr: true },
+  '01-clear': { prefix: 'demo01', ok: 'MOONBABY_DEMO01_OK' },
+  '02-lit-sphere': { prefix: 'demo02', ok: 'MOONBABY_DEMO02_OK' },
+  '03-pbr-sphere': { prefix: 'demo03', ok: 'MOONBABY_DEMO03_OK' },
+  '04-environment': { prefix: 'demo04', ok: 'MOONBABY_DEMO04_OK' },
 };
+
+const DEMO04_CASES = [
+  { label: '04-environment', sub: 'hdr', urlPath: '/04-environment/', prefix: 'demo04', ok: 'MOONBABY_DEMO04_OK', kind: 'hdr', shot: true, netStrict: true },
+  { label: '04-environment?mode=env', sub: 'env', urlPath: '/04-environment/?mode=env', prefix: 'demo04', ok: 'MOONBABY_DEMO04_ENV_OK', kind: 'env', shot: false, netStrict: true },
+  { label: '04-environment?mode=standard', sub: 'standard', urlPath: '/04-environment/?mode=standard', prefix: 'demo04', ok: 'MOONBABY_DEMO04_STD_OK', kind: 'standard', shot: false, netStrict: true },
+  { label: '04-environment?mode=ktx', sub: 'ktx', urlPath: '/04-environment/?mode=ktx', prefix: 'demo04', ok: 'MOONBABY_DEMO04_KTX_OK', kind: 'ktx', shot: false, netStrict: true },
+  { label: '04-environment?mode=lighting', sub: 'lighting', urlPath: '/04-environment/?mode=lighting', prefix: 'demo04', ok: 'MOONBABY_DEMO04_LIGHTING_OK', kind: 'lighting', shot: false, netStrict: true },
+];
 
 let chrome = null;
 let ws = null;
 let server = null;
 let profile = null;
+let netUrls = [];
+let badHttp = [];
+let trackNet = false;
+let baseOrigin = '';
 const consoleErrors = [];
 
 function cleanup() {
@@ -95,16 +115,24 @@ function cleanup() {
 async function fail(message) {
   console.error(`check_demo: FAIL: ${message}`);
   if (consoleErrors.length) {
-    console.error('browser console errors:\n' + consoleErrors.slice(-12).join('\n'));
+    console.error('browser console errors:\n' + consoleErrors.slice(-14).join('\n'));
   }
   cleanup();
   process.exit(1);
 }
 
 async function main() {
+  const cases = [];
   for (const name of demoList) {
     if (!DEMOS[name]) await fail(`unknown demo '${name}'`);
+    if (name === '04-environment') {
+      cases.push(...DEMO04_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
+    } else {
+      const c = DEMOS[name];
+      cases.push({ label: name, sub: '', urlPath: `/${name}/`, prefix: c.prefix, ok: c.ok, kind: name, shot: true, netStrict: false });
+    }
   }
+
   server = http.createServer((req, res) => {
     let urlPath;
     try {
@@ -112,6 +140,11 @@ async function main() {
     } catch (_) {
       res.writeHead(400);
       res.end('bad URL encoding');
+      return;
+    }
+    if (urlPath === '/favicon.ico') {
+      res.writeHead(204);
+      res.end();
       return;
     }
     if (urlPath.endsWith('/')) urlPath += 'index.html';
@@ -135,6 +168,7 @@ async function main() {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  baseOrigin = new URL(baseUrl).origin;
 
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'moonbaby-demo-'));
   const dbgPort = 9800 + Math.floor(Math.random() * 400);
@@ -180,6 +214,12 @@ async function main() {
     } else if (msg.method === 'Runtime.exceptionThrown') {
       const details = msg.params.exceptionDetails;
       consoleErrors.push(`[exception] ${details.exception && details.exception.description ? details.exception.description : details.text}`);
+    } else if (msg.method === 'Network.requestWillBeSent') {
+      if (trackNet) netUrls.push(msg.params.request.url);
+    } else if (msg.method === 'Network.responseReceived') {
+      if (trackNet && msg.params.response.status >= 400) {
+        badHttp.push(`${msg.params.response.status} ${msg.params.response.url}`);
+      }
     }
   });
   await new Promise((resolve) => ws.addEventListener('open', resolve));
@@ -191,62 +231,238 @@ async function main() {
 
   await send('Page.enable');
   await send('Runtime.enable');
+  await send('Network.enable')
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    window.__prefilterCounts = { copies: 0, computeDispatches: 0, storageTexturesCreated: 0 };
+    if (window.GPUCommandEncoder) {
+      const oc = GPUCommandEncoder.prototype.copyTextureToTexture;
+      GPUCommandEncoder.prototype.copyTextureToTexture = function(...a) { window.__prefilterCounts.copies++; return oc.apply(this, a); };
+    }
+    if (window.GPUComputePassEncoder) {
+      const od = GPUComputePassEncoder.prototype.dispatchWorkgroups;
+      GPUComputePassEncoder.prototype.dispatchWorkgroups = function(...a) { window.__prefilterCounts.computeDispatches++; return od.apply(this, a); };
+    }
+  })();` });
   await send('Emulation.setDeviceMetricsOverride', { width: 960, height: 720, deviceScaleFactor: 1, mobile: false });
 
   const evalText = async (expr) => {
-    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true });
+    const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: false });
     return r.result && r.result.result ? String(r.result.result.value ?? '') : '';
   };
 
-  for (const name of demoList) {
-    const cfg = DEMOS[name];
+  const parsePixel = (text) => {
+    const parts = String(text || '').split(',').map((v) => Number(v));
+    if (parts.length !== 4 || parts.some((v) => !Number.isFinite(v))) return null;
+    return parts;
+  };
+  const maxDiff = (a, b) => {
+    const pa = parsePixel(a);
+    const pb = parsePixel(b);
+    if (!pa || !pb) return -1;
+    return Math.max(...[0, 1, 2].map((i) => Math.abs(pa[i] - pb[i])));
+  };
+
+  const setRangeAndFire = (idStr, value) => evalText(`(() => {
+    const el = document.getElementById(${JSON.stringify(idStr)});
+    if (!el) return 'missing';
+    el.value = String(${JSON.stringify(String(value))});
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return 'fired';
+  })()`);
+
+  const setField = (expr, prev) => evalText(`(() => {
+    const el = document.getElementById(${JSON.stringify(expr)});
+    return el ? el.textContent : '';
+  })()`);
+
+  for (const cfg of cases) {
     const readDom = () => evalText(`(() => {
       const t = (id) => { const el = document.getElementById(id); return el ? el.textContent : ''; };
-      return JSON.stringify({ status: t(${JSON.stringify(cfg.prefix + '-status')}), pixel: t(${JSON.stringify(cfg.prefix + '-pixel')}), corner: t(${JSON.stringify(cfg.prefix + '-corner')}), hash: t(${JSON.stringify(cfg.prefix + '-hash')}), smooth: t(${JSON.stringify(cfg.prefix + '-smooth')}), rough: t(${JSON.stringify(cfg.prefix + '-rough')}), composite: t(${JSON.stringify(cfg.prefix + '-composite')}) });
-    })()`).then((s) => { try { return JSON.parse(s); } catch (_) { return { status: 'NO_DOM', pixel: '', corner: '', hash: '', smooth: '', rough: '', composite: '' }; } });
+      return JSON.stringify({
+        status: t(${JSON.stringify(cfg.prefix + '-status')}),
+        pixel: t(${JSON.stringify(cfg.prefix + '-pixel')}),
+        corner: t(${JSON.stringify(cfg.prefix + '-corner')}),
+        hash: t(${JSON.stringify(cfg.prefix + '-hash')}),
+        smooth: t(${JSON.stringify(cfg.prefix + '-smooth')}),
+        rough: t(${JSON.stringify(cfg.prefix + '-rough')}),
+        composite: t(${JSON.stringify(cfg.prefix + '-composite')}),
+        sky: t(${JSON.stringify(cfg.prefix + '-sky')}),
+        seq: t(${JSON.stringify(cfg.prefix + '-seq')}),
+        info: t(${JSON.stringify(cfg.prefix + '-info')}),
+        gpu: t(${JSON.stringify(cfg.prefix + '-gpu')}),
+      });
+    })()`).then((s) => { try { return JSON.parse(s); } catch (_) { return { status: 'NO_DOM' }; } });
 
-    await send('Page.navigate', { url: `${baseUrl}/${name}/` });
+    trackNet = false;
+    netUrls = [];
+    badHttp = [];
+    consoleErrors.length = 0;
+    trackNet = true;
+    await send('Page.navigate', { url: `${baseUrl}${cfg.urlPath}` });
 
-    // 1. Wait for the OK status.
-    let state = { status: '', pixel: '', corner: '', hash: '', smooth: '', rough: '', composite: '' };
+    let state = {};
     let ready = false;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 120; i++) {
       state = await readDom();
-      if (state.status.includes('_FAIL')) await fail(`${name}: ${state.status}`);
-      if (state.status.trim() === cfg.ok) { ready = true; break; }
+      if (String(state.status || '').includes('_FAIL')) await fail(`${cfg.label}: ${state.status}`);
+      if (String(state.status || '').trim() === cfg.ok) { ready = true; break; }
       await sleep(400);
     }
-    if (!ready) await fail(`${name}: timeout waiting for ${cfg.ok} (last status: ${state.status})`);
+    if (!ready) await fail(`${cfg.label}: timeout waiting for ${cfg.ok} (last status: ${state.status}, info=${state.info}, gpu=${state.gpu})`);
 
-    // 2. Centre pixel differs from corner pixel.
     if (!state.pixel || !state.corner || state.pixel === state.corner) {
-      await fail(`${name}: centre pixel (${state.pixel}) equals corner pixel (${state.corner})`);
+      await fail(`${cfg.label}: centre pixel (${state.pixel}) equals corner pixel (${state.corner})`);
     }
-    // 2b. Textured scene: the centre pixel must be chromatic (texture sampled).
-    if (cfg.texture) {
-      const parts = state.pixel.split(',').map((v) => Number(v));
+    if (screenshotPath && cfg.shot) {
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      if (shot.result && shot.result.data) {
+        fs.writeFileSync(screenshotPath, Buffer.from(shot.result.data, 'base64'));
+        console.log(`check_demo: screenshot saved to ${screenshotPath}`);
+      }
+    }
+    if (cfg.kind === '02-lit-sphere') {
+      if (maxDiff(state.pixel, '0,0,0,0') < 0) await fail(`${cfg.label}: invalid pixel`);
+      const parts = parsePixel(state.pixel);
       const spread = Math.max(parts[0], parts[1], parts[2]) - Math.min(parts[0], parts[1], parts[2]);
-      if (!(spread >= 20)) await fail(`${name}: centre pixel (${state.pixel}) is not chromatic; diffuse texture not sampled`);
+      if (!(spread >= 20)) await fail(`${cfg.label}: centre pixel (${state.pixel}) is not chromatic`);
     }
-    if (cfg.pbr) {
-      const parsePixel = (text) => {
-        const parts = text.split(',').map((v) => Number(v));
-        if (parts.length !== 4 || parts.some((v) => !Number.isFinite(v))) return null;
-        return parts;
-      };
-      const smooth = parsePixel(state.smooth);
-      const rough = parsePixel(state.rough);
-      const composite = parsePixel(state.composite);
-      if (!smooth || !rough || !composite) await fail(`${name}: invalid PBR samples (smooth=${state.smooth}, rough=${state.rough}, composite=${state.composite})`);
-      const metalDiff = Math.max(...[0, 1, 2].map((i) => Math.abs(smooth[i] - rough[i])));
-      if (!(metalDiff >= 20)) await fail(`${name}: smooth (${state.smooth}) and rough (${state.rough}) metal samples are too close (max diff ${metalDiff})`);
-      const compSpread = Math.max(composite[0], composite[1], composite[2]) - Math.min(composite[0], composite[1], composite[2]);
-      const compSum = composite[0] + composite[1] + composite[2];
-      if (!(compSpread >= 20 && compSum >= 90)) await fail(`${name}: composite sample (${state.composite}) is not chromatic/bright enough (spread ${compSpread}, sum ${compSum})`);
+    if (cfg.kind === '03-pbr-sphere') {
+      const md = maxDiff(state.smooth, state.rough);
+      if (md < 20) await fail(`${cfg.label}: smooth (${state.smooth}) and rough (${state.rough}) too close (${md})`);
+      const c = parsePixel(state.composite);
+      const spread = Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
+      if (!(spread >= 20 && c[0] + c[1] + c[2] >= 90)) await fail(`${cfg.label}: composite not chromatic/bright enough`);
     }
-    console.log(`check_demo: ${name} geometry rendered (center=${state.pixel}, corner=${state.corner})`);
 
-    // 3. Real CDP mouse drag on the canvas changes the frame hash.
+    console.log(`check_demo: ${cfg.label} initial render OK (pixel=${state.pixel}, corner=${state.corner}, sky=${state.sky})`);
+
+    if (cfg.kind === 'hdr' || cfg.kind === 'lighting') {
+      const countsStr = await evalText('JSON.stringify(window.__prefilterCounts || {})');
+      const counts = JSON.parse(countsStr || '{}');
+      if (!(Number(counts.copies) >= 1)) await fail(`${cfg.label}: mip0 exact copyTextureToTexture did not run (${countsStr})`);
+      if (!(Number(counts.computeDispatches) >= 7)) await fail(`${cfg.label}: GGX blur compute dispatches did not run (${countsStr})`);
+      if (!state.sky || state.sky === '—' || state.sky === '00000000') await fail(`${cfg.label}: skybox sample is zero/black (${state.sky})`);
+      const md = maxDiff(state.smooth, state.rough);
+      if (md < 15) await fail(`${cfg.label}: smooth (${state.smooth}) and rough (${state.rough}) IBL metal too close (max diff ${md})`);
+      console.log(`check_demo: ${cfg.label} GPU pipeline verified (copies=${counts.copies}, computeDispatches=${counts.computeDispatches}; smooth=${state.smooth}, rough=${state.rough}, diff=${md}, sky=${state.sky})`);
+    }
+
+    const readOnce = async () => readDom();
+    // Captures in demo04 are strictly sequential (one in flight at a time) and
+    // `demo04-seq` is written last in each capture callback. After an input event
+    // has already been dispatched, waiting for `before + 2` completed captures
+    // guarantees at least one screenshot rendered AFTER the event is reflected
+    // in all DOM fields (no reliance on wall-clock hash stability).
+    const waitFreshCaptures = async (advance = 2) => {
+      const b = Number((await readOnce()).seq);
+      const before = Number.isFinite(b) ? b : 0;
+      const target = before + advance;
+      let cur = await readOnce();
+      for (let i = 0; i < 200; i++) {
+        if (cur.seq !== '' && cur.seq !== '—' && Number(cur.seq) >= target) return cur;
+        if (String(cur.status || '').includes('_FAIL')) await fail(`${cfg.label}: ${cur.status}`);
+        await sleep(100);
+        cur = await readOnce();
+      }
+      await fail(`${cfg.label}: timed out waiting for fresh screenshot captures (seq=${cur.seq}, target=${target})`);
+    };
+
+    if (cfg.kind === 'hdr') {
+      await setRangeAndFire('demo04-rotation', 0.0);
+      await setRangeAndFire('demo04-blur', 0.0);
+      const s0 = await waitFreshCaptures(2);
+      await setRangeAndFire('demo04-rotation', 1.6);
+      const sRot = await waitFreshCaptures(2);
+      await setRangeAndFire('demo04-rotation', 0.0);
+      const sRest = await waitFreshCaptures(2);
+      if (sRot.sky === s0.sky) await fail(`${cfg.label}: rotation slider did not change skybox sample (sky ${s0.sky})`);
+      if (sRest.sky !== s0.sky) await fail(`${cfg.label}: restoring rotation 0 did not restore skybox pixel (before=${s0.sky}, restored=${sRest.sky})`);
+
+      await setRangeAndFire('demo04-blur', 0.85);
+      const sBlur = await waitFreshCaptures(2);
+      await setRangeAndFire('demo04-blur', 0.0);
+      const sBlurRest = await waitFreshCaptures(2);
+      if (sBlur.hash === s0.hash && sBlur.sky === s0.sky) {
+        await fail(`${cfg.label}: blur slider did not change rendered skybox frame (hash ${s0.hash} -> ${sBlur.hash})`);
+      }
+      if (sBlurRest.hash !== s0.hash) {
+        await fail(`${cfg.label}: blur restore did not return to baseline frame hash (hash ${s0.hash} vs ${sBlurRest.hash})`);
+      }
+      console.log(`check_demo: ${cfg.label} reversible rotation (sky ${s0.sky} -> ${sRot.sky} -> ${sRest.sky}) & blur sliders verified`);
+    }
+
+    if (cfg.kind === 'lighting') {
+      await setRangeAndFire('demo04-lighting-rotation', 0.0);
+      const s0 = await waitFreshCaptures(2);
+      await setRangeAndFire('demo04-lighting-rotation', 1.8);
+      const s1 = await waitFreshCaptures(2);
+      if (s1.smooth === s0.smooth && s1.rough === s0.rough) {
+        await fail(`${cfg.label}: lighting rotation did not update lighting reflections (smooth=${s1.smooth})`);
+      }
+      if (s1.sky !== s0.sky) await fail(`${cfg.label}: lighting rotation moved fixed skybox (sky ${s0.sky} -> ${s1.sky})`);
+      console.log(`check_demo: ${cfg.label} lighting-only rotation verified (sky fixed at ${s1.sky}, smooth ${s0.smooth} -> ${s1.smooth})`);
+    }
+
+    if (cfg.kind === 'env') {
+      if (String(state.info || '') !== 'tm=1,exp=0.8,con=1.2,sky=solid') {
+        await fail(`${cfg.label}: unexpected .env info (${state.info})`);
+      }
+      console.log(`check_demo: ${cfg.label} .env image-processing defaults & solid skybox verified`);
+    }
+
+    if (cfg.kind === 'standard') {
+      if (!String(state.info || '').includes('shared_cache=1')) await fail(`${cfg.label}: cube cache not shared (${state.info})`);
+      const rd = maxDiff(state.smooth, state.rough);
+      if (rd < 10) await fail(`${cfg.label}: cube-reflection Standard (${state.smooth}) too close to plain Standard (${state.rough}, diff ${rd})`);
+      const smInit = parsePixel(state.smooth);
+      if (smInit[0] + smInit[1] + smInit[2] < 40) await fail(`${cfg.label}: reflection sphere sample too dark (${state.smooth})`);
+      const initSmooth = state.smooth;
+      await evalText(`(() => { document.getElementById('demo04-toggle-reflection').click(); return 'clicked'; })()`);
+      const afterOff = await waitFreshCaptures(2);
+      await evalText(`(() => { document.getElementById('demo04-toggle-reflection').click(); return 'clicked'; })()`);
+      const afterOn = await waitFreshCaptures(2);
+      if (afterOff.smooth === initSmooth) await fail(`${cfg.label}: Standard reflection clear did not change reflection sample (still ${initSmooth})`);
+      if (afterOn.smooth === afterOff.smooth) await fail(`${cfg.label}: Standard reflection restore did not change sample back`);
+      console.log(`check_demo: ${cfg.label} Standard cube reflection + clear/restore verified (smooth ${initSmooth} -> ${afterOff.smooth} -> ${afterOn.smooth})`);
+    }
+
+    if (cfg.kind === 'ktx') {
+      const info = String(state.info || '');
+      if (!info.includes('rgba=rgba8unorm:')) await fail(`${cfg.label}: forceRGBA did not upload rgba8unorm (${info})`);
+      if (!info.includes('bc7=bc7-rgba-unorm:')) await fail(`${cfg.label}: UASTC->BC7 caps-override load did not upload bc7-rgba-unorm (${info})`);
+      if (!info.includes(',retry=ok')) await fail(`${cfg.label}: real decoder error-retry path did not succeed (${info})`);
+      if (info.includes(',tr=,') || info.includes(',trRgba=,')) await fail(`${cfg.label}: missing transcoder names in report (${info})`);
+      const bm = String(state.gpu || '').match(/bright_px=(\d+)/);
+      if (!bm || Number(bm[1]) < 5000) await fail(`${cfg.label}: KTX textured spheres did not render enough non-black pixels (gpu='${state.gpu}', pixel=${state.pixel})`);
+      const mp = parsePixel(state.pixel);
+      if (mp[0] + mp[1] + mp[2] < 30) await fail(`${cfg.label}: centre KTX2 sphere sample too dark (${state.pixel})`);
+      // Same UASTC fixture decoded via default caps (compressed GPU path) and forceRGBA
+      // (uncompressed RGBA8 path) must render the same colour on their spheres:
+      if (maxDiff(state.smooth, state.rough) > 2) await fail(`${cfg.label}: default caps (${state.smooth}) and forceRGBA (${state.rough}) KTX2 renders differ`);
+      console.log(`check_demo: ${cfg.label} real KTX2 decoder paths verified: ${info}; ${state.gpu}, pixel=${state.pixel}`);
+    }
+
+    if (cfg.netStrict) {
+      const external = netUrls.filter((u) => {
+        if (u.startsWith('data:') || u.startsWith('blob:')) return false;
+        try { return new URL(u).origin !== baseOrigin; } catch (_) { return true; }
+      });
+      if (external.length) await fail(`${cfg.label}: external network requests made: ${external.slice(0, 5).join(', ')}`);
+      if (badHttp.length) await fail(`${cfg.label}: HTTP >=400 responses during demo: ${badHttp.slice(0, 5).join(', ')}`);
+      if (cfg.kind === 'ktx') {
+        const decoderReqs = netUrls.filter((u) => u.includes('/assets/ktx2-decoder/'));
+        if (!decoderReqs.some((u) => u.endsWith('babylon.ktx2Decoder.js'))) {
+          await fail(`${cfg.label}: local babylon.ktx2Decoder.js was not requested (${decoderReqs.join(', ')})`);
+        }
+        if (!decoderReqs.some((u) => u.endsWith('uastc_bc7.wasm')) || !decoderReqs.some((u) => u.endsWith('uastc_astc.wasm')) || !decoderReqs.some((u) => u.endsWith('uastc_rgba8_unorm_v2.wasm'))) {
+          await fail(`${cfg.label}: expected local UASTC ASTC/BC7/RGBA WASM transcoders were not all loaded (${decoderReqs.join(', ')})`);
+        }
+        console.log(`check_demo: ${cfg.label} self-hosted network verified (${netUrls.length} requests, ${decoderReqs.length} decoder assets, 0 external, 0 HTTP errors)`);
+      }
+    }
+
+    // Real CDP mouse drag last (after pose-sensitive material and slider checks):
+    // Real CDP mouse drag changes frame hash on every page.
     const boxStr = await evalText(`(() => { const c = document.getElementById('gpu'); const r = c.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }); })()`);
     const { x, y } = JSON.parse(boxStr);
     const hashBefore = state.hash;
@@ -257,26 +473,15 @@ async function main() {
     }
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + 216, y: y - 72, button: 'left', clickCount: 1, buttons: 0 });
 
-    let hashAfter = hashBefore;
     let changed = false;
     for (let i = 0; i < 60; i++) {
       state = await readDom();
-      if (state.status.includes('_FAIL')) await fail(`${name}: ${state.status}`);
-      hashAfter = state.hash;
-      if (hashAfter && hashAfter !== hashBefore) { changed = true; break; }
+      if (String(state.status || '').includes('_FAIL')) await fail(`${cfg.label}: ${state.status}`);
+      if (state.hash && state.hash !== hashBefore) { changed = true; break; }
       await sleep(300);
     }
-    if (!changed) await fail(`${name}: frame hash did not change after orbit drag (still ${hashAfter})`);
-    console.log(`check_demo: ${name} orbit drag changed frame hash (${hashBefore} -> ${hashAfter})`);
+    if (!changed) await fail(`${cfg.label}: frame hash did not change after orbit drag (still ${hashBefore})`);
 
-    // Optional full-page screenshot for visual verification (last demo wins).
-    if (screenshotPath) {
-      const shot = await send('Page.captureScreenshot', { format: 'png' });
-      if (shot.result && shot.result.data) {
-        fs.writeFileSync(screenshotPath, Buffer.from(shot.result.data, 'base64'));
-        console.log(`check_demo: screenshot saved to ${screenshotPath}`);
-      }
-    }
   }
 
   console.log('check_demo: OK');

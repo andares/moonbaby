@@ -1,0 +1,16 @@
+{
+  "rules": {
+    "no-prototype-builtins-js": {
+      "ignorePaths": ["demo/assets/ktx2-decoder/**"]
+    },
+    "no-throw-string-js": {
+      "ignorePaths": ["demo/assets/ktx2-decoder/**"]
+    },
+    "no-global-eval-js": {
+      "ignorePaths": ["demo/assets/ktx2-decoder/**"]
+    },
+    "no-unused-vars": {
+      "ignorePaths": ["demo/assets/ktx2-decoder/**"]
+    }
+  }
+}

@@ -6,32 +6,109 @@ import {
 }
 
 // Values
+pub fn acquire_gpu_texture(@gpu.Texture) -> Unit
+
 pub fn acquire_texture(Texture2D) -> Unit
+
+pub fn assemble_environment_textures(@gpu.Device, @gpu.Texture, @gpu.Texture, FixedArray[Double], Double, FixedArray[Double], lod_generation_offset? : Double) -> EnvironmentTextures
 
 pub fn clear_sampler_cache(@gpu.Device) -> Unit
 
 pub fn clone_texture_2d(Texture2D, u_scale? : Double, v_scale? : Double, u_offset? : Double, v_offset? : Double, u_ang? : Double) -> Texture2D
 
+pub fn create_cube_texture_from_external_sources(@gpu.Device, Array[@gpu.ExternalImageSource], Int32, Int32) -> CubeTexture raise TextureError
+
 pub fn create_texture_2d_from_external_source(@gpu.Device, @gpu.ExternalImageSource, Int32, Int32, options? : ExternalImageTexture2DOptions) -> Texture2D raise TextureError
 
 pub fn create_texture_2d_from_pixels(@gpu.Device, Bytes?, Int32, Int32, options? : PixelsTexture2DOptions) -> Texture2D raise TextureError
 
-pub fn generate_mipmaps(@gpu.Device, @gpu.Texture, @gpu.TextureFormat) -> Unit
+pub fn cube_texture_from_parts(@gpu.Texture, @gpu.TextureView, @gpu.Sampler, Int32, Int32, Int32, @gpu.TextureFormat, Int32) -> CubeTexture
+
+pub fn device_ktx2_caps(@gpu.Device) -> Ktx2DecoderCaps
+
+pub fn dispose_prefiltered_cube_texture(CubeTexture) -> Unit
+
+pub fn generate_mipmaps(@gpu.Device, @gpu.Texture, @gpu.TextureFormat, face? : Int32) -> Unit
+
+pub fn get_bilinear_sampler(@gpu.Device) -> @gpu.Sampler
+
+pub fn get_compressed_format(Int32) -> CompressedFormatInfo?
 
 pub fn get_or_create_sampler(@gpu.Device, descriptor? : @gpu.SamplerDescriptor) -> @gpu.Sampler
 
+pub fn get_trilinear_sampler(@gpu.Device) -> @gpu.Sampler
+
+pub let ktx1_error_cases : Array[Ktx1ErrorCase]
+
+pub let ktx1_goldens : Array[Ktx1GoldenCase]
+
 pub fn mip_level_count(Int32, Int32) -> Int32
 
+pub fn parse_ktx1(Bytes) -> Ktx1Data raise TextureError
+
+pub fn prefilter_cube_texture(@gpu.Device, CubeTexture, options? : PrefilterCubeTextureOptions) -> CubeTexture
+
+pub let prefilter_cube_wgsl : String
+
+pub let prefilter_lod_generation_scale : Double
+
+pub fn release_gpu_texture(@gpu.Texture) -> Bool
+
 pub fn release_texture(Texture2D) -> Bool
+
+pub fn rewrite_ktx_url(String, String) -> String
+
+pub fn srgb_format(@gpu.TextureFormat) -> @gpu.TextureFormat
+
+pub fn suffix_to_feature(String) -> String?
+
+pub fn upload_ktx1(@gpu.Device, Ktx1Data, options? : Texture2DOptions) -> Texture2D raise TextureError
+
+pub fn upload_ktx2_decoded(@gpu.Device, Ktx2DecodedData, Bool) -> Texture2D raise TextureError
 
 // Errors
 pub suberror TextureError {
   InvalidSize(String)
   DataTooShort(String)
+  InvalidData(String)
+  UnsupportedFormat(String)
 }
 pub fn TextureError::message(Self) -> String
 
 // Types and methods
+pub(all) struct CompressedFormatInfo {
+  gpu_format : @gpu.TextureFormat
+  feature : String
+  block_w : Int32
+  block_h : Int32
+  block_bytes : Int32
+}
+pub fn CompressedFormatInfo::new(@gpu.TextureFormat, String, Int32, Int32, Int32) -> Self
+
+pub(all) struct CubeTexture {
+  texture : @gpu.Texture
+  view : @gpu.TextureView
+  sampler : @gpu.Sampler
+  width : Int32
+  height : Int32
+  mip_level_count : Int32
+  format : @gpu.TextureFormat
+  usage : Int32
+}
+
+pub(all) struct EnvironmentTextures {
+  specular_cube : @gpu.Texture
+  specular_cube_view : @gpu.TextureView
+  brdf_lut : @gpu.Texture
+  brdf_lut_view : @gpu.TextureView
+  cube_sampler : @gpu.Sampler
+  brdf_sampler : @gpu.Sampler
+  irradiance_sh : FixedArray[Double]
+  spherical_harmonics : FixedArray[Double]
+  lod_generation_scale : Double
+  lod_generation_offset : Double?
+}
+
 pub(all) struct ExternalImageTexture2DOptions {
   mip_maps : Bool?
   address_mode_u : @gpu.AddressMode?
@@ -44,6 +121,63 @@ pub(all) struct ExternalImageTexture2DOptions {
 }
 pub fn ExternalImageTexture2DOptions::new(mip_maps? : Bool, address_mode_u? : @gpu.AddressMode, address_mode_v? : @gpu.AddressMode, min_filter? : @gpu.FilterMode, mag_filter? : @gpu.FilterMode, invert_y? : Bool, srgb? : Bool, premultiply_alpha? : Bool) -> Self
 
+pub(all) struct Ktx1Data {
+  format : CompressedFormatInfo
+  width : Int32
+  height : Int32
+  mips : Array[Ktx1Mip]
+}
+
+pub(all) struct Ktx1ErrorCase {
+  id : String
+  bytes : Bytes
+  message_part : String
+}
+
+pub(all) struct Ktx1GoldenCase {
+  id : String
+  bytes : Bytes
+  width : Int32
+  height : Int32
+  mip_count : Int32
+  format : String
+  copy_widths : Array[Int32]
+  copy_heights : Array[Int32]
+  row_bytes : Array[Int32]
+}
+
+pub(all) struct Ktx1Mip {
+  data : Bytes
+  width : Int32
+  height : Int32
+}
+
+pub(all) struct Ktx2DecodedData {
+  width : Int32
+  height : Int32
+  transcoded_format : Int32
+  is_in_gamma_space : Bool
+  has_alpha : Bool
+  transcoder_name : String
+  errors : String?
+  mipmaps : Array[Ktx2DecodedMip]
+}
+
+pub(all) struct Ktx2DecodedMip {
+  width : Int32
+  height : Int32
+  data : Bytes
+}
+
+pub(all) struct Ktx2DecoderCaps {
+  astc : Bool
+  bptc : Bool
+  s3tc : Bool
+  pvrtc : Bool
+  etc2 : Bool
+  etc1 : Bool
+}
+
 pub(all) struct PixelsTexture2DOptions {
   address_mode_u : @gpu.AddressMode?
   address_mode_v : @gpu.AddressMode?
@@ -52,6 +186,11 @@ pub(all) struct PixelsTexture2DOptions {
   srgb : Bool?
 }
 pub fn PixelsTexture2DOptions::new(address_mode_u? : @gpu.AddressMode, address_mode_v? : @gpu.AddressMode, min_filter? : @gpu.FilterMode, mag_filter? : @gpu.FilterMode, srgb? : Bool) -> Self
+
+pub(all) struct PrefilterCubeTextureOptions {
+  gamma_space : Bool?
+}
+pub fn PrefilterCubeTextureOptions::new(gamma_space? : Bool) -> Self
 
 pub(all) struct Texture2D {
   texture : @gpu.Texture

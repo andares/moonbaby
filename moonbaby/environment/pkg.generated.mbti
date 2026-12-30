@@ -1,0 +1,140 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby/environment"
+
+import {
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/texture",
+}
+
+// Values
+pub let brdf_lut_wgsl : String
+
+pub fn build_env_environment_textures(@gpu.Device, ParsedEnv, Array[@gpu.ExternalImageSource], @gpu.ExternalImageSource, Int32, Int32) -> @texture.EnvironmentTextures
+
+pub fn build_hdr_environment_textures(@gpu.Device, HdrImage, Int32) -> @texture.EnvironmentTextures raise EnvironmentError
+
+pub fn compute_sh_from_equirect(FixedArray[Double], Int32, Int32) -> FixedArray[Double]
+
+pub fn decode_brdf_png(@gpu.Device, @gpu.ExternalImageSource, Int32, Int32) -> @gpu.Texture
+
+pub let default_brdf_base64 : String
+
+pub let env_error_cases : Array[EnvErrorCase]
+
+pub let env_file_goldens : Array[EnvFileGoldenCase]
+
+pub let eq_cube_wgsl : String
+
+pub fn equirect_to_cubemap_gpu(@gpu.Device, HdrImage, Int32) -> @gpu.Texture raise EnvironmentError
+
+pub let fixture_env_bytes : Bytes
+
+pub let fixture_hdr_flat : Bytes
+
+pub let fixture_hdr_rle : Bytes
+
+pub let fixture_ktx1_bc1 : Bytes
+
+pub fn generate_brdf_lut(@gpu.Device) -> @gpu.Texture
+
+pub let golden_prefilter_wgsl : String
+
+pub let hdr_error_cases : Array[HdrErrorCase]
+
+pub let hdr_goldens : Array[HdrGoldenCase]
+
+pub fn load_hdr_environment_from_bytes(@gpu.Device, Bytes, face_size? : Int32) -> @texture.EnvironmentTextures raise EnvironmentError
+
+pub fn parse_env_file(Bytes) -> ParsedEnv raise EnvironmentError
+
+pub fn parse_rgbe(Bytes) -> HdrImage raise EnvironmentError
+
+pub fn polynomial_to_pre_scaled_harmonics(FixedArray[Double]) -> FixedArray[Double]
+
+pub let prefilter_goldens : Array[PrefilterGoldenCase]
+
+pub fn prefilter_hdr_cubemap(@gpu.Device, @gpu.Texture) -> @gpu.Texture
+
+pub let rgbd_decode_wgsl : String
+
+pub let sh_goldens : Array[ShGoldenCase]
+
+pub fn upload_cubemap_rgbd(@gpu.Device, Array[@gpu.ExternalImageSource], Int32, Int32) -> @gpu.Texture
+
+// Errors
+pub suberror EnvironmentError {
+  InvalidHdr(String)
+  InvalidEnv(String)
+  Unsupported(String)
+}
+pub fn EnvironmentError::message(Self) -> String
+
+// Types and methods
+pub(all) struct EnvErrorCase {
+  id : String
+  bytes : Bytes
+  message_part : String
+}
+
+pub(all) struct EnvFileGoldenCase {
+  id : String
+  bytes : Bytes
+  width : Int32
+  mip_count : Int32
+  irradiance : FixedArray[Double]
+  face_offsets : Array[Int32]
+  face_lengths : Array[Int32]
+  face_sums : Array[Int32]
+}
+
+pub(all) struct HdrErrorCase {
+  id : String
+  bytes : Bytes
+  message_part : String
+}
+
+pub(all) struct HdrGoldenCase {
+  id : String
+  bytes : Bytes
+  width : Int32
+  height : Int32
+  data : FixedArray[Double]
+}
+
+pub(all) struct HdrImage {
+  width : Int32
+  height : Int32
+  data : FixedArray[Double]
+}
+
+pub(all) struct ParsedEnv {
+  face_bytes : Array[Bytes]
+  face_offsets : Array[Int32]
+  irradiance_sh : FixedArray[Double]
+  width : Int32
+  mip_count : Int32
+  image_type : String
+}
+
+pub(all) struct PrefilterGoldenCase {
+  id : String
+  size : Int32
+  source_mips : Int32
+  gamma_space : Bool
+  expected_copy : Bool
+  params : Array[FixedArray[Double]]
+  dispatches : Array[(Int32, Int32, Int32)]
+}
+
+pub(all) struct ShGoldenCase {
+  id : String
+  input : FixedArray[Double]
+  width : Int32
+  height : Int32
+  poly : FixedArray[Double]
+  harmonics : FixedArray[Double]
+}
+
+// Type aliases
+
+// Traits

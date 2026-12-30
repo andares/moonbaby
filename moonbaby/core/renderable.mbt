@@ -169,6 +169,7 @@ fn variant_key(
   light_mode : Int32,
   single_light_type : String,
   max_lights : Int32,
+  scene_features : Int32,
 ) -> String {
   (if kind == RENDERABLE_PBR { "pbr" } else { "standard" }) +
   ":" +
@@ -180,5 +181,6 @@ fn variant_key(
   ":" +
   single_light_type +
   ":" +
-  max_lights.to_string()
+  max_lights.to_string() +
+  (if scene_features == 0 { "" } else { ":sf" + scene_features.to_string() })
 }

@@ -28,6 +28,20 @@ pub struct SceneContext {
   meshes : Array[Mesh]
   mut fixed_delta_ms : Double
   mut default_render_task : RenderTask?
+  image_processing : ImageProcessingConfig
+  mut environment : @texture.EnvironmentTextures?
+  priv mut environment_rotation : Double
+  priv mut environment_blur : Double
+  priv mut env_ubo_enabled : Bool
+  priv mut env_blur_ubo_enabled : Bool
+  mut environment_primary_color : @math.Color3?
+  priv mut skybox_rotation_patch : Int32
+  priv mut skybox_fixed_rotation : Double
+  priv mut skybox_blur_patch : Bool
+  priv deferred_builders : Array[() -> Unit]
+  priv mut env_disposables : Array[() -> Unit]
+  priv backgrounds : Array[BackgroundItem]
+  priv mut next_background_seq : Int32
   frame_graph : FrameGraph
   before_render : Array[(Double) -> Unit]
   priv renderables : Array[Renderable]
@@ -60,6 +74,20 @@ pub fn create_scene_context(
     meshes: [],
     fixed_delta_ms: 0.0,
     default_render_task: None,
+    image_processing: ImageProcessingConfig::new(),
+    environment: None,
+    environment_rotation: 0.0,
+    environment_blur: 0.0,
+    env_ubo_enabled: false,
+    env_blur_ubo_enabled: false,
+    environment_primary_color: None,
+    skybox_rotation_patch: 0,
+    skybox_fixed_rotation: 0.0,
+    skybox_blur_patch: false,
+    deferred_builders: [],
+    env_disposables: [],
+    backgrounds: [],
+    next_background_seq: 0,
     frame_graph: FrameGraph::new(),
     before_render: [],
     renderables: [],
@@ -314,6 +342,7 @@ pub fn register_scene(
   }
   scene.registering = true
   scene.registration_waiters.push({ on_done, on_error, })
+  scene.run_deferred_builders()
   scene.sync_renderables()
   scene.frame_graph.preload(
     on_done=fn() {
@@ -391,6 +420,13 @@ pub fn dispose_scene(scene : SceneContext) -> Unit {
   for mesh in scene.meshes {
     mesh.release_gpu()
   }
+  for f in scene.env_disposables {
+    f()
+  }
+  scene.env_disposables.clear()
+  scene.deferred_builders.clear()
+  scene.clear_backgrounds()
+  scene.environment = None
   scene.renderables.clear()
   scene.meshes.clear()
   scene.lights.clear()

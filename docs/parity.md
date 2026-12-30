@@ -19,14 +19,14 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 130 |
-| partial | 82 |
+| ported | 135 |
+| partial | 99 |
 | skipped | 0 |
-| deferred | 2050 |
+| deferred | 2028 |
 
-Divergences registered: 95 (`docs/divergences.md`)
+Divergences registered: 119 (`docs/divergences.md`)
 
-Library packages scanned: 7
+Library packages scanned: 8
 
 - `andares/moonbaby/web`
 - `andares/moonbaby/core`
@@ -35,6 +35,7 @@ Library packages scanned: 7
 - `andares/moonbaby/shader`
 - `andares/moonbaby/texture`
 - `andares/moonbaby/material`
+- `andares/moonbaby/environment`
 
 | Upstream symbol | Kind | moonbaby symbol | Status | Module | Evidence |
 | --- | --- | --- | --- | --- | --- |
@@ -433,8 +434,8 @@ Library packages scanned: 7
 | createEffectRenderTask | function | — | deferred:S3+ | — | — |
 | createEffectWrapper | function | — | deferred:S3+ | — | — |
 | createElasticEase | function | — | deferred:S3+ | — | — |
-| createEngine | function | @andares/moonbaby/web.create_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-026, DIV-064, DIV-065, DIV-066 |
-| createEngine | function | @andares/moonbaby/web.create_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-026, DIV-064, DIV-065, DIV-066 |
+| createEngine | function | @andares/moonbaby/web.create_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-026, DIV-065, DIV-066 |
+| createEngine | function | @andares/moonbaby/web.create_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-026, DIV-065, DIV-066 |
 | createEngineWithFeatures | function | — | deferred:S3+ | — | — |
 | createEnvironmentSpecularTextureDescription | function | — | deferred:S3+ | — | — |
 | createEsmDirectionalShadowGenerator | function | — | deferred:S3+ | — | — |
@@ -638,7 +639,7 @@ Library packages scanned: 7
 | CsmRefitGate | interface | — | deferred:S3+ | — | — |
 | CsmRefitGateOptions | interface | — | deferred:S3+ | — | — |
 | CsmStaticCacheOptions | interface | — | deferred:S3+ | — | — |
-| CubeTexture | interface | — | deferred:S3+ | — | — |
+| CubeTexture | interface | @andares/moonbaby/texture.CubeTexture | partial | andares/moonbaby/texture | docs/divergences.md#DIV-100 |
 | cubicEase | function | — | deferred:S3+ | — | — |
 | cubicToQuadratics | function | — | deferred:S3+ | — | — |
 | CurveSetId | type | — | deferred:S3+ | — | — |
@@ -722,7 +723,7 @@ Library packages scanned: 7
 | disposePlaneRotationGizmo | function | — | deferred:S3+ | — | — |
 | disposePointerInput | function | — | deferred:S3+ | — | — |
 | disposePositionGizmo | function | — | deferred:S3+ | — | — |
-| disposePrefilteredCubeTexture | function | — | deferred:S3+ | — | — |
+| disposePrefilteredCubeTexture | function | @andares/moonbaby/texture.dispose_prefiltered_cube_texture | partial | andares/moonbaby/texture | docs/divergences.md#DIV-116 |
 | disposeRenderBindingSet | function | — | deferred:S3+ | — | — |
 | disposeRenderShader | function | — | deferred:S3+ | — | — |
 | disposeRenderTarget | function | @andares/moonbaby/core.dispose_render_target | ported | andares/moonbaby/core | moonbaby/core/render_target_test.mbt |
@@ -865,7 +866,7 @@ Library packages scanned: 7
 | EngineGpuErrorCapture | interface | — | deferred:S3+ | — | — |
 | EngineOptions | interface | @andares/moonbaby/core.EngineOptions | partial | andares/moonbaby/core | docs/divergences.md#DIV-024 |
 | enterXr | function | — | deferred:S3+ | — | — |
-| EnvironmentTextures | interface | — | deferred:S3+ | — | — |
+| EnvironmentTextures | interface | @andares/moonbaby/texture.EnvironmentTextures | partial | andares/moonbaby/texture | docs/divergences.md#DIV-101 |
 | EsmDirectionalShadowGeneratorConfig | interface | — | deferred:S3+ | — | — |
 | eulerXYZToQuatTuple | function | @andares/moonbaby/math.euler_xyz_to_quat_tuple | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | evaluateAnimationTrack | function | — | deferred:S3+ | — | — |
@@ -1075,7 +1076,7 @@ Library packages scanned: 7
 | getStandardEmissiveTexture | function | — | deferred:S3+ | — | — |
 | getStandardLightmapTexture | function | — | deferred:S3+ | — | — |
 | getStandardOpacityTexture | function | — | deferred:S3+ | — | — |
-| getStandardReflectionCubeTexture | function | — | deferred:S3+ | — | — |
+| getStandardReflectionCubeTexture | function | @andares/moonbaby/material.get_standard_reflection_cube_texture | partial | andares/moonbaby/material | docs/divergences.md#DIV-120 |
 | getStandardReflectionTexture | function | — | deferred:S3+ | — | — |
 | getStandardSpecularTexture | function | — | deferred:S3+ | — | — |
 | getTaaJitterToRef | function | — | deferred:S3+ | — | — |
@@ -1125,10 +1126,10 @@ Library packages scanned: 7
 | HtmlTexture2DOptions | interface | — | deferred:S3+ | — | — |
 | HtmlTwin | interface | — | deferred:S3+ | — | — |
 | HtmlTwinOptions | interface | — | deferred:S3+ | — | — |
-| ImageProcessingConfig | interface | — | deferred:S3+ | — | — |
+| ImageProcessingConfig | interface | @andares/moonbaby/core.ImageProcessingConfig | partial | andares/moonbaby/core | docs/divergences.md#DIV-122 |
 | ImageProcessingSource | type | — | deferred:S3+ | — | — |
 | ImageProcessingTaskConfig | interface | — | deferred:S3+ | — | — |
-| ImageProcessingUpdate | type | — | deferred:S3+ | — | — |
+| ImageProcessingUpdate | type | @andares/moonbaby/core.ImageProcessingUpdate | partial | andares/moonbaby/core | docs/divergences.md#DIV-123 |
 | initializeCsg2Async | function | — | deferred:S3+ | — | — |
 | interpolateArcRotateCamera | function | — | deferred:S3+ | — | — |
 | invalidateComputeTextureResource | function | — | deferred:S3+ | — | — |
@@ -1199,31 +1200,31 @@ Library packages scanned: 7
 | LoadAtlasOptions | interface | — | deferred:S3+ | — | — |
 | loadBabylon | function | — | deferred:S3+ | — | — |
 | loadBasisTexture2D | function | — | deferred:S3+ | — | — |
-| loadCubeTexture | function | — | deferred:S3+ | — | — |
+| loadCubeTexture | function | @andares/moonbaby/web.load_cube_texture | partial | andares/moonbaby/web | docs/divergences.md#DIV-114 |
 | loadDdsEnvironment | function | — | deferred:S3+ | — | — |
-| loadEnvironment | function | — | deferred:S3+ | — | — |
+| loadEnvironment | function | @andares/moonbaby/web.load_environment | partial | andares/moonbaby/web | docs/divergences.md#DIV-105, DIV-106, DIV-107, DIV-108 |
 | loadFont | function | — | deferred:S3+ | — | — |
 | loadFontWeightOffset | function | — | deferred:S3+ | — | — |
 | loadGaussianSplatStream | function | — | deferred:S3+ | — | — |
 | loadGltf | function | — | deferred:S3+ | — | — |
-| loadHdrEnvironment | function | — | deferred:S3+ | — | — |
+| loadHdrEnvironment | function | @andares/moonbaby/web.load_hdr_environment | partial | andares/moonbaby/web | docs/divergences.md#DIV-102, DIV-103, DIV-104, DIV-124 |
 | loadImageToArrayLayer | function | — | deferred:S3+ | — | — |
-| loadKtx2Texture2D | function | — | deferred:S3+ | — | — |
+| loadKtx2Texture2D | function | @andares/moonbaby/web.load_ktx2_texture_2d | partial | andares/moonbaby/web | docs/divergences.md#DIV-111, DIV-112 |
 | loadKtx2Texture2DArray | function | — | deferred:S3+ | — | — |
 | loadKtx2Texture2DArrayFromUrls | function | — | deferred:S3+ | — | — |
-| loadKtxTexture2D | function | — | deferred:S3+ | — | — |
+| loadKtxTexture2D | function | @andares/moonbaby/web.load_ktx_texture_2d | partial | andares/moonbaby/web | docs/divergences.md#DIV-110 |
 | loadMeshLoD | function | — | deferred:S3+ | — | — |
 | loadMotionController | function | — | deferred:S3+ | — | — |
 | loadNodeBlockEmitterWithGeometry | function | — | deferred:S3+ | — | — |
 | loadProceduralSkyEnvironment | function | — | deferred:S3+ | — | — |
 | loadProceduralSkyEnvironment | function | — | deferred:S3+ | — | — |
-| loadSkybox | function | — | deferred:S3+ | — | — |
+| loadSkybox | function | @andares/moonbaby/web.load_skybox | partial | andares/moonbaby/web | docs/divergences.md#DIV-117 |
 | loadSOG | function | — | deferred:S3+ | — | — |
 | loadSplat | function | — | deferred:S3+ | — | — |
 | loadSplatVoxelCollision | function | — | deferred:S3+ | — | — |
 | loadSpriteAtlas | function | — | deferred:S3+ | — | — |
 | loadSPZ | function | — | deferred:S3+ | — | — |
-| loadTexture2D | function | — | deferred:S3+ | — | — |
+| loadTexture2D | function | @andares/moonbaby/web.load_texture_2d | partial | andares/moonbaby/web | docs/divergences.md#DIV-109 |
 | loadUsd | function | — | deferred:S3+ | — | — |
 | LoadUsdOptions | interface | — | deferred:S3+ | — | — |
 | lockPhysicsBodyRotationAxes | function | — | deferred:S3+ | — | — |
@@ -1584,8 +1585,8 @@ Library packages scanned: 7
 | PostProcessTaskSettings | interface | — | deferred:S3+ | — | — |
 | powerEase | function | — | deferred:S3+ | — | — |
 | PreciseRayPickOptions | interface | — | deferred:S3+ | — | — |
-| prefilterCubeTexture | function | — | deferred:S3+ | — | — |
-| PrefilterCubeTextureOptions | interface | — | deferred:S3+ | — | — |
+| prefilterCubeTexture | function | @andares/moonbaby/texture.prefilter_cube_texture | partial | andares/moonbaby/texture | docs/divergences.md#DIV-115 |
+| PrefilterCubeTextureOptions | interface | @andares/moonbaby/texture.PrefilterCubeTextureOptions | ported | andares/moonbaby/texture | moonbaby/texture/s5_cube_wbtest.mbt |
 | preloadStreamingInstanceAsync | function | — | deferred:S3+ | — | — |
 | preloadStreamingInstancesAsync | function | — | deferred:S3+ | — | — |
 | prepareComputePipelineVariant | function | — | deferred:S3+ | — | — |
@@ -1819,10 +1820,10 @@ Library packages scanned: 7
 | setEffectTexture | function | — | deferred:S3+ | — | — |
 | setEffectUniforms | function | — | deferred:S3+ | — | — |
 | setEngineSize | function | @andares/moonbaby/web.set_engine_size | partial | andares/moonbaby/web | docs/divergences.md#DIV-071 |
-| setEnvironmentBlur | function | — | deferred:S3+ | — | — |
-| setEnvironmentLightingRotation | function | — | deferred:S3+ | — | — |
-| setEnvironmentRotation | function | — | deferred:S3+ | — | — |
-| setEnvironmentSkyboxRotation | function | — | deferred:S3+ | — | — |
+| setEnvironmentBlur | function | @andares/moonbaby/core.set_environment_blur | ported | andares/moonbaby/core | moonbaby/core/s5_environment_test.mbt |
+| setEnvironmentLightingRotation | function | @andares/moonbaby/core.set_environment_lighting_rotation | ported | andares/moonbaby/core | moonbaby/core/s5_environment_test.mbt |
+| setEnvironmentRotation | function | @andares/moonbaby/core.set_environment_rotation | ported | andares/moonbaby/core | moonbaby/core/s5_environment_test.mbt |
+| setEnvironmentSkyboxRotation | function | @andares/moonbaby/core.set_environment_skybox_rotation | ported | andares/moonbaby/core | moonbaby/core/s5_environment_test.mbt |
 | setFog | function | — | deferred:S3+ | — | — |
 | setFontWeightOffset | function | — | deferred:S3+ | — | — |
 | setGeospatialOrientation | function | — | deferred:S3+ | — | — |
@@ -1830,7 +1831,7 @@ Library packages scanned: 7
 | setGpuTimingEnabled | function | — | deferred:S3+ | — | — |
 | setHierarchyInstanceCount | function | — | deferred:S3+ | — | — |
 | setHierarchyInstanceMatrix | function | — | deferred:S3+ | — | — |
-| setKtx2DecoderUrl | function | — | deferred:S3+ | — | — |
+| setKtx2DecoderUrl | function | @andares/moonbaby/web.set_ktx2_decoder_url | partial | andares/moonbaby/web | docs/divergences.md#DIV-113 |
 | setLightDiffuseColor | function | — | deferred:S3+ | — | — |
 | setLightIntensity | function | — | deferred:S3+ | — | — |
 | setLineMaterialColor | function | — | deferred:S3+ | — | — |
@@ -1903,7 +1904,7 @@ Library packages scanned: 7
 | setRenderTaskGpuTimingEnabled | function | — | deferred:S3+ | — | — |
 | setRotationGizmoLocalCoordinates | function | — | deferred:S3+ | — | — |
 | setScaleGizmoLocalCoordinates | function | — | deferred:S3+ | — | — |
-| setSceneImageProcessing | function | — | deferred:S3+ | — | — |
+| setSceneImageProcessing | function | @andares/moonbaby/core.set_scene_image_processing | partial | andares/moonbaby/core | docs/divergences.md#DIV-121 |
 | setShaderAttributeFormats | function | — | deferred:S3+ | — | — |
 | setShaderExternalTexture | function | — | deferred:S3+ | — | — |
 | setShaderFloat | function | — | deferred:S3+ | — | — |
@@ -1940,7 +1941,7 @@ Library packages scanned: 7
 | setStandardLightmapTexture | function | — | deferred:S3+ | — | — |
 | setStandardOpacityTexture | function | — | deferred:S3+ | — | — |
 | setStandardParallaxOcclusion | function | — | deferred:S3+ | — | — |
-| setStandardReflectionCubeTexture | function | — | deferred:S3+ | — | — |
+| setStandardReflectionCubeTexture | function | @andares/moonbaby/material.set_standard_reflection_cube_texture | partial | andares/moonbaby/material | docs/divergences.md#DIV-118, DIV-119 |
 | setStandardReflectionTexture | function | — | deferred:S3+ | — | — |
 | setStandardSoftTransparentShadow | function | — | deferred:S3+ | — | — |
 | setStandardSpecularTexture | function | — | deferred:S3+ | — | — |

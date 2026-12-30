@@ -18,10 +18,10 @@ echo "== pure layers (no JS/DOM leakage)"
 tools/check_pure_layers.sh
 
 echo "== moon check --deny-warn --target wasm-gc (pure packages)"
-moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core
+moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment
 
 echo "== moon test --target wasm-gc --deny-warn (pure packages)"
-moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment
 
 echo "== coverage (100% branch, library packages)"
 tools/check_coverage.sh
@@ -75,10 +75,18 @@ echo "== WebGPU signature-level contract completeness"
 moon check --deny-warn --target js
 node tools/check_webgpu_surface.mjs
 
+echo "== S5 environment assets and goldens up to date"
+tools/check_demo_assets.sh
+node --test tools/environment_golden_generator_test.mjs
+node tools/gen_environment_fixtures.mjs
+node tools/gen_environment_goldens.mjs
+git diff --exit-code -- moonbaby/environment/generated_environment_fixtures.mbt moonbaby/environment/generated_default_brdf.mbt moonbaby/environment/generated_environment_goldens.mbt moonbaby/core/generated_background_goldens.mbt moonbaby/core/generated_background_wgsl.mbt moonbaby/texture/generated_ktx_goldens.mbt moonbaby/material/generated_ibl_wgsl.mbt demo/assets/environment
+test -z "$(git ls-files --others --exclude-standard -- demo/assets)"
+
 echo "== headless Chrome WebGPU smoke"
 tools/smoke_chrome.sh
 
-echo "== headless Chrome demos (01-clear, 02-lit-sphere, 03-pbr-sphere: geometry, Standard/PBR materials, lighting, orbit drag)"
+echo "== headless Chrome demos (01-clear, 02-lit-sphere, 03-pbr-sphere, 04-environment all modes)"
 tools/check_demo.sh
 
 echo "== CI OK"

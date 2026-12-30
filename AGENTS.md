@@ -11,7 +11,7 @@
 
 `moonbaby` 是把 Babylon Lite（`@babylonjs/lite@1.48.0`，Apache-2.0）优雅的 WebGPU 使用体验带到 MoonBit 的库：原生重写（非绑定），对外 API 严格机械映射上游（snake_case），零 npm 运行时依赖。模块：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 规划 `moonbaby` + `@andares/moonkit`。
 
-当前进度 **S4 实现完成（自动验证通过，待人工验收）**（S0–S3 已完成）：S1 交付 `math/`、`gpu/`、`gpu/js`、`gpu/mock`；S2 交付 `mesh/`、`material/`、`core/`、`web/` 与 `demo/01-clear`；S3 新增 `texture/`、ground/plane/torus 工厂、Standard 纹理/高光/环境光/uv/alpha 裁剪、点光/聚光 + `set_camera_limits` + UV 顶点流、`web/` attach_control 平移/触控/options 与 external-image 桥及 `demo/02-lit-sphere`；S4 新增纯包 `shader/`（WGSL 组合器、UBO 布局、368-byte SceneUniforms、通用黄金），`material/` PBR props/factory/setter/guard/family/feature 位/UV opt-in 与上游 Standard/PBR WGSL 模板/UBO writers（删除 core 自写 Standard WGSL），`core/` 内部 renderable/material-group、variant/pipeline/bind-group 缓存、显式 dirty/rebuild、368-byte SceneUniforms + 动态灯光/mesh/material UBO、opaque/transparent 稳定排序、零 UV 兜底、纹理 acquire/release、回调式 `register_scene` / `register_frame_graph_context_async` 与 `Task::preload`、首帧预编译，以及 `demo/03-pbr-sphere`（`tools/check_demo.sh` 默认跑 01/02/03）。API 覆盖：`parity.md` 中 130 个 `ported` + 82 个 `partial`（上游差异唯一登记在 `docs/divergences.md`，见硬规则 11）。方案：`docs/plan.md` + `docs/plan-v2.md`；S5–S9 每阶段先写 spec（S4 待人工验收后再写入 FINISHED；下一步 S5 见 `specs/PLAN.md`）。
+当前进度 **S5 实现完成（自动验证通过，待人工验收）**（S0–S3 已完成；S4 同样自动验证通过待人工验收）：S1 `math/`、`gpu/`、`gpu/js`、`gpu/mock`；S2 `mesh/`、`material/`、`core/`、`web/` 与 `demo/01-clear`；S3 `texture/`、ground/plane/torus、Standard 纹理/高光与 `demo/02-lit-sphere`；S4 `shader/` 组合器、Standard/PBR 上游模板、材质 UBO/缓存与 `demo/03-pbr-sphere`；S5 新增纯包 `environment/`（HDR/RGBE、SH、`.env` 解析，equirect→cube、GGX 预过滤、BRDF LUT、RGBD 解码 GPU 管线）、`texture/` `CubeTexture`/`EnvironmentTextures`/prefilter/KTX1/KTX2 上传、`material/` IBL/tone mapping/Standard cube reflection、`core/` scene image processing、环境 UBO contributor、rotation/blur、order-0 背景天空盒与可选 device features、`web/` `load_texture_2d`/`load_ktx_texture_2d`/`load_ktx2_texture_2d`/`set_ktx2_decoder_url`/`load_cube_texture`/`load_hdr_environment`/`load_environment`/`load_skybox`（join-owned 与自托管真实 KTX2 decoder）及 `demo/04-environment`（HDR/`.env`/Standard/KTX 5 模式全本地离线验收，`tools/check_demo.sh` 默认跑 01–04）。API 覆盖：`parity.md` 中 135 个 `ported` + 99 个 `partial`（差异唯一登记在 `docs/divergences.md`）。方案：`docs/plan.md` + `docs/plan-v2.md`；S6–S9 每阶段先写 spec（S4/S5 待人工验收后再写入 FINISHED；下一步 S6 见 `specs/PLAN.md`）。
 
 ## Hard rules (do not violate)
 
@@ -35,12 +35,13 @@
 tools/ci.sh                                  # 全部门：fmt/check/test/纯层/wasm-gc/覆盖率/parity/生成物/签名门/冒烟/check_demo
 moon check --target js                       # 类型检查（默认 js）
 moon test --target js --deny-warn            # 单元测试 + doc tests
-moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core   # 纯层测试
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment   # 纯层测试
 tools/check_pure_layers.sh                   # 纯层无 JS/DOM 泄漏门
 tools/check_coverage.sh                      # 100% 分支覆盖门（全部库包）
 tools/smoke_chrome.sh                        # 无头 Chrome 冒烟（demo/00-smoke，MOONBABY_SMOKE_OK 51,102,153,255）
-tools/check_demo.sh [demo]                   # 无头 Chrome 验 demo（默认全部：01-clear、02-lit-sphere、03-pbr-sphere；像素 + CDP 拖拽）
-tools/build_demo_site.sh && python3 -m http.server -d _site 8080   # 构建并预览 demo 站点（/01-clear/、/02-lit-sphere/、/03-pbr-sphere/）
+tools/check_demo.sh [demo]                   # 无头 Chrome 验 demo（默认全部：01-clear、02-lit-sphere、03-pbr-sphere、04-environment 全部 5 模式；像素 + CDP 交互 + 本地网络门）
+tools/build_demo_site.sh && python3 -m http.server -d _site 8080   # 预览 demo 站点（/01-clear/ … /04-environment/）
+node tools/gen_environment_fixtures.mjs && node tools/gen_environment_goldens.mjs && tools/check_demo_assets.sh   # S5 合成 fixture/环境黄金复现与固定资产离线校验
 tools/fetch_upstream.sh && moon run --target native tools/parity.mbtx   # 重新生成 docs/parity.md（含 divergences 校验）
 node tools/gen_error_messages.mjs && node --test tools/error_messages_generator_test.mjs   # 重新生成上游错误文案表
 node tools/gen_shader_goldens.mjs && node --test tools/shader_golden_generator_test.mjs   # 重新生成上游 WGSL/UBO 黄金
@@ -56,23 +57,26 @@ node tools/check_webgpu_surface.mjs                                     # WebGPU
 ```text
 AGENTS.md                  会话入口与索引（本文件）
 README.md                  软链 → moonbaby/README.mbt.md（GitHub 入口）
-moon.work                  工作区 members = ["moonbaby", "moonkit", "demo/00-smoke", "demo/01-clear", "demo/02-lit-sphere", "demo/03-pbr-sphere"]
+moon.work                  工作区 members = ["moonbaby", "moonkit", "demo/00-smoke", "demo/01-clear", "demo/02-lit-sphere", "demo/03-pbr-sphere", "demo/04-environment"]
 moonbaby/                  andares/moonbaby：moon.mod、moon.pkg（根包，仅 README doc test）、README、LICENSE/NOTICE/PORTING
 moonbaby/math/             纯 MoonBit math（Vec2/3/4, Mat4, Quat, Color, Aabb, Ray, Spherical/Polar, Observable*）
 moonbaby/gpu/              纯 MoonBit WebGPU 形状契约（句柄/描述符/枚举/flags/错误/能力/后端 trait/Surface）
 moonbaby/gpu/js/           JS 后端（js-only）：生成签名 schema/描述符转换/逐 overload 调用壳 + 手写资源表/owner/error scope/Promise 桥
 moonbaby/gpu/mock/         纯 MoonBit 录制型 mock（调用日志 + 注入返回/失败）
 moonbaby/mesh/             纯几何数据工厂（create_box_data / create_sphere_data / create_ground_data / create_plane_data / create_torus_data；js+wasm-gc）
-moonbaby/texture/          纯 2D 纹理（Texture2D、像素/外部图片纹理、采样器池、mipmap、acquire/release/clone；js+wasm-gc）
+moonbaby/texture/          纯纹理（Texture2D、CubeTexture、EnvironmentTextures、采样器池、mipmap、prefilter、KTX1/KTX2 上传；js+wasm-gc）
+moonbaby/environment/      纯环境（RGBE HDR/SH/.env 解析、equirect→cube、BRDF LUT、RGBD compute 管线；js+wasm-gc）
 moonbaby/shader/           纯 WGSL 组合器（compose_shader、compute_ubo_layout、368-byte SceneUniforms、通用黄金；js+wasm-gc）
 moonbaby/material/         纯材质属性与 shader 装配（Material Standard/Pbr、PBR props/setters/guards/features、上游 Standard/PBR WGSL 模板与 UBO writers；js+wasm-gc）
-moonbaby/core/             纯层核心渲染闭环（engine/scene/camera/light/transform/Mesh、ground/plane/torus 工厂、frame graph + preload 回调注册、上游组合器驱动的 Standard/PBR 管线、显式 dirty/rebuild、截图、错误表）
-moonbaby/web/              js-only DOM 边界（create_engine/start_engine/stop_engine/resize_engine/set_engine_size/attach_control 含平移/触控/options/create_texture_2d_from_external_image）
+moonbaby/core/             纯层核心渲染闭环（engine/scene/camera/light/Mesh、frame graph、Standard/PBR IBL + tone mapping 管线、背景天空盒、环境/image-processing、错误表）
+moonbaby/web/              js-only DOM 边界（engine/rAF/attach_control、纹理/立方体贴图/HDR/.env URL loaders、KTX2 主线程 decoder 配置与加载）
 moonkit/                   andares/moonkit（平级模块）：moon.mod、LICENSE、README.md、js/
 demo/00-smoke/             纯 MoonBit 冒烟页（契约 + gpu/js）
 demo/01-clear/             S2 第一个真实渲染 demo（球+方块光照、4x MSAA、轨道相机；含 README 与 screenshot.png）
 demo/02-lit-sphere/        S3 demo（纹理球+地面+圆环、高光、四种灯光、轨道/平移/捏合/limits；含 index.html 与 screenshot.png）
 demo/03-pbr-sphere/        S4 demo（PBR 材质矩阵 + 综合纹理球 + Standard 地面、四种灯光、固定采样 DOM 契约；含 README、index.html 与 screenshot.png）
+demo/04-environment/       S5 demo（CC0 HDR IBL/天空盒、.env、Standard cube 天空盒与反射、KTX 自测；含各模式 DOM 契约）
+demo/assets/               S5 随仓离线资产（CC0 HDR、确定性合成 fixture 与固定哈希自托管 ktx2decoder 9.32.1 及 LICENSE/NOTICE）
 docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / divergences.md / research-render-backends.md
 skills/moonbaby/SKILL.md   moonbaby skill（babylite skill 的配套）
 tools/                     ci / check_coverage / check_pure_layers / smoke_chrome / check_demo / build_demo_site / fetch_upstream / gen_shader_goldens / shader_golden_generator_test /

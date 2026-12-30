@@ -36,7 +36,7 @@ pub fn write_std_material_data(
   data[17] = 1.0
   data[18] = 1.0
   data[19] = props.alpha_cut_off
-  data[20] = 1.0
+  data[20] = props.reflection_level
   data[21] = 1.0
   data
 }

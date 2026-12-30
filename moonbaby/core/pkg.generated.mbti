@@ -6,9 +6,14 @@ import {
   "andares/moonbaby/material",
   "andares/moonbaby/math",
   "andares/moonbaby/mesh",
+  "andares/moonbaby/texture",
 }
 
 // Values
+pub fn add_cube_skybox_background(SceneContext, @texture.CubeTexture, Double) -> Unit
+
+pub fn add_engine_disposable(EngineContext, () -> Unit) -> Unit
+
 pub fn add_mesh_to_task(RenderTask, Mesh) -> Unit
 
 pub fn add_meshes_to_task(RenderTask, Array[Mesh]) -> Unit
@@ -23,7 +28,21 @@ pub fn add_task_before(&TaskTarget, &Task, &Task) -> Unit
 
 pub fn add_to_scene(SceneContext, SceneEntity) -> Unit raise MoonbabyError
 
+pub let bg_hdr_frag_wgsl : String
+
+pub let bg_hdr_vert_wgsl : String
+
+pub let bg_solid_frag_wgsl : String
+
+pub let bg_solid_vert_wgsl : String
+
+pub let bg_std_cube_frag_wgsl : String
+
+pub let bg_std_cube_vert_wgsl : String
+
 pub fn capture_screenshot(SurfaceContext, on_done~ : (Screenshot) -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub fn compute_scene_environment_size(SceneContext, user_skybox_size? : Double) -> (Double, Double, @math.Vec3)
 
 pub fn create_arc_rotate_camera(Double, Double, Double, @math.Vec3) -> ArcRotateCamera
 
@@ -79,6 +98,12 @@ pub fn get_view_matrix(ArcRotateCamera) -> FixedArray[Double]
 
 pub fn get_view_projection_matrix(ArcRotateCamera, Double) -> FixedArray[Double]
 
+pub let golden_hdr_sky_ubo_bytes : Bytes
+
+pub let golden_solid_sky_ubo_bytes : Bytes
+
+pub fn install_scene_environment(SceneContext, @texture.EnvironmentTextures, Bool) -> Unit
+
 pub fn max_lights() -> Int32
 
 pub fn on_before_render(SceneContext, (Double) -> Unit) -> Unit
@@ -97,11 +122,25 @@ pub fn remove_from_scene(SceneContext, SceneEntity) -> Unit
 
 pub fn render_frame(EngineContext, Double, surfaces? : Array[SurfaceContext]) -> Unit raise MoonbabyError
 
+pub let scene_size_goldens : Array[SceneSizeGoldenCase]
+
 pub fn set_camera_limits(ArcRotateCamera, ArcRotateCameraLimits, scene? : SceneContext) -> () -> Unit
+
+pub fn set_environment_blur(SceneContext, Double) -> Unit
+
+pub fn set_environment_lighting_rotation(SceneContext, Double) -> Unit
+
+pub fn set_environment_rotation(SceneContext, Double) -> Unit
+
+pub fn set_environment_skybox_rotation(SceneContext, Double) -> Unit
 
 pub fn set_max_lights(Int32) -> Unit raise MoonbabyError
 
 pub fn set_mesh_visible(&SceneNode, Bool) -> Unit
+
+pub fn set_scene_image_processing(SceneContext, ImageProcessingUpdate, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub let skybox_shader_goldens : Array[SkyboxShaderGolden]
 
 pub fn unregister_frame_graph_context(FrameGraphContext) -> Unit
 
@@ -241,6 +280,7 @@ pub struct EngineContext {
   gpu_error_handlers : Array[(Int32, (@gpu.GpuError) -> Unit)]
   mut next_handler_id : Int32
   mut disposed : Bool
+  disposables : Array[() -> Unit]
 }
 
 pub struct FrameGraph {
@@ -305,6 +345,20 @@ pub fn HemisphericLight::world_matrix_version(Self) -> Int32
 pub impl IParentable for HemisphericLight
 pub impl IWorldMatrixProvider for HemisphericLight
 pub impl SceneNode for HemisphericLight
+
+pub(all) struct ImageProcessingConfig {
+  mut exposure : Double
+  mut contrast : Double
+  mut tone_mapping_enabled : Bool
+}
+pub fn ImageProcessingConfig::new(exposure? : Double, contrast? : Double, tone_mapping_enabled? : Bool) -> Self
+
+pub(all) struct ImageProcessingUpdate {
+  exposure : Double?
+  contrast : Double?
+  tone_mapping_enabled : Bool?
+}
+pub fn ImageProcessingUpdate::new(exposure? : Double, contrast? : Double, tone_mapping_enabled? : Bool) -> Self
 
 pub(all) enum Light {
   Hemispheric(HemisphericLight)
@@ -497,16 +551,24 @@ pub struct SceneContext {
   meshes : Array[Mesh]
   mut fixed_delta_ms : Double
   mut default_render_task : RenderTask?
+  image_processing : ImageProcessingConfig
+  mut environment : @texture.EnvironmentTextures?
+  mut environment_primary_color : @math.Color3?
   frame_graph : FrameGraph
   before_render : Array[(Double) -> Unit]
   mut registered : Bool
   mut disposed : Bool
   // private fields
 }
+pub fn SceneContext::add_deferred_builder(Self, () -> Unit) -> Unit
+pub fn SceneContext::add_hdr_skybox_background(Self, @texture.EnvironmentTextures, Double, @math.Vec3, @math.Vec3) -> Unit
+pub fn SceneContext::add_solid_skybox_background(Self, Double, @math.Vec3, @math.Vec3) -> Unit
+pub fn SceneContext::compose_skybox_fragment(Self, String, String) -> String
 pub fn SceneContext::dispose_frame_graph(Self) -> Unit
 pub fn SceneContext::remove_before_render(Self, (Double) -> Unit) -> Unit
 pub fn SceneContext::set_camera(Self, ArcRotateCamera?) -> Unit
 pub fn SceneContext::set_clear_color(Self, @gpu.Color) -> Unit
+pub fn SceneContext::set_environment_primary_color(Self, @math.Color3?) -> Unit
 pub fn SceneContext::set_fixed_delta_ms(Self, Double) -> Unit
 pub fn SceneContext::set_name(Self, String?) -> Unit
 pub fn SceneContext::update(Self, Double) -> Unit
@@ -523,10 +585,28 @@ pub(all) enum SceneEntity {
   Camera(ArcRotateCamera)
 }
 
+pub(all) struct SceneSizeGoldenCase {
+  id : String
+  has_bounds : Bool
+  user_skybox_size : Double
+  has_user_size : Bool
+  upper_limit : Double
+  has_upper_limit : Bool
+  ground_size : Double
+  skybox_size : Double
+  root : FixedArray[Double]
+}
+
 pub(all) struct Screenshot {
   width : Int32
   height : Int32
   data : Bytes
+}
+
+pub(all) struct SkyboxShaderGolden {
+  id : String
+  vertex_wgsl : String
+  fragment_wgsl : String
 }
 
 pub struct SpotLight {
