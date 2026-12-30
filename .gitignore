@@ -3,3 +3,4 @@ _build/
 _site/
 _coverage/
 node_modules/
+.vscode/
