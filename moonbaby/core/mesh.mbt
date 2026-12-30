@@ -71,11 +71,31 @@ pub(all) struct MeshGpu {
 }
 
 ///|
+/// Lazily materialized CPU geometry used by detailed GPU picking. Tight
+/// attributes are shared directly; interleaved attributes are de-strided only
+/// when first requested.
+pub struct MeshCpuGeometry {
+  mut positions : FixedArray[Double]?
+  mut normals : FixedArray[Double]?
+  mut uvs : FixedArray[Double]?
+  indices : FixedArray[Int32]
+  position_source : InterleavedAttributeSource?
+  normal_source : InterleavedAttributeSource?
+  uv_source : InterleavedAttributeSource?
+  tight_positions : FixedArray[Double]?
+  tight_normals : FixedArray[Double]?
+  tight_uvs : FixedArray[Double]?
+  vertex_count : Int32
+}
+
+///|
 /// Immutable geometry build result; multiple Mesh objects may share one.
 pub(all) struct MeshGeometry {
   gpu : MeshGpu
   bound_min : @math.Vec3Tuple?
   bound_max : @math.Vec3Tuple?
+  engine : EngineContext
+  cpu_geometry : MeshCpuGeometry
 }
 
 ///|
@@ -83,7 +103,10 @@ pub(all) struct MeshGeometry {
 /// never references the scene it is added to.
 pub struct Mesh {
   state : NodeState
-  id : Int32
+  entity_id : Int32
+  mut id : String?
+  geometry_engine : EngineContext
+  cpu_geometry : MeshCpuGeometry
   mut material : @material.Material?
   mut bound_min : @math.Vec3Tuple?
   mut bound_max : @math.Vec3Tuple?
@@ -91,6 +114,8 @@ pub struct Mesh {
   mut disposed : Bool
   mut thin_instances : ThinInstanceData?
   mut has_vertex_alpha_flag : Bool
+  mut receive_shadows_flag : Bool
+  mut pickable_flag : Bool
   flat_normal : Bool
   topology : Int32
   mut mirrored : Bool
@@ -236,6 +261,27 @@ fn compute_interleaved_aabb(
     }
   }
   (min, max)
+}
+
+///|
+fn destride_f32(
+  source : InterleavedAttributeSource,
+  components : Int32,
+) -> FixedArray[Double] {
+  let stride = source.stride.to_int()
+  let offset = source.offset.to_int()
+  let count = source.vertex_count
+  let out = FixedArray::make(count * components, 0.0)
+  for vertex in 0..<count {
+    let base = vertex * stride + offset
+    for c in 0..<components {
+      out[vertex * components + c] = read_interleaved_f32(
+        source.data,
+        base + c * 4,
+      )
+    }
+  }
+  out
 }
 
 ///|
@@ -417,6 +463,42 @@ pub fn create_mesh_geometry(
   }
   let bound_min = if min.0.is_finite() { Some(min) } else { None }
   let bound_max = if min.0.is_finite() { Some(max) } else { None }
+  let tight_positions = if spec.positions.length() > 0 {
+    Some(spec.positions)
+  } else {
+    None
+  }
+  let tight_normals = if spec.normals.length() > 0 {
+    Some(spec.normals)
+  } else {
+    None
+  }
+  let tight_uvs = if spec.uvs.length() > 0 { Some(spec.uvs) } else { None }
+  let cpu_positions = match spec.interleave_position {
+    Some(_) => None
+    None => tight_positions
+  }
+  let cpu_normals = match spec.interleave_normal {
+    Some(_) => None
+    None => tight_normals
+  }
+  let cpu_uvs = match spec.interleave_uv {
+    Some(_) => None
+    None => tight_uvs
+  }
+  let cpu_geometry = MeshCpuGeometry::{
+    positions: cpu_positions,
+    normals: cpu_normals,
+    uvs: cpu_uvs,
+    indices: spec.indices,
+    position_source: spec.interleave_position,
+    normal_source: spec.interleave_normal,
+    uv_source: spec.interleave_uv,
+    tight_positions,
+    tight_normals,
+    tight_uvs,
+    vertex_count,
+  }
   {
     gpu: MeshGpu::{
       positions: pos_buf.unwrap(),
@@ -441,6 +523,8 @@ pub fn create_mesh_geometry(
     },
     bound_min,
     bound_max,
+    engine,
+    cpu_geometry,
   }
 }
 
@@ -457,7 +541,10 @@ pub fn create_mesh_with_geometry(
   geometry.gpu.ref_count = geometry.gpu.ref_count + 1
   {
     state: NodeState::new(name),
-    id: next_entity_id(),
+    entity_id: next_entity_id(),
+    id: None,
+    geometry_engine: geometry.engine,
+    cpu_geometry: geometry.cpu_geometry,
     material: None,
     bound_min: geometry.bound_min,
     bound_max: geometry.bound_max,
@@ -465,6 +552,8 @@ pub fn create_mesh_with_geometry(
     disposed: false,
     thin_instances: None,
     has_vertex_alpha_flag: false,
+    receive_shadows_flag: false,
+    pickable_flag: true,
     flat_normal: flat_normal.unwrap_or(false),
     topology: topology.unwrap_or(0),
     mirrored: mirrored.unwrap_or(false),
@@ -603,9 +692,111 @@ pub fn create_torus(
 }
 
 ///|
+/// Lazily materialized CPU positions for detailed picking (None when absent).
+pub fn Mesh::cpu_positions(self : Mesh) -> FixedArray[Double]? {
+  let cpu = self.cpu_geometry
+  match cpu.positions {
+    Some(v) => Some(v)
+    None =>
+      match cpu.position_source {
+        Some(src) => {
+          let v = destride_f32(src, 3)
+          cpu.positions = Some(v)
+          Some(v)
+        }
+        None => None
+      }
+  }
+}
+
+///|
+/// Lazily materialized CPU normals for detailed picking (None when absent).
+pub fn Mesh::cpu_normals(self : Mesh) -> FixedArray[Double]? {
+  let cpu = self.cpu_geometry
+  match cpu.normals {
+    Some(v) => Some(v)
+    None =>
+      match cpu.normal_source {
+        Some(src) => {
+          let v = destride_f32(src, 3)
+          cpu.normals = Some(v)
+          Some(v)
+        }
+        None => None
+      }
+  }
+}
+
+///|
+/// Lazily materialized CPU UVs for detailed picking (None when absent).
+pub fn Mesh::cpu_uvs(self : Mesh) -> FixedArray[Double]? {
+  let cpu = self.cpu_geometry
+  match cpu.uvs {
+    Some(v) => Some(v)
+    None =>
+      match cpu.uv_source {
+        Some(src) => {
+          let v = destride_f32(src, 2)
+          cpu.uvs = Some(v)
+          Some(v)
+        }
+        None => None
+      }
+  }
+}
+
+///|
+/// CPU index array retained for detailed picking.
+pub fn Mesh::cpu_indices(self : Mesh) -> FixedArray[Int32] {
+  self.cpu_geometry.indices
+}
+
+///|
+/// CPU vertex count (from the uploaded position stream).
+pub fn Mesh::cpu_vertex_count(self : Mesh) -> Int32 {
+  self.cpu_geometry.vertex_count
+}
+
+///|
 /// Assigns the mesh's material (upstream writes `mesh.material` directly).
 pub fn Mesh::set_material(self : Mesh, material : @material.Material) -> Unit {
   self.material = Some(material)
+}
+
+///|
+/// Assigns the source-file string id used by light include/exclude filters.
+pub fn Mesh::set_id(self : Mesh, id : String?) -> Unit {
+  self.id = id
+}
+
+///|
+/// Returns the source-file string id (upstream `mesh.id`).
+pub fn Mesh::get_id(self : Mesh) -> String? {
+  self.id
+}
+
+///|
+/// Assigns whether this mesh receives shadows.
+pub fn Mesh::set_receive_shadows(self : Mesh, value : Bool) -> Unit {
+  self.receive_shadows_flag = value
+}
+
+///|
+/// Returns whether this mesh receives shadows.
+pub fn Mesh::receive_shadows(self : Mesh) -> Bool {
+  self.receive_shadows_flag
+}
+
+///|
+/// Assigns whether the GPU picker may hit this mesh.
+pub fn Mesh::set_pickable(self : Mesh, value : Bool) -> Unit {
+  self.pickable_flag = value
+}
+
+///|
+/// Returns whether this mesh is pickable.
+pub fn Mesh::pickable(self : Mesh) -> Bool {
+  self.pickable_flag
 }
 
 ///|
@@ -698,6 +889,13 @@ fn Mesh::release_gpu(self : Mesh, engine : EngineContext) -> Unit {
     Some(ti) => ti.release_gpu(engine)
     None => ()
   }
+}
+
+///|
+/// Public terminal mesh disposal: releases this mesh's shared GPU claim and
+/// marks it retired (repeat calls are no-ops; re-adding raises 916).
+pub fn dispose_mesh_gpu(mesh : Mesh) -> Unit {
+  mesh.release_gpu(mesh.geometry_engine)
 }
 
 ///|

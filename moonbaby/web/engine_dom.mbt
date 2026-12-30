@@ -120,6 +120,7 @@ pub fn create_engine(
                 surface,
                 options=opts,
                 on_done=fn(engine) {
+                  @core.set_engine_microtask(engine, fn(cb) { js_microtask(cb) })
                   bind_surface_canvas(engine.surfaces[0], canvas)
                   on_done(engine)
                 },
@@ -130,6 +131,7 @@ pub fn create_engine(
                 gpu,
                 surface,
                 on_done=fn(engine) {
+                  @core.set_engine_microtask(engine, fn(cb) { js_microtask(cb) })
                   bind_surface_canvas(engine.surfaces[0], canvas)
                   on_done(engine)
                 },

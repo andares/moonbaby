@@ -24,6 +24,7 @@ priv struct VariantGpu {
   kind : Int32
   composed : @shader.ComposedShader
   group1_layout : @gpu.BindGroupLayout
+  shadow_layout : @gpu.BindGroupLayout?
   vertex_module : @gpu.ShaderModule
   fragment_module : @gpu.ShaderModule
   pipeline_layout : @gpu.PipelineLayout
@@ -46,6 +47,8 @@ priv struct MeshDraw {
   transparent : Bool
   double_sided : Bool
   generation : Int32
+  light_indices : Array[Int32]
+  shadow_bind_group : @gpu.BindGroup?
   world_ubo : @gpu.Buffer
   material_ubo : @gpu.Buffer
   up_ubo : @gpu.Buffer?
@@ -78,6 +81,7 @@ pub struct RenderTask {
   explicit_meshes : Array[Mesh]
   priv mut explicit_renderables : Array[Renderable]
   mut next_explicit_seq : Int32
+  mut disposed : Bool
   priv draws : Array[MeshDraw]
   priv bg_draws : Array[BackgroundDraw]
   priv depth_rt : RenderTarget
@@ -111,6 +115,7 @@ pub fn create_render_task(
     explicit_meshes: [],
     explicit_renderables: [],
     next_explicit_seq: 0,
+    disposed: false,
     draws: [],
     bg_draws: [],
     depth_rt,
@@ -265,7 +270,7 @@ fn RenderTask::effective_renderables(self : RenderTask) -> Array[Renderable] {
   for r in self.explicit_renderables {
     let mut duplicate = false
     for s in self.scene.renderables {
-      if s.mesh.id == r.mesh.id {
+      if s.mesh.entity_id == r.mesh.entity_id {
         duplicate = true
       }
     }
@@ -333,8 +338,6 @@ fn RenderTask::ensure_variant(
   self : RenderTask,
   gpu : TaskGpu,
   renderable : Renderable,
-  light_mode : Int32,
-  single_light_type : String,
 ) -> VariantGpu {
   let max = max_lights()
   let scene_features = self.scene.pbr_scene_features()
@@ -345,10 +348,11 @@ fn RenderTask::ensure_variant(
     renderable.mesh_features,
     renderable.uv2_mask,
     packing_key(renderable.mesh),
-    light_mode,
-    single_light_type,
+    renderable.light_mode,
+    renderable.single_light_type,
     max,
     scene_features,
+    @material.shadow_variant_key(renderable.shadow_slots),
   )
   for variant in gpu.variants {
     if variant.key == key {
@@ -359,11 +363,12 @@ fn RenderTask::ensure_variant(
     @material.compose_pbr_shader(
       renderable.features,
       renderable.features2,
-      light_mode,
-      single_light_type,
+      renderable.light_mode,
+      renderable.single_light_type,
       mesh_features=renderable.mesh_features,
       uv2_mask=renderable.uv2_mask,
       scene_features~,
+      shadow_slots=renderable.shadow_slots,
     )
   } else {
     let fragments = if (renderable.features & @material.STD_HAS_UV_TRANSFORM) !=
@@ -376,6 +381,7 @@ fn RenderTask::ensure_variant(
       renderable.features,
       fragments~,
       mesh_features=renderable.mesh_features,
+      shadow_slots=renderable.shadow_slots,
     )
   }
   let composed = with_mesh_packing(composed, renderable.mesh)
@@ -389,17 +395,27 @@ fn RenderTask::ensure_variant(
   let fragment_module = device.create_shader_module(
     @gpu.ShaderModuleDescriptor::new(composed.fragment_wgsl, label=key + "-fs"),
   )
+  let shadow_layout = match composed.shadow_bgl_descriptor {
+    Some(desc) => Some(device.create_bind_group_layout(desc))
+    None => None
+  }
+  let layout_groups : Array[@gpu.BindGroupLayout?] = [
+    Some(gpu.group0_layout),
+    Some(group1_layout),
+  ]
+  match shadow_layout {
+    Some(layout) => layout_groups.push(Some(layout))
+    None => ()
+  }
   let pipeline_layout = device.create_pipeline_layout(
-    @gpu.PipelineLayoutDescriptor::new(
-      [Some(gpu.group0_layout), Some(group1_layout)],
-      label="layout-" + key,
-    ),
+    @gpu.PipelineLayoutDescriptor::new(layout_groups, label="layout-" + key),
   )
   let variant = VariantGpu::{
     key,
     kind: renderable.kind,
     composed,
     group1_layout,
+    shadow_layout,
     vertex_module,
     fragment_module,
     pipeline_layout,
@@ -589,15 +605,11 @@ fn RenderTask::create_draw(
   self : RenderTask,
   gpu : TaskGpu,
   renderable : Renderable,
-  light_mode : Int32,
-  single_light_type : String,
 ) -> MeshDraw {
   let device = self.engine.device
   let queue = device.queue()
   let max = max_lights()
-  let variant = self.ensure_variant(
-    gpu, renderable, light_mode, single_light_type,
-  )
+  let variant = self.ensure_variant(gpu, renderable)
   let format = self.config.rt.descriptor.format.unwrap_or(
     self.scene.surface.format,
   )
@@ -887,6 +899,40 @@ fn RenderTask::create_draw(
     layout: variant.group1_layout,
     entries,
   })
+  let shadow_bind_group = match variant.shadow_layout {
+    Some(layout) => {
+      let shadow_entries : Array[@gpu.BindGroupEntry] = []
+      let mut b = 0
+      for slot in renderable.shadow_slots {
+        let sg = self.scene.lights[slot.light_index].shadow_generator().unwrap()
+        shadow_entries.push(@gpu.BindGroupEntry::{
+          binding: b,
+          resource: @gpu.BindingResource::TextureView(sg.depth_view.unwrap()),
+        })
+        b += 1
+        shadow_entries.push(@gpu.BindGroupEntry::{
+          binding: b,
+          resource: @gpu.BindingResource::Sampler(sg.depth_sampler.unwrap()),
+        })
+        b += 1
+        shadow_entries.push(@gpu.BindGroupEntry::{
+          binding: b,
+          resource: @gpu.BindingResource::Buffer(
+            @gpu.BufferBinding::new(sg.shadow_ubo.unwrap()),
+          ),
+        })
+        b += 1
+      }
+      Some(
+        device.create_bind_group(@gpu.BindGroupDescriptor::{
+          label: mesh_name + "-shadow-bg",
+          layout,
+          entries: shadow_entries,
+        }),
+      )
+    }
+    None => None
+  }
   MeshDraw::{
     renderable_id: renderable.id,
     order: renderable.order,
@@ -901,6 +947,8 @@ fn RenderTask::create_draw(
     transparent: renderable.transparent,
     double_sided,
     generation: renderable.generation,
+    light_indices: renderable.light_indices.copy(),
+    shadow_bind_group,
     world_ubo,
     material_ubo,
     up_ubo: up,
@@ -912,8 +960,11 @@ fn RenderTask::create_draw(
 }
 
 ///|
-fn RenderTask::release_draw(self : RenderTask, draw : MeshDraw) -> Unit {
-  let _ = self
+fn release_draw_resources(draw : MeshDraw) -> Unit {
+  match draw.shadow_bind_group {
+    Some(bg) => bg.release()
+    None => ()
+  }
   draw.bind_group.release()
   draw.world_ubo.destroy()
   draw.material_ubo.destroy()
@@ -931,11 +982,60 @@ fn RenderTask::release_draw(self : RenderTask, draw : MeshDraw) -> Unit {
 }
 
 ///|
+fn RenderTask::release_draw(self : RenderTask, draw : MeshDraw) -> Unit {
+  let _ = self
+  release_draw_resources(draw)
+}
+
+///|
+fn RenderTask::retire_draw(self : RenderTask, draw : MeshDraw) -> Unit {
+  retire_gpu_resource(self.engine, fn() { release_draw_resources(draw) })
+}
+
+///|
+/// Removes a mesh from this task's explicit list and releases its task-owned
+/// draw resources. Idempotent. Used by the public `remove_mesh_from_task` and
+/// by scene removals through the `Task` hook.
+pub fn RenderTask::remove_mesh_internal(self : RenderTask, mesh : Mesh) -> Unit {
+  if self.disposed {
+    return
+  }
+  let mut i = 0
+  while i < self.explicit_meshes.length() {
+    if self.explicit_meshes[i].entity_id == mesh.entity_id {
+      let _ = self.explicit_meshes.remove(i)
+    } else {
+      i += 1
+    }
+  }
+  i = 0
+  while i < self.explicit_renderables.length() {
+    if self.explicit_renderables[i].mesh.entity_id == mesh.entity_id {
+      let _ = self.explicit_renderables.remove(i)
+    } else {
+      i += 1
+    }
+  }
+  let kept : Array[MeshDraw] = []
+  for draw in self.draws {
+    if draw.mesh.entity_id == mesh.entity_id {
+      self.retire_draw(draw)
+    } else {
+      kept.push(draw)
+    }
+  }
+  self.draws.clear()
+  for draw in kept {
+    self.draws.push(draw)
+  }
+}
+
+///|
 fn RenderTask::sync_draws(self : RenderTask, gpu : TaskGpu) -> Unit {
   let renderables = self.effective_renderables()
-  let (light_mode, single_type) = light_config(self.scene)
   let max = max_lights()
   let kept : Array[MeshDraw] = []
+  let stale : Array[MeshDraw] = []
   for draw in self.draws {
     match find_renderable(renderables, draw.renderable_id) {
       Some(renderable) =>
@@ -946,19 +1046,20 @@ fn RenderTask::sync_draws(self : RenderTask, gpu : TaskGpu) -> Unit {
             renderable.mesh_features,
             renderable.uv2_mask,
             packing_key(renderable.mesh),
-            light_mode,
-            single_type,
+            renderable.light_mode,
+            renderable.single_light_type,
             max,
             self.scene.pbr_scene_features(),
+            @material.shadow_variant_key(renderable.shadow_slots),
           ) ==
           draw.variant_key &&
           draw.generation == renderable.generation &&
           @material.materials_equal(draw.material, renderable.material) {
           kept.push(draw)
         } else {
-          self.release_draw(draw)
+          stale.push(draw)
         }
-      None => self.release_draw(draw)
+      None => stale.push(draw)
     }
   }
   let ordered : Array[MeshDraw] = []
@@ -966,10 +1067,15 @@ fn RenderTask::sync_draws(self : RenderTask, gpu : TaskGpu) -> Unit {
     match find_draw(kept, renderable.id) {
       Some(draw) => ordered.push(draw)
       None => {
-        let draw = self.create_draw(gpu, renderable, light_mode, single_type)
+        let draw = self.create_draw(gpu, renderable)
         ordered.push(draw)
       }
     }
+  }
+  // New bind groups and texture references exist before stale resources are
+  // retired behind the next submission fence.
+  for draw in stale {
+    self.retire_draw(draw)
   }
   self.draws.clear()
   for draw in ordered {
@@ -1121,7 +1227,7 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
             queue,
             draw.world_ubo,
             mesh.world_matrix(),
-            self.scene.lights.length(),
+            draw.light_indices,
           )
           let version = @material.material_ubo_version(draw.material)
           if version != draw.last_ubo_version {
@@ -1143,6 +1249,10 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
           )
           pass.set_pipeline(pipeline)
           pass.set_bind_group(1, Some(draw.bind_group))
+          match draw.shadow_bind_group {
+            Some(bg) => pass.set_bind_group(2, Some(bg))
+            None => ()
+          }
           let has_instance_color = (
               draw.mesh_features & @material.MSH_HAS_INSTANCE_COLOR
             ) !=
@@ -1203,6 +1313,10 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
 
 ///|
 fn RenderTask::dispose_resources(self : RenderTask) -> Unit {
+  if self.disposed {
+    return
+  }
+  self.disposed = true
   for draw in self.draws {
     self.release_draw(draw)
   }
@@ -1220,6 +1334,10 @@ fn RenderTask::dispose_resources(self : RenderTask) -> Unit {
         }
         variant.pipelines.clear()
         variant.pipeline_layout.release()
+        match variant.shadow_layout {
+          Some(layout) => layout.release()
+          None => ()
+        }
         variant.group1_layout.release()
         variant.vertex_module.release()
         variant.fragment_module.release()
@@ -1275,6 +1393,11 @@ pub impl Task for RenderTask with fn execute(self) -> Int32? {
 }
 
 ///|
+pub impl Task for RenderTask with fn remove_mesh(self, mesh : Mesh) -> Unit {
+  self.remove_mesh_internal(mesh)
+}
+
+///|
 pub impl Task for RenderTask with fn dispose(self) -> Unit {
   self.dispose_resources()
 }
@@ -1288,4 +1411,5 @@ pub extend RenderTask with Task::{
   record,
   execute,
   dispose,
+  remove_mesh,
 }

@@ -633,3 +633,25 @@ fn expand_mesh_world_bounds(
   }
   Some((out_min, out_max))
 }
+
+///|
+/// Ensures the thin-instance matrix GPU buffer is synchronized and returns it
+/// (used by the pure GPU picker). Returns None when the mesh has no thin data.
+pub fn ensure_thin_instance_gpu(mesh : Mesh) -> @gpu.Buffer? {
+  match mesh.thin_instances {
+    Some(ti) => {
+      let has_color = match ti.colors {
+        Some(_) => true
+        None => false
+      }
+      let _ = sync_thin_instance_for_draw(
+        mesh.geometry_engine,
+        ti,
+        has_color,
+        mesh,
+      )
+      ti.gpu_buffer
+    }
+    None => None
+  }
+}

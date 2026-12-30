@@ -21,6 +21,7 @@ pure_packages=(
   moonbaby/core
   moonbaby/environment
   moonbaby/gltf
+  moonbaby/picking
 )
 
 token_patterns=(

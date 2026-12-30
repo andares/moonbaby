@@ -4,6 +4,7 @@ package "andares/moonbaby/web"
 import {
   "andares/moonbaby/core",
   "andares/moonbaby/math",
+  "andares/moonbaby/picking",
   "andares/moonbaby/texture",
   "andares/moonkit/js",
 }
@@ -40,6 +41,8 @@ pub fn load_ktx_texture_2d(@core.EngineContext, String, Array[String], options? 
 pub fn load_skybox(@core.SceneContext, String, String, size? : Double, on_done~ : () -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
 
 pub fn load_texture_2d(@core.EngineContext, String, options? : @texture.Texture2DOptions, on_done~ : (@texture.Texture2D) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
+pub fn pick_async(@picking.GpuPicker, Double, Double, options? : @picking.PickOptions, on_done~ : (@picking.PickingInfo) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
 
 pub fn reset_ktx2_decoder_cache() -> Unit
 

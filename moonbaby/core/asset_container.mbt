@@ -15,7 +15,7 @@ fn collect_container_meshes(entity : SceneEntity, out : Array[Mesh]) -> Unit {
     SceneEntity::Mesh(mesh) => {
       let mut seen = false
       for existing in out {
-        if existing.id == mesh.id {
+        if existing.entity_id == mesh.entity_id {
           seen = true
         }
       }
@@ -35,6 +35,7 @@ fn collect_container_meshes(entity : SceneEntity, out : Array[Mesh]) -> Unit {
       for child in camera.children {
         collect_container_meshes(child.as_entity(), out)
       }
+    SceneEntity::Shadow(_) => ()
   }
 }
 

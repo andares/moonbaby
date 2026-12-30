@@ -18,10 +18,10 @@ echo "== pure layers (no JS/DOM leakage)"
 tools/check_pure_layers.sh
 
 echo "== moon check --deny-warn --target wasm-gc (pure packages)"
-moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment moonbaby/gltf
+moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment moonbaby/gltf moonbaby/picking
 
 echo "== moon test --target wasm-gc --deny-warn (pure packages)"
-moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment moonbaby/gltf
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment moonbaby/gltf moonbaby/picking
 
 echo "== coverage (100% branch, library packages)"
 tools/check_coverage.sh
@@ -68,6 +68,13 @@ node --test tools/shader_golden_generator_test.mjs
 node tools/gen_shader_goldens.mjs
 git diff --exit-code -- moonbaby/shader/generated_shader_goldens.mbt moonbaby/material/generated_material_shader_goldens.mbt
 
+echo "== generated S7 shadow/picking goldens up to date"
+node --test tools/shadow_golden_generator_test.mjs
+node --test tools/picking_golden_generator_test.mjs
+node tools/gen_shadow_goldens.mjs
+node tools/gen_picking_goldens.mjs
+git diff --exit-code -- moonbaby/material/generated_shadow_goldens.mbt moonbaby/picking/generated_picking_goldens.mbt
+
 echo "== generated WebGPU bindings up to date (TypeScript AST + pinned @webgpu/types)"
 tools/fetch_webgpu_types.sh
 tools/fetch_typescript.sh
@@ -94,7 +101,7 @@ test -z "$(git ls-files --others --exclude-standard -- demo/assets)"
 echo "== headless Chrome WebGPU smoke"
 tools/smoke_chrome.sh
 
-echo "== headless Chrome demos (01-clear, 02-lit-sphere, 03-pbr-sphere, 04-environment all modes)"
+echo "== headless Chrome demos (01..06 all modes)"
 tools/check_demo.sh
 
 echo "== CI OK"

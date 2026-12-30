@@ -57,6 +57,8 @@ fn create_standard_template(
   needs_uv : Bool,
   disable_lighting : Bool,
   max_lights : Int32,
+  no_color_output : Bool,
+  esm_shadow_output : Bool,
 ) -> @shader.ShaderTemplate {
   let max_str = max_lights.to_string()
   let attrs = [
@@ -98,6 +100,14 @@ fn create_standard_template(
   if needs_uv {
     bindings.push(@shader.BindingDecl::uniform_buffer("up", 1))
   }
+  if esm_shadow_output {
+    bindings.push(
+      @shader.BindingDecl::uniform_buffer(
+        "shadowParams",
+        @gpu.SHADER_STAGE_FRAGMENT,
+      ),
+    )
+  }
   let vertex_template = "/*SU*/ /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms;" +
     (if needs_uv { "struct upUniforms{u:vec4<f32>,}" } else { "" }) +
     " /*VH*/ /*VD*/ /*VO*/@vertex fn main( /*VP*/)->VertexOutput{var out:VertexOutput; /*VR*/var finalWorld=mesh.world; /*VW*/let worldPos4=finalWorld*vec4<f32>(position,1.0);out.vp=worldPos4.xyz;let normalWorld=mat3x3<f32>(finalWorld[0].xyz,finalWorld[1].xyz,finalWorld[2].xyz);out.vn=normalize(normalWorld* normal);out.clipPos=scene.viewProjection*worldPos4;" +
@@ -108,7 +118,11 @@ fn create_standard_template(
     ">};@group(0)@binding(1)var<uniform>lights:lightsUniforms;"
   let material_struct = "struct matUniforms{dc:vec4<f32>,sc:vec4<f32>,ec:vec3<f32>,bs:f32,ac:vec3<f32>,tl:f32,ambTexLvl:f32,lmLvl:f32,opLvl:f32,aCut:f32,rLvl:f32,rCm:f32,_0:f32,_1:f32,};"
   let helpers = if disable_lighting { "" } else { standard_lighting_function() }
-  let fragment_entry = "@fragment fn main(input:FragmentInput) -> @location(0) vec4<f32>{"
+  let fragment_entry = if no_color_output {
+    "@fragment fn main(input:FragmentInput){"
+  } else {
+    "@fragment fn main(input:FragmentInput) -> @location(0) vec4<f32>{"
+  }
   let view_dir_code = if disable_lighting {
     ""
   } else {
@@ -139,7 +153,13 @@ fn create_standard_template(
     lights_structs +
     " " +
     material_struct +
-    "  /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms;" +
+    " " +
+    (if esm_shadow_output {
+      "struct shadowParamsUniforms { biasAndScale: vec4<f32>, depthValues: vec4<f32>, }"
+    } else {
+      ""
+    }) +
+    " /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms;" +
     (if disable_lighting { "" } else { mesh_light_index_wgsl() }) +
     " " +
     helpers +
@@ -159,11 +179,22 @@ fn create_standard_template(
     emissive_code +
     " " +
     specular_color_code +
-    " /*AT*/ " +
-    "" +
-    " " +
-    lighting_block +
-    " /*BC*/color=vec4<f32>(max(color.rgb,vec3<f32>(0.0)),color.a); /*BA*/return color;}"
+    " /*AT*/" +
+    (if no_color_output {
+      " return;"
+    } else if esm_shadow_output {
+      " " +
+      "let depthMetricSM=(input.clipPos.z+shadowParams.depthValues.x)/shadowParams.depthValues.y+shadowParams.biasAndScale.x;let depthSM=clamp(exp(-min(87.0,shadowParams.biasAndScale.z*depthMetricSM)),0.0,1.0);return vec4<f32>(depthSM,1.0,1.0,1.0);" +
+      " " +
+      lighting_block +
+      " /*BC*/color=vec4<f32>(max(color.rgb,vec3<f32>(0.0)),color.a); /*BA*/return color;"
+    } else {
+      " " +
+      " " +
+      lighting_block +
+      " /*BC*/color=vec4<f32>(max(color.rgb,vec3<f32>(0.0)),color.a); /*BA*/return color;"
+    }) +
+    "}"
   @shader.ShaderTemplate::new(
     vertex_template,
     fragment_template,
@@ -185,13 +216,17 @@ pub fn compose_standard_shader(
   fragments? : Array[@shader.ShaderFragment],
   max_lights? : Int32,
   mesh_features? : Int32,
+  soft_transparent? : Bool,
+  shadow_slots? : Array[ShadowSlot],
 ) -> @shader.ComposedShader {
   let diffuse = (features & STD_HAS_DIFFUSE_TEXTURE) != 0
   let needs_uv = (features & STD_NEEDS_UV) != 0
   let disable_lighting = (features & STD_DISABLE_LIGHTING) != 0
+  let no_color_output = (features & STD_NO_COLOR_OUTPUT) != 0
+  let esm_shadow_output = (features & STD_ESM_SHADOW_OUTPUT) != 0
   let light_cap = max_lights.unwrap_or(@shader.max_lights())
   let template = create_standard_template(
-    diffuse, needs_uv, disable_lighting, light_cap,
+    diffuse, needs_uv, disable_lighting, light_cap, no_color_output, esm_shadow_output,
   )
   let frags = match fragments {
     Some(f) => f.copy()
@@ -203,6 +238,16 @@ pub fn compose_standard_shader(
   }
   if (features & STD_HAS_CUBE_REFLECTION) != 0 {
     frags.push(standard_cube_reflection_fragment())
+  }
+  if soft_transparent.unwrap_or(false) && (no_color_output || esm_shadow_output) {
+    frags.push(standard_soft_transparent_shadow_fragment(diffuse))
+  }
+  let slots = match shadow_slots {
+    Some(s) => s
+    None => []
+  }
+  if slots.length() > 0 && !disable_lighting {
+    frags.push(create_shadow_fragment("std-shadow", slots, false))
   }
   let composed = try! @shader.compose_shader(template, frags)
   @shader.apply_post_compose(composed, frags)

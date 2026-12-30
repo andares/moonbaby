@@ -22,6 +22,8 @@ pub(all) struct StandardMaterialProps {
   mut reflection_level : Double
   mut _reflection_cube_texture : @texture.CubeTexture?
   mut _has_uv_tx : Bool
+  mut _soft_transparent_shadow : Bool
+  mut _shadow_caster_material : Material?
   mut _ubo_version : Int32
   mut _render_features : MaterialRenderFeatures?
 }
@@ -48,6 +50,8 @@ pub fn create_standard_material() -> StandardMaterialProps {
     reflection_level: 1.0,
     _reflection_cube_texture: None,
     _has_uv_tx: false,
+    _soft_transparent_shadow: false,
+    _shadow_caster_material: None,
     _ubo_version: 0,
     _render_features: None,
   }

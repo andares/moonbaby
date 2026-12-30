@@ -334,6 +334,9 @@ test "pbr draws with zero and single directional lights" {
       ),
     ),
   )
+  @core.rebuild_scene_renderables(f.scene, on_done=fn() { () }, on_error=fn(_) {
+    abort("rebuild failed")
+  })
   @core.render_frame(f.engine, 16.0)
   let log2 = f.mock.log()
   let key1 = pbr_key(props, 1, "directional")

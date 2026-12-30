@@ -110,8 +110,20 @@ test "mesh features cover every flag and variant keys" {
   assert_eq(mesh.topology_mode(), 4)
 
   // Variant key includes mesh feature branch and both kinds.
-  let k1 = variant_key(RENDERABLE_PBR, 1, 2, 0, 0, "-/-/-", 0, "", 4, 0)
-  let k2 = variant_key(RENDERABLE_STANDARD, 1, 2, f, 8, "32,0/-/-", 0, "", 4, 0)
+  let k1 = variant_key(RENDERABLE_PBR, 1, 2, 0, 0, "-/-/-", 0, "", 4, 0, "")
+  let k2 = variant_key(
+    RENDERABLE_STANDARD,
+    1,
+    2,
+    f,
+    8,
+    "32,0/-/-",
+    0,
+    "",
+    4,
+    0,
+    "",
+  )
   assert_true(k1.has_prefix("pbr:1:2:0:"))
   assert_true(k2.has_prefix("standard:1:2:mf"))
   assert_true(k2.contains(":8:32,0/-/-"))

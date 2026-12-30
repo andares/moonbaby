@@ -21,6 +21,7 @@ pub struct MockBackend {
   work_done_outcome : @ref.Ref[MockOutcome]
   compile_outcome : @ref.Ref[MockOutcome]
   mapped_bytes : @ref.Ref[Bytes]
+  map_payloads : @ref.Ref[Array[Bytes]]
   features : @ref.Ref[@gpu.GpuFeatures]
   limits : @ref.Ref[@gpu.GpuLimits]
   messages : @ref.Ref[Array[@gpu.CompilationMessage]]
@@ -53,6 +54,7 @@ pub fn MockBackend::set_features(Self, @gpu.GpuFeatures) -> Unit
 pub fn MockBackend::set_limits(Self, @gpu.GpuLimits) -> Unit
 pub fn MockBackend::set_lost_info(Self, @gpu.DeviceLostInfo) -> Unit
 pub fn MockBackend::set_map_async(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_map_payloads(Self, Array[Bytes]) -> Unit
 pub fn MockBackend::set_mapped_bytes(Self, Bytes) -> Unit
 pub fn MockBackend::set_on_submitted_work_done(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_pipeline_outcome(Self, MockOutcome) -> Unit

@@ -12,6 +12,7 @@ pub(open) trait Task {
   fn execute(Self) -> Int32? = _
   fn preload(Self, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit = _
   fn dispose(Self) -> Unit
+  fn remove_mesh(Self, Mesh) -> Unit = _
 }
 
 ///|
@@ -25,6 +26,12 @@ impl Task with fn execute(_self) -> Int32? {
 impl Task with fn preload(_self, on_done~, on_error~) -> Unit {
   let _ = on_error
   on_done()
+}
+
+///|
+/// Tasks that do not own per-mesh resources ignore scene removals.
+impl Task with fn remove_mesh(_self, _mesh) -> Unit {
+
 }
 
 ///|

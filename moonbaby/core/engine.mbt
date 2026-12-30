@@ -87,6 +87,7 @@ pub struct EngineContext {
   priv retirements : Array[() -> Unit]
   priv retiring : Array[(Int32, Array[() -> Unit])]
   priv mut next_retirement_id : Int32
+  priv mut microtask : ((() -> Unit) -> Unit)?
 }
 
 ///|
@@ -239,6 +240,7 @@ pub fn create_engine_with(
                     retirements: [],
                     retiring: [],
                     next_retirement_id: 0,
+                    microtask: None,
                   }
                   device.on_uncaptured_error(fn(err) {
                     for entry in engine.gpu_error_handlers {
@@ -286,6 +288,25 @@ pub fn create_engine_with(
     },
     on_error=fn(err) { on_error(MoonbabyError::gpu(err)) },
   )
+}
+
+///|
+/// Installs the platform microtask scheduler used by retirement waits.
+pub fn set_engine_microtask(
+  engine : EngineContext,
+  scheduler : (() -> Unit) -> Unit,
+) -> Unit {
+  engine.microtask = Some(scheduler)
+}
+
+///|
+/// Runs a zero-argument callback after the current synchronous frame has
+/// yielded (or immediately when no platform scheduler is installed).
+fn schedule_engine_microtask(engine : EngineContext, cb : () -> Unit) -> Unit {
+  match engine.microtask {
+    Some(schedule) => schedule(cb)
+    None => cb()
+  }
 }
 
 ///|

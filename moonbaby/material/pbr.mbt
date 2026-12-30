@@ -31,6 +31,8 @@ pub(all) struct PbrMaterialProps {
   mut _emissive_color : @math.Color3?
   mut _alpha_cut_off : Double?
   mut _has_uv_tx : Bool
+  mut _soft_transparent_shadow : Bool
+  mut _shadow_caster_material : Material?
   mut _ubo_version : Int32
   mut _render_features : MaterialRenderFeatures?
 }
@@ -87,6 +89,8 @@ pub fn PbrMaterialProps::new(
     _emissive_color: None,
     _alpha_cut_off: None,
     _has_uv_tx: false,
+    _soft_transparent_shadow: false,
+    _shadow_caster_material: None,
     _ubo_version: 0,
     _render_features: None,
   }
@@ -127,6 +131,8 @@ pub fn create_pbr_material(props? : PbrMaterialProps) -> PbrMaterialProps {
     _emissive_color: source._emissive_color,
     _alpha_cut_off: source._alpha_cut_off,
     _has_uv_tx: source._has_uv_tx,
+    _soft_transparent_shadow: source._soft_transparent_shadow,
+    _shadow_caster_material: source._shadow_caster_material,
     _ubo_version: 0,
     _render_features: None,
   }

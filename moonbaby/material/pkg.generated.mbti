@@ -22,9 +22,13 @@ pub const MSH_HAS_VERTEX_COLOR : Int32 = 64
 
 pub const MSH_INDEX_U32 : Int32 = 32768
 
+pub const MSH_RECEIVE_SHADOWS : Int32 = 256
+
 pub const MSH_REVERSE_WINDING : Int32 = 2048
 
 pub const MSH_TOPOLOGY_SHIFT : Int32 = 12
+
+pub const PBR2_ESM_SHADOW_OUTPUT : Int32 = 65536
 
 pub const PBR2_HAS_BASE_COLOR_FACTOR : Int32 = 4096
 
@@ -37,6 +41,8 @@ pub const PBR2_HAS_UNLIT : Int32 = 256
 pub const PBR2_HAS_UV2 : Int32 = 2048
 
 pub const PBR2_HAS_UV_TRANSFORM : Int32 = 512
+
+pub const PBR2_NO_COLOR_OUTPUT : Int32 = 32768
 
 pub const PBR2_OCCL_UV_SPLIT : Int32 = 268435456
 
@@ -60,9 +66,17 @@ pub const PBR_HAS_SPECULAR_AA : Int32 = 131072
 
 pub const PBR_HAS_TONEMAP : Int32 = 16
 
+pub const SHADOW_ESM : Int32 = 0
+
+pub const SHADOW_OMNI : Int32 = 2
+
+pub const SHADOW_PCF : Int32 = 1
+
 pub const STD_DISABLE_LIGHTING : Int32 = 16384
 
 pub const STD_DOUBLE_SIDED : Int32 = 512
+
+pub const STD_ESM_SHADOW_OUTPUT : Int32 = 1048576
 
 pub const STD_HAS_CUBE_REFLECTION : Int32 = 131072
 
@@ -74,15 +88,21 @@ pub const STD_MATERIAL_ALPHA_BLEND : Int32 = 65536
 
 pub const STD_NEEDS_UV : Int32 = 127
 
+pub const STD_NO_COLOR_OUTPUT : Int32 = 262144
+
 pub fn as_pbr_material(Material) -> PbrMaterialProps?
 
 pub fn as_standard_material(Material) -> StandardMaterialProps?
 
-pub fn compose_pbr_shader(Int32, Int32, Int32, String, mesh_features? : Int32, uv2_mask? : Int32, max_lights? : Int32, scene_features? : Int32) -> @shader.ComposedShader
+pub fn assign_shadow_caster_material(Material, Material?) -> Unit
 
-pub fn compose_standard_shader(Int32, fragments? : Array[@shader.ShaderFragment], max_lights? : Int32, mesh_features? : Int32) -> @shader.ComposedShader
+pub fn compose_pbr_shader(Int32, Int32, Int32, String, mesh_features? : Int32, uv2_mask? : Int32, max_lights? : Int32, scene_features? : Int32, soft_transparent? : Bool, shadow_slots? : Array[ShadowSlot]) -> @shader.ComposedShader
+
+pub fn compose_standard_shader(Int32, fragments? : Array[@shader.ShaderFragment], max_lights? : Int32, mesh_features? : Int32, soft_transparent? : Bool, shadow_slots? : Array[ShadowSlot]) -> @shader.ComposedShader
 
 pub fn create_pbr_material(props? : PbrMaterialProps) -> PbrMaterialProps
+
+pub fn create_shadow_fragment(String, Array[ShadowSlot], Bool) -> @shader.ShaderFragment
 
 pub fn create_standard_material() -> StandardMaterialProps
 
@@ -142,25 +162,41 @@ pub fn pbr_replace_all(String, String, String) -> String
 
 pub let pbr_roughness_wgsl : String
 
+pub fn pbr_soft_transparent_shadow_fragment() -> @shader.ShaderFragment
+
 pub let pbr_specular_aa_wgsl : String
 
 pub fn pbr_thin_instance_fragment(Bool) -> @shader.ShaderFragment
 
 pub fn pbr_uv2_mask(PbrMaterialProps) -> Int32
 
+pub fn resolve_shadow_caster_material(Material) -> Material
+
 pub fn set_pbr_alpha_cutoff(PbrMaterialProps, Double) -> Unit
 
 pub fn set_pbr_emissive(PbrMaterialProps, @math.Color3) -> Unit
 
+pub fn set_pbr_soft_transparent_shadow(PbrMaterialProps) -> Unit
+
 pub fn set_pbr_unlit(PbrMaterialProps, unlit_color? : @math.Color3) -> Unit
 
 pub fn set_standard_reflection_cube_texture(StandardMaterialProps, cube? : @texture.CubeTexture) -> Unit
+
+pub fn set_standard_soft_transparent_shadow(StandardMaterialProps) -> Unit
+
+pub fn shadow_caster_material_cycles(Material, Material?) -> Bool
+
+pub let shadow_goldens : Array[ShadowGolden]
+
+pub fn shadow_variant_key(Array[ShadowSlot]) -> String
 
 pub fn standard_cube_reflection_fragment() -> @shader.ShaderFragment
 
 pub fn standard_lighting_function() -> String
 
 pub fn standard_material_features(StandardMaterialProps) -> MaterialRenderFeatures
+
+pub fn standard_soft_transparent_shadow_fragment(Bool) -> @shader.ShaderFragment
 
 pub let standard_tone_mapping_call_wgsl : String
 
@@ -217,10 +253,24 @@ pub(all) struct PbrMaterialProps {
   mut _emissive_color : @math.Color3?
   mut _alpha_cut_off : Double?
   mut _has_uv_tx : Bool
+  mut _soft_transparent_shadow : Bool
+  mut _shadow_caster_material : Material?
   mut _ubo_version : Int32
   mut _render_features : MaterialRenderFeatures?
 }
 pub fn PbrMaterialProps::new(base_color_texture? : @texture.Texture2D, base_color_factor? : @math.Color4, normal_texture? : @texture.Texture2D, normal_texture_scale? : Double, orm_texture? : @texture.Texture2D, occlusion_texture? : @texture.Texture2D, occlusion_strength? : Double, occlusion_tex_coord? : Int32, enable_specular_aa? : Bool, name? : String, emissive_texture? : @texture.Texture2D, double_sided? : Bool, alpha? : Double, alpha_blend? : Bool, environment_intensity? : Double, direct_intensity? : Double, use_physical_light_falloff? : Bool, reflectance? : Double, metallic_factor? : Double, roughness_factor? : Double) -> Self
+
+pub(all) struct ShadowGolden {
+  id : String
+  numbers : FixedArray[Double]
+  text : String
+}
+
+pub(all) struct ShadowSlot {
+  light_index : Int32
+  shadow_type : Int32
+}
+pub fn ShadowSlot::new(Int32, Int32) -> Self
 
 pub(all) struct StandardMaterialProps {
   mut diffuse_color : @math.Color3
@@ -239,6 +289,8 @@ pub(all) struct StandardMaterialProps {
   mut reflection_level : Double
   mut _reflection_cube_texture : @texture.CubeTexture?
   mut _has_uv_tx : Bool
+  mut _soft_transparent_shadow : Bool
+  mut _shadow_caster_material : Material?
   mut _ubo_version : Int32
   mut _render_features : MaterialRenderFeatures?
 }

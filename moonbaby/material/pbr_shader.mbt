@@ -319,6 +319,8 @@ fn create_pbr_template(
   let has_mesh = fn(bit : Int32) { (mesh_features & bit) != 0 }
   let has_ibl = (scene_features & PBR_HAS_ENV) != 0
   let has_tonemap = (scene_features & PBR_HAS_TONEMAP) != 0
+  let no_color_output = (features2 & PBR2_NO_COLOR_OUTPUT) != 0
+  let esm_shadow_output = (features2 & PBR2_ESM_SHADOW_OUTPUT) != 0
   let tonemap_block = if has_tonemap {
     standard_tone_mapping_call_wgsl
   } else {
@@ -462,6 +464,14 @@ fn create_pbr_template(
     bindings.push(@shader.BindingDecl::texture_2d("emissiveTexture", 2))
     bindings.push(@shader.BindingDecl::sampler("emissiveSampler", 2))
   }
+  if esm_shadow_output {
+    bindings.push(
+      @shader.BindingDecl::uniform_buffer(
+        "shadowParams",
+        @gpu.SHADER_STAGE_FRAGMENT,
+      ),
+    )
+  }
   let tangent_part = if has_tangent_normal {
     pbr_tangent_frame_vertex("normal")
   } else {
@@ -568,7 +578,7 @@ fn create_pbr_template(
     "let dielectricF0=material.reflectance;var colorF0=mix(vec3<f32>(dielectricF0),baseColor,metallic);let colorF90=vec3<f32>(1.0);var surfaceAlbedo=baseColor*(1.0-dielectricF0)*(1.0-metallic);"
   }
   let light_structs = pbr_light_structs(max_lights)
-  let light_block = if has_multi_light || has_single_light {
+  let light_block = if (has_multi_light || has_single_light) && !no_color_output {
     let light_wgsl = if has_multi_light {
       light_structs + pbr_compute_light_wgsl
     } else {
@@ -596,7 +606,13 @@ fn create_pbr_template(
     "return vec4<f32>(color,alpha*material.materialAlpha);"
   }
   let double_sided_entry = if has_double_sided {
-    "@fragment fn main(input:FragmentInput,@builtin(front_facing)frontFacing:bool) -> @location(0) vec4<f32>{"
+    if no_color_output {
+      "@fragment fn main(input:FragmentInput,@builtin(front_facing)frontFacing:bool){"
+    } else {
+      "@fragment fn main(input:FragmentInput,@builtin(front_facing)frontFacing:bool) -> @location(0) vec4<f32>{"
+    }
+  } else if no_color_output {
+    "@fragment fn main(input:FragmentInput){"
   } else {
     "@fragment fn main(input:FragmentInput) -> @location(0) vec4<f32>{"
   }
@@ -622,7 +638,13 @@ fn create_pbr_template(
     None => "input.uv"
   }
   let spec_aa_block = if has_specular_aa { pbr_specular_aa_wgsl } else { "" }
-  let fragment_template = "/*SU*/  /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms; /*HF*/ /*FB*/ /*FI*/ " +
+  let fragment_template = "/*SU*/" +
+    (if esm_shadow_output {
+      "struct shadowParamsUniforms { biasAndScale: vec4<f32>, depthValues: vec4<f32>, }"
+    } else {
+      ""
+    }) +
+    "  /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms; /*HF*/ /*FB*/ /*FI*/ " +
     pbr_brdf_wgsl +
     " " +
     "" +
@@ -650,28 +672,35 @@ fn create_pbr_template(
     roughness_metallic +
     " " +
     emissive_default +
-    " /*AT*/ " +
-    normal_block +
-    " " +
-    double_sided_flip +
-    " " +
-    "" +
-    " /*AC*/let V=normalize(scene.vEyePosition.xyz-input.worldPos);var NdotVUnclamped=dot(N,V);var NdotV=abs(NdotVUnclamped)+0.0000001;" +
-    f0_default +
-    " /*MF*/ " +
-    pbr_roughness_wgsl +
-    " " +
-    spec_aa_block +
-    " " +
-    direct_light_block +
-    " var color=directDiffuse+directSpecular+emissive; /*AI*/ /*NI*/ /*IP_BEGIN*/" +
-    "" +
-    " " +
-    tonemap_block +
-    " " +
-    pbr_display_output_wgsl +
-    "/*IP_END*/ /*BC*/ " +
-    alpha_block +
+    " /*AT*/" +
+    (if no_color_output {
+      "return;"
+    } else if esm_shadow_output {
+      "let depthMetricSM=(input.clipPos.z+shadowParams.depthValues.x)/shadowParams.depthValues.y+shadowParams.biasAndScale.x;let depthSM=clamp(exp(-min(87.0,shadowParams.biasAndScale.z*depthMetricSM)),0.0,1.0);return vec4<f32>(depthSM,1.0,1.0,1.0);"
+    } else {
+      " " +
+      normal_block +
+      " " +
+      double_sided_flip +
+      " " +
+      "" +
+      " /*AC*/let V=normalize(scene.vEyePosition.xyz-input.worldPos);var NdotVUnclamped=dot(N,V);var NdotV=abs(NdotVUnclamped)+0.0000001;" +
+      f0_default +
+      " /*MF*/ " +
+      pbr_roughness_wgsl +
+      " " +
+      spec_aa_block +
+      " " +
+      direct_light_block +
+      " var color=directDiffuse+directSpecular+emissive; /*AI*/ /*NI*/ /*IP_BEGIN*/" +
+      "" +
+      " " +
+      tonemap_block +
+      " " +
+      pbr_display_output_wgsl +
+      "/*IP_END*/ /*BC*/ " +
+      alpha_block
+    }) +
     "}"
   @shader.ShaderTemplate::new(
     vertex_template,
@@ -876,6 +905,8 @@ pub fn compose_pbr_shader(
   uv2_mask? : Int32,
   max_lights? : Int32,
   scene_features? : Int32,
+  soft_transparent? : Bool,
+  shadow_slots? : Array[ShadowSlot],
 ) -> @shader.ComposedShader {
   let light_cap = max_lights.unwrap_or(@shader.max_lights())
   let sf = scene_features.unwrap_or(0)
@@ -926,6 +957,18 @@ pub fn compose_pbr_shader(
   if (mf & MSH_HAS_THIN_INSTANCES) != 0 {
     let has_color = (mf & MSH_HAS_INSTANCE_COLOR) != 0
     fragments.push(pbr_thin_instance_fragment(has_color))
+  }
+  let caster = (features2 & (PBR2_NO_COLOR_OUTPUT | PBR2_ESM_SHADOW_OUTPUT)) !=
+    0
+  if soft_transparent.unwrap_or(false) && caster {
+    fragments.push(pbr_soft_transparent_shadow_fragment())
+  }
+  let slots = match shadow_slots {
+    Some(s) => s
+    None => []
+  }
+  if slots.length() > 0 && !caster {
+    fragments.push(create_shadow_fragment("pbr-shadow", slots, true))
   }
   let composed = try! @shader.compose_shader(template, fragments)
   @shader.apply_post_compose(composed, fragments)

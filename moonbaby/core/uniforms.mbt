@@ -122,19 +122,29 @@ fn write_mesh_ubo(
   queue : @gpu.Queue,
   buffer : @gpu.Buffer,
   world : @math.Mat4,
-  light_count : Int32,
+  light_indices : Array[Int32],
 ) -> Unit {
-  let light_slots = (max_lights() + 3) / 4
+  let max = max_lights()
+  let light_slots = (max + 3) / 4
   let out = @buffer.Buffer::Buffer(capacity=80 + light_slots * 16)
   for i in 0..<16 {
     push_f32(out, world[i])
   }
-  push_u32(out, light_count)
+  let count = if light_indices.length() > max {
+    max
+  } else {
+    light_indices.length()
+  }
+  push_u32(out, count)
   push_u32(out, 0)
   push_u32(out, 0)
   push_u32(out, 0)
-  for i in 0..<max_lights() {
-    push_u32(out, i)
+  for i in 0..<max {
+    if i < count {
+      push_u32(out, light_indices[i])
+    } else {
+      push_u32(out, 0)
+    }
   }
   queue.write_buffer(buffer, 0L, out.to_bytes())
 }

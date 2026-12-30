@@ -6,6 +6,7 @@ import {
   "andares/moonbaby/gpu/js" @gpu_js,
   "andares/moonbaby/texture",
   "andares/moonbaby/math",
+  "andares/moonbaby/picking",
   "andares/moonkit/js",
   "moonbitlang/core/math" @cmath,
 }

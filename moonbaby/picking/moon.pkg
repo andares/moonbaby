@@ -1,0 +1,20 @@
+import {
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/math",
+  "andares/moonbaby/core",
+  "moonbitlang/core/float",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/math" @cmath,
+}
+
+import {
+  "andares/moonbaby/gpu/mock",
+  "andares/moonbaby/core",
+  "andares/moonbaby/material",
+} for "test"
+
+import {
+  "andares/moonbaby/gpu/mock",
+  "andares/moonbaby/core",
+  "andares/moonbaby/material",
+} for "wbtest"

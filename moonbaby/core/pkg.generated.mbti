@@ -6,7 +6,9 @@ import {
   "andares/moonbaby/material",
   "andares/moonbaby/math",
   "andares/moonbaby/mesh",
+  "andares/moonbaby/shader",
   "andares/moonbaby/texture",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -56,6 +58,8 @@ pub fn create_directional_light(@math.Vec3, intensity? : Double) -> DirectionalL
 
 pub fn create_engine_with(@gpu.Gpu, @gpu.Surface, options? : SurfaceOptions, on_done~ : (EngineContext) -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 
+pub fn create_esm_directional_shadow_generator(EngineContext, DirectionalLight, cfg? : EsmDirectionalShadowGeneratorConfig) -> ShadowGenerator
+
 pub fn create_frame_graph_context(SurfaceContext, options? : FrameGraphContextOptions) -> FrameGraphContext
 
 pub fn create_ground(EngineContext, options? : @mesh.GroundOptions) -> Mesh
@@ -67,6 +71,12 @@ pub fn create_mesh_from_data(EngineContext, String, FixedArray[Double], FixedArr
 pub fn create_mesh_geometry(EngineContext, String, MeshGeometrySpec, extra_interleave? : Array[(String, InterleavedAttributeSource)], interleave_pool? : Map[Int32, InterleavedAllocation]) -> MeshGeometry
 
 pub fn create_mesh_with_geometry(String, MeshGeometry, flat_normal? : Bool, topology? : Int32, mirrored? : Bool) -> Mesh
+
+pub fn create_pcf_directional_shadow_generator(EngineContext, DirectionalLight, cfg? : PcfDirectionalShadowGeneratorConfig) -> ShadowGenerator
+
+pub fn create_pcf_point_light_shadow_generator(EngineContext, PointLight, cfg? : PcfPointLightShadowGeneratorConfig) -> ShadowGenerator
+
+pub fn create_pcf_spotlight_shadow_generator(EngineContext, SpotLight, cfg? : PcfSpotlightShadowGeneratorConfig) -> ShadowGenerator
 
 pub fn create_plane(EngineContext, options? : @mesh.PlaneOptions) -> Mesh
 
@@ -94,6 +104,8 @@ pub fn dispose_engine(EngineContext) -> Unit
 
 pub fn dispose_frame_graph_context(FrameGraphContext) -> Unit
 
+pub fn dispose_mesh_gpu(Mesh) -> Unit
+
 pub fn dispose_render_target(RenderTarget?) -> Unit
 
 pub fn dispose_scene(SceneContext) -> Unit
@@ -103,6 +115,8 @@ pub fn drain_gpu_retirements(EngineContext) -> Unit
 pub fn enable_thin_instance_dynamic_draw_count(Mesh) -> Unit raise MoonbabyError
 
 pub fn enable_thin_instance_world_bounds(Mesh) -> Unit raise MoonbabyError
+
+pub fn ensure_thin_instance_gpu(Mesh) -> @gpu.Buffer?
 
 pub fn flush_gpu_retirements(EngineContext) -> Unit
 
@@ -124,13 +138,19 @@ pub let golden_solid_sky_ubo_bytes : Bytes
 
 pub fn install_scene_environment(SceneContext, @texture.EnvironmentTextures, Bool) -> Unit
 
+pub fn is_shadow_generator_ready(ShadowGenerator) -> Bool
+
 pub fn max_lights() -> Int32
 
 pub fn on_before_render(SceneContext, (Double) -> Unit) -> Unit
 
 pub fn on_engine_gpu_error(EngineContext, (@gpu.GpuError) -> Unit) -> () -> Unit
 
+pub fn on_scene_dispose(SceneContext, () -> Unit) -> () -> Unit
+
 pub fn rebuild_material(SceneContext, @material.Material, options? : RebuildMaterialOptions) -> Unit raise MoonbabyError
+
+pub fn rebuild_scene_renderables(SceneContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 
 pub fn register_frame_graph_context(FrameGraphContext) -> Unit
 
@@ -138,19 +158,29 @@ pub fn register_frame_graph_context_async(FrameGraphContext, on_done~ : () -> Un
 
 pub fn register_scene(SceneContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 
+pub fn register_scene_with_shadow_support(SceneContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
 pub fn release_mesh_gpu_for_loader(Mesh, EngineContext) -> Unit
 
 pub fn remove_from_scene(SceneContext, SceneEntity) -> Unit
 
+pub fn remove_mesh_from_task(RenderTask, Mesh) -> Unit raise MoonbabyError
+
+pub fn remove_meshes_from_task(RenderTask, Array[Mesh]) -> Unit raise MoonbabyError
+
 pub fn remove_thin_instance(Mesh, Int32) -> Unit
 
 pub fn render_frame(EngineContext, Double, surfaces? : Array[SurfaceContext]) -> Unit raise MoonbabyError
+
+pub fn render_shadow_generator(EngineContext, ShadowGenerator) -> Int32
 
 pub fn retire_gpu_resource(EngineContext, () -> Unit) -> Unit
 
 pub let scene_size_goldens : Array[SceneSizeGoldenCase]
 
 pub fn set_camera_limits(ArcRotateCamera, ArcRotateCameraLimits, scene? : SceneContext) -> () -> Unit
+
+pub fn set_engine_microtask(EngineContext, (() -> Unit) -> Unit) -> Unit
 
 pub fn set_environment_blur(SceneContext, Double) -> Unit
 
@@ -164,7 +194,17 @@ pub fn set_max_lights(Int32) -> Unit raise MoonbabyError
 
 pub fn set_mesh_visible(&SceneNode, Bool) -> Unit
 
+pub fn set_pbr_soft_transparent_shadow(@material.PbrMaterialProps) -> Unit
+
 pub fn set_scene_image_processing(SceneContext, ImageProcessingUpdate, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub fn set_shadow_caster_material(@material.Material, @material.Material?) -> Unit raise MoonbabyError
+
+pub fn set_shadow_generator_enabled(ShadowGenerator, Bool) -> Unit
+
+pub fn set_shadow_task_caster_meshes(ShadowGenerator, Array[Mesh]) -> Unit
+
+pub fn set_standard_soft_transparent_shadow(@material.StandardMaterialProps) -> Unit
 
 pub fn set_thin_instance_color(Mesh, Int32, Double, Double, Double, Double) -> Unit
 
@@ -178,9 +218,19 @@ pub fn set_thin_instance_matrix(Mesh, Int32, FixedArray[Double]) -> Unit
 
 pub fn set_thin_instances(Mesh, FixedArray[Double], Int32) -> Unit
 
+pub fn shadow_generator_shadow_type(ShadowGenerator) -> String
+
 pub let skybox_shader_goldens : Array[SkyboxShaderGolden]
 
 pub fn unregister_frame_graph_context(FrameGraphContext) -> Unit
+
+pub fn unregister_scene(SceneContext) -> Unit
+
+pub fn wait_for_gpu_idle(EngineContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub fn wait_for_gpu_resource_retirements(EngineContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub fn when_shadow_generator_ready(ShadowGenerator, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 
 pub fn write_world_light_direction(FixedArray[Double], Int32, FixedArray[Double], @math.Vec3) -> Unit
 
@@ -286,9 +336,39 @@ pub struct CaptureRequest {
   on_error : (MoonbabyError) -> Unit
 }
 
+pub struct CasterDraw {
+  mesh : Mesh
+  mesh_id : Int32
+  terminal_material : @material.Material
+  features : Int32
+  features2 : Int32
+  soft_transparent : Bool
+  mesh_features : Int32
+  variant_key : String
+  variant : CasterVariant
+  world_ubo : @gpu.Buffer
+  material_ubo : @gpu.Buffer
+  up_ubo : @gpu.Buffer?
+  uv_tx_ubo : @gpu.Buffer?
+  bind_group : @gpu.BindGroup
+  textures : Array[@texture.Texture2D]
+  mut last_ubo_version : Int32
+}
+
+pub struct CasterVariant {
+  key : String
+  composed : @shader.ComposedShader
+  group1_layout : @gpu.BindGroupLayout
+  vertex_module : @gpu.ShaderModule
+  fragment_module : @gpu.ShaderModule
+  pipeline_layout : @gpu.PipelineLayout
+  pipelines : Array[(String, @gpu.RenderPipeline)]
+}
+
 pub struct DirectionalLight {
   state : NodeState
   id : Int32
+  base : LightBaseState
   direction : @math.ObservableVec3
   mut intensity : Double
   mut diffuse : @math.Color3
@@ -296,18 +376,29 @@ pub struct DirectionalLight {
 }
 pub fn DirectionalLight::as_entity(Self) -> SceneEntity
 pub fn DirectionalLight::children(Self) -> Array[&SceneNode]
+pub fn DirectionalLight::excluded_mesh_ids(Self) -> Array[String]?
+pub fn DirectionalLight::excluded_meshes(Self) -> Array[Mesh]?
+pub fn DirectionalLight::included_only_mesh_ids(Self) -> Array[String]?
+pub fn DirectionalLight::included_only_meshes(Self) -> Array[Mesh]?
 pub fn DirectionalLight::light_type(Self) -> String
+pub fn DirectionalLight::light_version(Self) -> Int32
 pub fn DirectionalLight::name(Self) -> String
 pub fn DirectionalLight::parent(Self) -> &IWorldMatrixProvider?
 pub fn DirectionalLight::position(Self) -> @math.ObservableVec3
 pub fn DirectionalLight::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn DirectionalLight::scaling(Self) -> @math.ObservableVec3
 pub fn DirectionalLight::set_diffuse(Self, @math.Color3) -> Unit
+pub fn DirectionalLight::set_excluded_mesh_ids(Self, Array[String]?) -> Unit
+pub fn DirectionalLight::set_excluded_meshes(Self, Array[Mesh]?) -> Unit
+pub fn DirectionalLight::set_included_only_mesh_ids(Self, Array[String]?) -> Unit
+pub fn DirectionalLight::set_included_only_meshes(Self, Array[Mesh]?) -> Unit
 pub fn DirectionalLight::set_intensity(Self, Double) -> Unit
 pub fn DirectionalLight::set_name(Self, String) -> Unit
 pub fn DirectionalLight::set_parent(Self, &IWorldMatrixProvider?) -> Unit
+pub fn DirectionalLight::set_shadow_generator(Self, ShadowGenerator?) -> Unit
 pub fn DirectionalLight::set_specular(Self, @math.Color3) -> Unit
 pub fn DirectionalLight::set_visible(Self, Bool) -> Unit
+pub fn DirectionalLight::shadow_generator(Self) -> ShadowGenerator?
 pub fn DirectionalLight::visible(Self) -> Bool
 pub fn DirectionalLight::world_matrix(Self) -> FixedArray[Double]
 pub fn DirectionalLight::world_matrix_version(Self) -> Int32
@@ -330,6 +421,20 @@ pub struct EngineContext {
   disposables : Array[() -> Unit]
   // private fields
 }
+
+pub(all) struct EsmDirectionalShadowGeneratorConfig {
+  map_size : Int32?
+  depth_scale : Double?
+  bias : Double?
+  blur_kernel : Double?
+  blur_scale : Double?
+  darkness : Double?
+  frustum_edge_falloff : Double?
+  ortho_min_z : Double?
+  ortho_max_z : Double?
+  force_refresh_every_frame : Bool?
+}
+pub fn EsmDirectionalShadowGeneratorConfig::new(map_size? : Int32, depth_scale? : Double, bias? : Double, blur_kernel? : Double, blur_scale? : Double, darkness? : Double, frustum_edge_falloff? : Double, ortho_min_z? : Double, ortho_max_z? : Double, force_refresh_every_frame? : Bool) -> Self
 
 pub struct FrameGraph {
   tasks : Array[&Task]
@@ -366,6 +471,7 @@ pub(all) struct FrameGraphContextOptions {
 pub struct HemisphericLight {
   state : NodeState
   id : Int32
+  base : LightBaseState
   direction : @math.ObservableVec3
   mut intensity : Double
   mut diffuse_color : @math.Color3
@@ -374,19 +480,30 @@ pub struct HemisphericLight {
 }
 pub fn HemisphericLight::as_entity(Self) -> SceneEntity
 pub fn HemisphericLight::children(Self) -> Array[&SceneNode]
+pub fn HemisphericLight::excluded_mesh_ids(Self) -> Array[String]?
+pub fn HemisphericLight::excluded_meshes(Self) -> Array[Mesh]?
+pub fn HemisphericLight::included_only_mesh_ids(Self) -> Array[String]?
+pub fn HemisphericLight::included_only_meshes(Self) -> Array[Mesh]?
 pub fn HemisphericLight::light_type(Self) -> String
+pub fn HemisphericLight::light_version(Self) -> Int32
 pub fn HemisphericLight::name(Self) -> String
 pub fn HemisphericLight::parent(Self) -> &IWorldMatrixProvider?
 pub fn HemisphericLight::position(Self) -> @math.ObservableVec3
 pub fn HemisphericLight::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn HemisphericLight::scaling(Self) -> @math.ObservableVec3
 pub fn HemisphericLight::set_diffuse_color(Self, @math.Color3) -> Unit
+pub fn HemisphericLight::set_excluded_mesh_ids(Self, Array[String]?) -> Unit
+pub fn HemisphericLight::set_excluded_meshes(Self, Array[Mesh]?) -> Unit
 pub fn HemisphericLight::set_ground_color(Self, @math.Color3) -> Unit
+pub fn HemisphericLight::set_included_only_mesh_ids(Self, Array[String]?) -> Unit
+pub fn HemisphericLight::set_included_only_meshes(Self, Array[Mesh]?) -> Unit
 pub fn HemisphericLight::set_intensity(Self, Double) -> Unit
 pub fn HemisphericLight::set_name(Self, String) -> Unit
 pub fn HemisphericLight::set_parent(Self, &IWorldMatrixProvider?) -> Unit
+pub fn HemisphericLight::set_shadow_generator(Self, ShadowGenerator?) -> Unit
 pub fn HemisphericLight::set_specular_color(Self, @math.Color3) -> Unit
 pub fn HemisphericLight::set_visible(Self, Bool) -> Unit
+pub fn HemisphericLight::shadow_generator(Self) -> ShadowGenerator?
 pub fn HemisphericLight::visible(Self) -> Bool
 pub fn HemisphericLight::world_matrix(Self) -> FixedArray[Double]
 pub fn HemisphericLight::world_matrix_version(Self) -> Int32
@@ -428,9 +545,30 @@ pub(all) enum Light {
   Spot(SpotLight)
 }
 pub fn Light::as_node(Self) -> &SceneNode
+pub fn Light::base(Self) -> LightBaseState
+pub fn Light::excluded_mesh_ids(Self) -> Array[String]?
+pub fn Light::excluded_meshes(Self) -> Array[Mesh]?
 pub fn Light::id(Self) -> Int32
+pub fn Light::included_only_mesh_ids(Self) -> Array[String]?
+pub fn Light::included_only_meshes(Self) -> Array[Mesh]?
 pub fn Light::light_type(Self) -> String
+pub fn Light::light_version(Self) -> Int32
+pub fn Light::set_excluded_mesh_ids(Self, Array[String]?) -> Unit
+pub fn Light::set_excluded_meshes(Self, Array[Mesh]?) -> Unit
+pub fn Light::set_included_only_mesh_ids(Self, Array[String]?) -> Unit
+pub fn Light::set_included_only_meshes(Self, Array[Mesh]?) -> Unit
+pub fn Light::set_shadow_generator(Self, ShadowGenerator?) -> Unit
+pub fn Light::shadow_generator(Self) -> ShadowGenerator?
 pub fn Light::state(Self) -> NodeState
+
+pub struct LightBaseState {
+  version : @ref.Ref[Int32]
+  mut shadow_generator : ShadowGenerator?
+  mut included_only_meshes : Array[Mesh]?
+  mut excluded_meshes : Array[Mesh]?
+  mut included_only_mesh_ids : Array[String]?
+  mut excluded_mesh_ids : Array[String]?
+}
 
 pub struct LocalOverride {
   mut matrix : FixedArray[Double]?
@@ -439,7 +577,10 @@ pub struct LocalOverride {
 
 pub struct Mesh {
   state : NodeState
-  id : Int32
+  entity_id : Int32
+  mut id : String?
+  geometry_engine : EngineContext
+  cpu_geometry : MeshCpuGeometry
   mut material : @material.Material?
   mut bound_min : (Double, Double, Double)?
   mut bound_max : (Double, Double, Double)?
@@ -447,6 +588,8 @@ pub struct Mesh {
   mut disposed : Bool
   mut thin_instances : ThinInstanceData?
   mut has_vertex_alpha_flag : Bool
+  mut receive_shadows_flag : Bool
+  mut pickable_flag : Bool
   flat_normal : Bool
   topology : Int32
   mut mirrored : Bool
@@ -455,18 +598,29 @@ pub struct Mesh {
 }
 pub fn Mesh::as_entity(Self) -> SceneEntity
 pub fn Mesh::children(Self) -> Array[&SceneNode]
+pub fn Mesh::cpu_indices(Self) -> FixedArray[Int32]
+pub fn Mesh::cpu_normals(Self) -> FixedArray[Double]?
+pub fn Mesh::cpu_positions(Self) -> FixedArray[Double]?
+pub fn Mesh::cpu_uvs(Self) -> FixedArray[Double]?
+pub fn Mesh::cpu_vertex_count(Self) -> Int32
+pub fn Mesh::get_id(Self) -> String?
 pub fn Mesh::has_vertex_alpha(Self) -> Bool
 pub fn Mesh::is_mirrored(Self) -> Bool
 pub fn Mesh::name(Self) -> String
 pub fn Mesh::parent(Self) -> &IWorldMatrixProvider?
+pub fn Mesh::pickable(Self) -> Bool
 pub fn Mesh::position(Self) -> @math.ObservableVec3
+pub fn Mesh::receive_shadows(Self) -> Bool
 pub fn Mesh::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn Mesh::scaling(Self) -> @math.ObservableVec3
 pub fn Mesh::set_has_vertex_alpha(Self, Bool) -> Unit
+pub fn Mesh::set_id(Self, String?) -> Unit
 pub fn Mesh::set_material(Self, @material.Material) -> Unit
 pub fn Mesh::set_mirrored(Self, Bool) -> Unit
 pub fn Mesh::set_name(Self, String) -> Unit
 pub fn Mesh::set_parent(Self, &IWorldMatrixProvider?) -> Unit
+pub fn Mesh::set_pickable(Self, Bool) -> Unit
+pub fn Mesh::set_receive_shadows(Self, Bool) -> Unit
 pub fn Mesh::set_visible(Self, Bool) -> Unit
 pub fn Mesh::topology_mode(Self) -> Int32
 pub fn Mesh::visible(Self) -> Bool
@@ -476,10 +630,26 @@ pub impl IParentable for Mesh
 pub impl IWorldMatrixProvider for Mesh
 pub impl SceneNode for Mesh
 
+pub struct MeshCpuGeometry {
+  mut positions : FixedArray[Double]?
+  mut normals : FixedArray[Double]?
+  mut uvs : FixedArray[Double]?
+  indices : FixedArray[Int32]
+  position_source : InterleavedAttributeSource?
+  normal_source : InterleavedAttributeSource?
+  uv_source : InterleavedAttributeSource?
+  tight_positions : FixedArray[Double]?
+  tight_normals : FixedArray[Double]?
+  tight_uvs : FixedArray[Double]?
+  vertex_count : Int32
+}
+
 pub(all) struct MeshGeometry {
   gpu : MeshGpu
   bound_min : (Double, Double, Double)?
   bound_max : (Double, Double, Double)?
+  engine : EngineContext
+  cpu_geometry : MeshCpuGeometry
 }
 
 pub(all) struct MeshGeometrySpec {
@@ -531,6 +701,7 @@ pub struct NodeState {
   mut cached : Bool
   mut parent_version : Int32
   mut visible : Bool
+  mut visibility_version : Int32
   scratch : FixedArray[Double]
   local_override : LocalOverride
 }
@@ -544,13 +715,54 @@ pub fn NodeState::scaling(Self) -> @math.ObservableVec3
 pub fn NodeState::set_name(Self, String) -> Unit
 pub fn NodeState::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn NodeState::set_visible(Self, Bool) -> Unit
+pub fn NodeState::visibility_version(Self) -> Int32
 pub fn NodeState::visible(Self) -> Bool
 pub fn NodeState::world_matrix(Self) -> FixedArray[Double]
 pub fn NodeState::world_matrix_version(Self) -> Int32
 
+pub(all) struct PcfDirectionalShadowGeneratorConfig {
+  map_size : Int32?
+  bias : Double?
+  darkness : Double?
+  normal_bias : Double?
+  ortho_min_z : Double?
+  ortho_max_z : Double?
+  force_refresh_every_frame : Bool?
+}
+pub fn PcfDirectionalShadowGeneratorConfig::new(map_size? : Int32, bias? : Double, darkness? : Double, normal_bias? : Double, ortho_min_z? : Double, ortho_max_z? : Double, force_refresh_every_frame? : Bool) -> Self
+
+pub(all) enum PcfFilteringQuality {
+  Low
+  Medium
+  High
+}
+
+pub(all) struct PcfPointLightShadowGeneratorConfig {
+  map_size : Int32?
+  bias : Double?
+  darkness : Double?
+  filtering_quality : PcfFilteringQuality?
+  near : Double?
+  far : Double?
+  force_refresh_every_frame : Bool?
+}
+pub fn PcfPointLightShadowGeneratorConfig::new(map_size? : Int32, bias? : Double, darkness? : Double, filtering_quality? : PcfFilteringQuality, near? : Double, far? : Double, force_refresh_every_frame? : Bool) -> Self
+
+pub(all) struct PcfSpotlightShadowGeneratorConfig {
+  map_size : Int32?
+  bias : Double?
+  darkness : Double?
+  normal_bias : Double?
+  near : Double?
+  far : Double?
+  force_refresh_every_frame : Bool?
+}
+pub fn PcfSpotlightShadowGeneratorConfig::new(map_size? : Int32, bias? : Double, darkness? : Double, normal_bias? : Double, near? : Double, far? : Double, force_refresh_every_frame? : Bool) -> Self
+
 pub struct PointLight {
   state : NodeState
   id : Int32
+  base : LightBaseState
   mut diffuse : @math.Color3
   mut specular : @math.Color3
   mut intensity : Double
@@ -558,19 +770,30 @@ pub struct PointLight {
 }
 pub fn PointLight::as_entity(Self) -> SceneEntity
 pub fn PointLight::children(Self) -> Array[&SceneNode]
+pub fn PointLight::excluded_mesh_ids(Self) -> Array[String]?
+pub fn PointLight::excluded_meshes(Self) -> Array[Mesh]?
+pub fn PointLight::included_only_mesh_ids(Self) -> Array[String]?
+pub fn PointLight::included_only_meshes(Self) -> Array[Mesh]?
 pub fn PointLight::light_type(Self) -> String
+pub fn PointLight::light_version(Self) -> Int32
 pub fn PointLight::name(Self) -> String
 pub fn PointLight::parent(Self) -> &IWorldMatrixProvider?
 pub fn PointLight::position(Self) -> @math.ObservableVec3
 pub fn PointLight::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn PointLight::scaling(Self) -> @math.ObservableVec3
 pub fn PointLight::set_diffuse(Self, @math.Color3) -> Unit
+pub fn PointLight::set_excluded_mesh_ids(Self, Array[String]?) -> Unit
+pub fn PointLight::set_excluded_meshes(Self, Array[Mesh]?) -> Unit
+pub fn PointLight::set_included_only_mesh_ids(Self, Array[String]?) -> Unit
+pub fn PointLight::set_included_only_meshes(Self, Array[Mesh]?) -> Unit
 pub fn PointLight::set_intensity(Self, Double) -> Unit
 pub fn PointLight::set_name(Self, String) -> Unit
 pub fn PointLight::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn PointLight::set_range(Self, Double) -> Unit
+pub fn PointLight::set_shadow_generator(Self, ShadowGenerator?) -> Unit
 pub fn PointLight::set_specular(Self, @math.Color3) -> Unit
 pub fn PointLight::set_visible(Self, Bool) -> Unit
+pub fn PointLight::shadow_generator(Self) -> ShadowGenerator?
 pub fn PointLight::visible(Self) -> Bool
 pub fn PointLight::world_matrix(Self) -> FixedArray[Double]
 pub fn PointLight::world_matrix_version(Self) -> Int32
@@ -620,6 +843,7 @@ pub struct RenderTask {
   mut enabled : Bool
   explicit_meshes : Array[Mesh]
   mut next_explicit_seq : Int32
+  mut disposed : Bool
   // private fields
 }
 pub fn RenderTask::dispose(Self) -> Unit
@@ -627,6 +851,8 @@ pub fn RenderTask::engine(Self) -> EngineContext
 pub fn RenderTask::execute(Self) -> Int32?
 pub fn RenderTask::name(Self) -> String
 pub fn RenderTask::record(Self) -> Unit
+pub fn RenderTask::remove_mesh(Self, Mesh) -> Unit
+pub fn RenderTask::remove_mesh_internal(Self, Mesh) -> Unit
 pub fn RenderTask::scene(Self) -> SceneContext?
 pub fn RenderTask::set_enabled(Self, Bool) -> Unit
 pub fn RenderTask::task_id(Self) -> Int32
@@ -659,6 +885,7 @@ pub struct SceneContext {
   mut clear_color : @gpu.Color
   mut camera : ArcRotateCamera?
   lights : Array[Light]
+  shadow_generators : Array[ShadowGenerator]
   meshes : Array[Mesh]
   mut fixed_delta_ms : Double
   mut default_render_task : RenderTask?
@@ -668,6 +895,7 @@ pub struct SceneContext {
   frame_graph : FrameGraph
   before_render : Array[(Double) -> Unit]
   mut registered : Bool
+  mut built : Bool
   mut disposed : Bool
   // private fields
 }
@@ -696,6 +924,7 @@ pub(all) enum SceneEntity {
   Light(Light)
   Camera(ArcRotateCamera)
   Container(AssetContainer)
+  Shadow(ShadowGenerator)
 }
 
 pub(all) struct SceneSizeGoldenCase {
@@ -716,6 +945,93 @@ pub(all) struct Screenshot {
   data : Bytes
 }
 
+pub struct ShadowGenerator {
+  id : Int32
+  kind : ShadowKind
+  engine : EngineContext
+  light : Light
+  mut map_size : Int32
+  mut bias : Double
+  mut darkness : Double
+  mut depth_scale : Double
+  mut blur_kernel : Double
+  mut blur_scale : Double
+  mut frustum_edge_falloff : Double
+  mut ortho_min_z : Double
+  mut ortho_max_z : Double
+  mut near : Double
+  mut far : Double
+  mut force_refresh_every_frame : Bool
+  mut filtering_quality : PcfFilteringQuality
+  mut enabled : Bool
+  mut depth_texture : @gpu.Texture?
+  mut depth_view : @gpu.TextureView?
+  mut depth_sampler : @gpu.Sampler?
+  mut shadow_params_ubo : @gpu.Buffer?
+  mut shadow_ubo : @gpu.Buffer?
+  mut light_matrix : FixedArray[Double]
+  mut depth_values : FixedArray[Double]
+  mut shadows_info : FixedArray[Double]
+  mut version : Int32
+  mut casters : Array[Mesh]
+  mut caster_generation : Int32
+  mut ready : Bool
+  mut failed : Bool
+  mut last_error : MoonbabyError?
+  mut ready_waiters : Array[(Int32, () -> Unit, (MoonbabyError) -> Unit)]
+  mut task_version : Int32
+  mut esm_texture : @gpu.Texture?
+  mut esm_view : @gpu.TextureView?
+  mut esm_depth_texture : @gpu.Texture?
+  mut esm_depth_view : @gpu.TextureView?
+  mut blur_h_texture : @gpu.Texture?
+  mut blur_h_view : @gpu.TextureView?
+  mut blur_v_texture : @gpu.Texture?
+  mut blur_v_view : @gpu.TextureView?
+  mut blur_sampler : @gpu.Sampler?
+  mut blur_h_ubo : @gpu.Buffer?
+  mut blur_v_ubo : @gpu.Buffer?
+  mut blur_bgl : @gpu.BindGroupLayout?
+  mut blur_pipeline_layout : @gpu.PipelineLayout?
+  mut blur_pipeline : @gpu.RenderPipeline?
+  mut blur_h_bg : @gpu.BindGroup?
+  mut blur_v_bg : @gpu.BindGroup?
+  mut omni_face_views : Array[@gpu.TextureView]
+  mut omni_face_projections : FixedArray[Double]
+  mut omni_light_views : FixedArray[Double]
+  mut last_caster_version : Int32
+  mut last_light_version : Int32
+  mut last_visibility_version : Int32
+  mut needs_render : Bool
+  mut resources_disposed : Bool
+  mut task_state : ShadowGeneratorTaskState?
+}
+pub fn ShadowGenerator::dispose_resources(Self) -> Unit
+
+pub struct ShadowGeneratorTaskState {
+  group0_layout : @gpu.BindGroupLayout
+  scene_ubos : Array[@gpu.Buffer]
+  lights_ubo : @gpu.Buffer
+  scene_bgs : Array[@gpu.BindGroup]
+  white_texture : @texture.Texture2D
+  variants : Array[CasterVariant]
+  draws : Array[CasterDraw]
+  mut last_scene_matrices : Array[FixedArray[Double]]
+}
+
+#derive(Eq)
+pub(all) enum ShadowKind {
+  Esm
+  Pcf
+  Omni
+}
+
+pub struct ShadowTask {
+  id : Int32
+  engine : EngineContext
+  scene : SceneContext
+}
+
 pub(all) struct SkyboxShaderGolden {
   id : String
   vertex_wgsl : String
@@ -725,6 +1041,7 @@ pub(all) struct SkyboxShaderGolden {
 pub struct SpotLight {
   state : NodeState
   id : Int32
+  base : LightBaseState
   direction : @math.ObservableVec3
   mut angle : Double
   mut exponent : Double
@@ -735,7 +1052,12 @@ pub struct SpotLight {
 }
 pub fn SpotLight::as_entity(Self) -> SceneEntity
 pub fn SpotLight::children(Self) -> Array[&SceneNode]
+pub fn SpotLight::excluded_mesh_ids(Self) -> Array[String]?
+pub fn SpotLight::excluded_meshes(Self) -> Array[Mesh]?
+pub fn SpotLight::included_only_mesh_ids(Self) -> Array[String]?
+pub fn SpotLight::included_only_meshes(Self) -> Array[Mesh]?
 pub fn SpotLight::light_type(Self) -> String
+pub fn SpotLight::light_version(Self) -> Int32
 pub fn SpotLight::name(Self) -> String
 pub fn SpotLight::parent(Self) -> &IWorldMatrixProvider?
 pub fn SpotLight::position(Self) -> @math.ObservableVec3
@@ -743,13 +1065,19 @@ pub fn SpotLight::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn SpotLight::scaling(Self) -> @math.ObservableVec3
 pub fn SpotLight::set_angle(Self, Double) -> Unit
 pub fn SpotLight::set_diffuse(Self, @math.Color3) -> Unit
+pub fn SpotLight::set_excluded_mesh_ids(Self, Array[String]?) -> Unit
+pub fn SpotLight::set_excluded_meshes(Self, Array[Mesh]?) -> Unit
 pub fn SpotLight::set_exponent(Self, Double) -> Unit
+pub fn SpotLight::set_included_only_mesh_ids(Self, Array[String]?) -> Unit
+pub fn SpotLight::set_included_only_meshes(Self, Array[Mesh]?) -> Unit
 pub fn SpotLight::set_intensity(Self, Double) -> Unit
 pub fn SpotLight::set_name(Self, String) -> Unit
 pub fn SpotLight::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn SpotLight::set_range(Self, Double) -> Unit
+pub fn SpotLight::set_shadow_generator(Self, ShadowGenerator?) -> Unit
 pub fn SpotLight::set_specular(Self, @math.Color3) -> Unit
 pub fn SpotLight::set_visible(Self, Bool) -> Unit
+pub fn SpotLight::shadow_generator(Self) -> ShadowGenerator?
 pub fn SpotLight::visible(Self) -> Bool
 pub fn SpotLight::world_matrix(Self) -> FixedArray[Double]
 pub fn SpotLight::world_matrix_version(Self) -> Int32
@@ -861,6 +1189,7 @@ pub(open) trait Task {
   fn execute(Self) -> Int32? = _
   fn preload(Self, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit = _
   fn dispose(Self) -> Unit
+  fn remove_mesh(Self, Mesh) -> Unit = _
 }
 
 pub(open) trait TaskTarget {

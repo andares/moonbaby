@@ -91,8 +91,8 @@ test "create_box and create_sphere build meshes from geometry data" {
   )
   assert_eq(small.gpu.vertex_count, 91)
   assert_eq(small.gpu.index_count, 432)
-  assert_true(box.id != sphere.id)
-  assert_true(small.id != sphere.id)
+  assert_true(box.entity_id != sphere.entity_id)
+  assert_true(small.entity_id != sphere.entity_id)
 }
 
 ///|

@@ -2,10 +2,11 @@
 # Checks one or more demos in headless Chrome (WebGPU on SwiftShader) via the
 # DevTools protocol.
 #
-#   tools/check_demo.sh                 # every registered demo (01..05 all modes)
+#   tools/check_demo.sh                 # every registered demo (01..06 all modes)
 #   tools/check_demo.sh 01-clear        # one demo
 #   tools/check_demo.sh 04-environment  # all 04-environment modes
 #   tools/check_demo.sh 05-gltf-viewer  # default + instancing modes
+#   tools/check_demo.sh 06-shadows      # ESM / PCF / spot / point / picking modes
 #
 # Generic per page:
 #   1. #<prefix>-status reaches the case's OK text (fails fast on _FAIL).
@@ -53,7 +54,7 @@ fi
 
 demos=("$@")
 if [ "${#demos[@]}" -eq 0 ]; then
-  demos=(01-clear 02-lit-sphere 03-pbr-sphere 04-environment 05-gltf-viewer)
+  demos=(01-clear 02-lit-sphere 03-pbr-sphere 04-environment 05-gltf-viewer 06-shadows)
 fi
 
 export CHECK_DEMO_SITE_DIR="$site" CHECK_DEMO_CHROME_BIN="$chrome" CHECK_DEMO_SCREENSHOT="${DEMO_SCREENSHOT:-}"
@@ -90,6 +91,7 @@ const DEMOS = {
   '03-pbr-sphere': { prefix: 'demo03', ok: 'MOONBABY_DEMO03_OK' },
   '04-environment': { prefix: 'demo04', ok: 'MOONBABY_DEMO04_OK' },
   '05-gltf-viewer': { prefix: 'demo05', ok: 'MOONBABY_DEMO05_OK' },
+  '06-shadows': { prefix: 'demo06', ok: 'MOONBABY_DEMO06_OK' },
 };
 
 // `?probe=1` is the test-only screenshot probe: it makes a demo read back a
@@ -154,6 +156,14 @@ const DEMO05_CASES = [
   })),
 ];
 
+const DEMO06_CASES = [
+  { label: '06-shadows', sub: 'default', urlPath: '/06-shadows/?probe=1', prefix: 'demo06', ok: 'MOONBABY_DEMO06_ESM_OK', kind: 'shadows', shot: true, netStrict: true, algo: 'esm' },
+  { label: '06-shadows?mode=pcf', sub: 'pcf', urlPath: '/06-shadows/?mode=pcf&probe=1', prefix: 'demo06', ok: 'MOONBABY_DEMO06_PCF_OK', kind: 'shadows', shot: false, netStrict: true, algo: 'pcf' },
+  { label: '06-shadows?mode=spot', sub: 'spot', urlPath: '/06-shadows/?mode=spot&probe=1', prefix: 'demo06', ok: 'MOONBABY_DEMO06_SPOT_OK', kind: 'shadows', shot: false, netStrict: true, algo: 'spot' },
+  { label: '06-shadows?mode=point', sub: 'point', urlPath: '/06-shadows/?mode=point&probe=1', prefix: 'demo06', ok: 'MOONBABY_DEMO06_POINT_OK', kind: 'shadows', shot: false, netStrict: true, algo: 'point' },
+  { label: '06-shadows?mode=pick', sub: 'pick', urlPath: '/06-shadows/?mode=pick&probe=1', prefix: 'demo06', ok: 'MOONBABY_DEMO06_PICK_OK', kind: 'picking', shot: false, netStrict: true },
+];
+
 let chrome = null;
 let ws = null;
 let server = null;
@@ -188,6 +198,8 @@ async function main() {
       cases.push(...DEMO04_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
     } else if (name === '05-gltf-viewer') {
       cases.push(...DEMO05_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
+    } else if (name === '06-shadows') {
+      cases.push(...DEMO06_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
     } else {
       const c = DEMOS[name];
       cases.push({ label: name, sub: '', urlPath: `/${name}/?probe=1`, prefix: c.prefix, ok: c.ok, kind: name, shot: true, netStrict: false });
@@ -352,6 +364,8 @@ async function main() {
         info: t(${JSON.stringify(cfg.prefix + '-info')}),
         gpu: t(${JSON.stringify(cfg.prefix + '-gpu')}),
         instances: t(${JSON.stringify(cfg.prefix + '-instances')}),
+        pick: t(${JSON.stringify(cfg.prefix + '-pick')}),
+        lifecycle: t(${JSON.stringify(cfg.prefix + '-lifecycle')}),
       });
     })()`).then((s) => { try { return JSON.parse(s); } catch (_) { return { status: 'NO_DOM' }; } });
 
@@ -594,6 +608,83 @@ async function main() {
         await fail(`${cfg.label}: alpha restore did not return to baseline (baseline=${alphaBaseline}, after=${cur.hash})`);
       }
       console.log(`check_demo: ${cfg.label} EXT + manual thin instances (alpha/hash verified) controls verified (${cur.instances})`);
+    }
+
+    if (cfg.kind === 'shadows') {
+      let cur = await waitFreshCaptures(2);
+      const expectInfo = `algo=${cfg.algo}`;
+      if (!String(cur.info || '').includes(expectInfo) || !String(cur.info || '').includes('ready=true')) {
+        await fail(`${cfg.label}: shadow info wrong (${cur.info})`);
+      }
+      if (cur.pixel === cur.lit) await fail(`${cfg.label}: shadow and lit samples identical (${cur.pixel})`);
+      const baseHash = cur.hash;
+      await evalText(`(() => { document.getElementById('demo06-toggle').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(2);
+      if (!String(cur.info || '').includes('enabled=false')) await fail(`${cfg.label}: toggle did not disable shadows (${cur.info})`);
+      if (cur.hash === baseHash) await fail(`${cfg.label}: disabling shadows did not change frame hash`);
+      await evalText(`(() => { document.getElementById('demo06-toggle').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(2);
+      if (!String(cur.info || '').includes('enabled=true')) await fail(`${cfg.label}: toggle did not re-enable shadows (${cur.info})`);
+      if (cur.hash !== baseHash) await fail(`${cfg.label}: re-enabling shadows did not restore baseline frame (before=${baseHash}, after=${cur.hash})`);
+      if (cfg.algo === 'esm' || cfg.algo === 'pcf') {
+        if (!String(cur.info || '').includes('override=true') || !String(cur.info || '').includes('casters=4')) {
+          await fail(`${cfg.label}: default scene info mismatch (${cur.info})`);
+        }
+        await evalText(`(() => { document.getElementById('demo06-override').click(); return 'clicked'; })()`);
+        cur = await waitFreshCaptures(2);
+        if (!String(cur.info || '').includes('override=false')) await fail(`${cfg.label}: override toggle did not clear caster material (${cur.info})`);
+        if (cur.hash === baseHash) await fail(`${cfg.label}: caster material override did not change rendered shadow`);
+        await evalText(`(() => { document.getElementById('demo06-override').click(); return 'clicked'; })()`);
+        cur = await waitFreshCaptures(2);
+        if (!String(cur.info || '').includes('override=true') || cur.hash !== baseHash) {
+          await fail(`${cfg.label}: override restore mismatch (info=${cur.info}, base=${baseHash}, after=${cur.hash})`);
+        }
+      }
+      await evalText(`(() => { document.getElementById('demo06-lifecycle-shadow').click(); return 'clicked'; })()`);
+      let drained = false;
+      for (let i = 0; i < 80; i++) {
+        cur = await readDom();
+        if (String(cur.status || '').includes('_FAIL')) await fail(`${cfg.label}: ${cur.status}`);
+        if (String(cur.lifecycle || '').includes('drain=ok')) { drained = true; break; }
+        await sleep(100);
+      }
+      if (!drained) await fail(`${cfg.label}: unregister/re-register/drain lifecycle did not finish (${cur.lifecycle})`);
+      console.log(`check_demo: ${cfg.label} shadows verified (${cur.info}; hash toggles, override, lifecycle drain)`);
+    }
+
+    if (cfg.kind === 'picking') {
+      let cur = await waitFreshCaptures(2);
+      const infoText = String(cur.info || '');
+      if (!infoText.includes('mode=pick,detailed=')) {
+        await fail(`${cfg.label}: picking info missing (${infoText})`);
+      }
+      const detailed = infoText.includes('detailed=true');
+      const waitPick = async (pred, label) => {
+        for (let i = 0; i < 100; i++) {
+          cur = await readDom();
+          if (String(cur.status || '').includes('_FAIL')) await fail(`${cfg.label}: ${cur.status}`);
+          if (pred(String(cur.pick || ''), cur)) return cur;
+          await sleep(100);
+        }
+        await fail(`${cfg.label}: timed out waiting for pick (${label}; pick=${cur.pick}, lifecycle=${cur.lifecycle})`);
+      };
+      await evalText(`(() => { document.getElementById('demo06-pick-btn').click(); return 'clicked'; })()`);
+      cur = await waitPick((p) => p.includes('hit=true,mesh=front'), 'front hit');
+      for (const frag of ['thin=-1', 'normal=', 'uv=']) {
+        if (!cur.pick.includes(frag)) await fail(`${cfg.label}: pick missing '${frag}' (${cur.pick})`);
+      }
+      if (detailed) {
+        if (cur.pick.includes('normal=none') || cur.pick.includes('uv=none')) {
+          await fail(`${cfg.label}: detailed pick did not resolve normal/UV (${cur.pick})`);
+        }
+      }
+      await evalText(`(() => { document.getElementById('demo06-ignore').click(); return 'clicked'; })()`);
+      cur = await waitPick((p, s) => p.includes('hit=true,mesh=interleave') && String(s.lifecycle || '').includes('ignore=true'), 'ignored front -> back hit');
+      await evalText(`(() => { document.getElementById('demo06-stress').click(); return 'clicked'; })()`);
+      cur = await waitPick((p, s) => String(s.lifecycle || '').includes('queue=2'), 'two queued picks');
+      await evalText(`(() => { document.getElementById('demo06-lifecycle-pick').click(); return 'clicked'; })()`);
+      cur = await waitPick((p, s) => String(s.lifecycle || '').includes('disposed=ok'), 'disposed picker rejected late pick');
+      console.log(`check_demo: ${cfg.label} GPU picking verified (${cur.pick}; ignore, queue, dispose)`);
     }
 
     if (cfg.kind === 'gltf-ext') {

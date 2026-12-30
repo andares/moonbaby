@@ -21,6 +21,10 @@ priv struct Renderable {
   mut transparent : Bool
   mut order : Int32
   mut generation : Int32
+  mut light_indices : Array[Int32]
+  mut shadow_slots : Array[@material.ShadowSlot]
+  mut light_mode : Int32
+  mut single_light_type : String
 }
 
 ///|
@@ -47,6 +51,9 @@ fn mesh_features_of(mesh : Mesh) -> Int32 {
   match mesh.gpu.uvs2 {
     Some(_) => f = f | @material.MSH_HAS_UV2
     None => ()
+  }
+  if mesh.receive_shadows() {
+    f = f | @material.MSH_RECEIVE_SHADOWS
   }
   if mesh.flat_normal {
     f = f | @material.MSH_FLAT_NORMAL
@@ -88,9 +95,56 @@ fn renderable_kind_and_transparent(
 fn apply_material_to_renderable(
   renderable : Renderable,
   material : @material.Material,
+  scene? : SceneContext,
+  recompute_selection? : Bool,
 ) -> Unit {
   let feats = @material.material_features(material)
   renderable.mesh_features = mesh_features_of(renderable.mesh)
+  let refresh = recompute_selection.unwrap_or(true)
+  if refresh {
+    let selection = match scene {
+      Some(s) => mesh_light_indices(s, renderable.mesh)
+      None => []
+    }
+    renderable.light_indices = selection
+    let slots : Array[@material.ShadowSlot] = []
+    if renderable.mesh.receive_shadows() {
+      match scene {
+        Some(s) =>
+          for index in selection {
+            match s.lights[index].shadow_generator() {
+              Some(sg) => {
+                let kind = match sg.kind {
+                  Omni => @material.SHADOW_OMNI
+                  Pcf => @material.SHADOW_PCF
+                  Esm => @material.SHADOW_ESM
+                }
+                slots.push(@material.ShadowSlot::new(index, kind))
+              }
+              None => ()
+            }
+          }
+        None => ()
+      }
+    }
+    renderable.shadow_slots = slots
+    renderable.light_mode = if selection.length() == 0 {
+      0
+    } else if selection.length() == 1 && slots.length() == 0 {
+      1
+    } else {
+      2
+    }
+    renderable.single_light_type = match scene {
+      Some(s) =>
+        if selection.length() == 1 {
+          s.lights[selection[0]].light_type()
+        } else {
+          ""
+        }
+      None => ""
+    }
+  }
   let (kind, transparent) = renderable_kind_and_transparent(
     renderable,
     material,
@@ -114,6 +168,7 @@ fn build_renderable(
   mesh : Mesh,
   material : @material.Material,
   seq : Int32,
+  scene? : SceneContext,
 ) -> Renderable {
   let renderable = Renderable::{
     id: next_entity_id(),
@@ -128,8 +183,12 @@ fn build_renderable(
     transparent: false,
     order: 100,
     generation: 0,
+    light_indices: [],
+    shadow_slots: [],
+    light_mode: 0,
+    single_light_type: "",
   }
-  apply_material_to_renderable(renderable, material)
+  apply_material_to_renderable(renderable, material, scene?)
   renderable
 }
 
@@ -152,20 +211,23 @@ fn sync_renderable_list(
   existing : Array[Renderable],
   meshes : Array[Mesh],
   seq_counter : Ref[Int32],
+  scene? : SceneContext,
+  force_selection? : Bool,
 ) -> Array[Renderable] {
+  let refresh = force_selection.unwrap_or(false)
   let result : Array[Renderable] = []
   let seen_meshes : Array[Int32] = []
   for mesh in meshes {
-    if mesh.disposed || seen_meshes.contains(mesh.id) {
+    if mesh.disposed || seen_meshes.contains(mesh.entity_id) {
       continue
     }
-    seen_meshes.push(mesh.id)
+    seen_meshes.push(mesh.entity_id)
     match mesh.material {
       None => ()
       Some(material) => {
         let mut found : Renderable? = None
         for entry in existing {
-          if entry.mesh.id == mesh.id {
+          if entry.mesh.entity_id == mesh.entity_id {
             found = Some(entry)
           }
         }
@@ -177,17 +239,38 @@ fn sync_renderable_list(
               material,
               entry.features,
             )
+            let mut selection_changed = false
+            if refresh {
+              let next = match scene {
+                Some(s) => mesh_light_indices(s, mesh)
+                None => []
+              }
+              selection_changed = next.length() != entry.light_indices.length()
+              if !selection_changed {
+                for i, v in next {
+                  if entry.light_indices[i] != v {
+                    selection_changed = true
+                  }
+                }
+              }
+            }
             if !@material.materials_equal(entry.material, material) ||
               entry.mesh_features != next_mesh_features ||
-              entry.transparent != next_transparent {
-              apply_material_to_renderable(entry, material)
+              entry.transparent != next_transparent ||
+              selection_changed {
+              apply_material_to_renderable(
+                entry,
+                material,
+                scene?,
+                recompute_selection=refresh || selection_changed,
+              )
             }
             result.push(entry)
           }
           None => {
             let seq = seq_counter.val
             seq_counter.val = seq + 1
-            result.push(build_renderable(mesh, material, seq))
+            result.push(build_renderable(mesh, material, seq, scene?))
           }
         }
       }
@@ -200,9 +283,18 @@ fn sync_renderable_list(
 ///|
 /// Rebuilds `scene.renderables` from `scene.meshes` (upstream buildScene's
 /// material-group pass for the S4 families).
-fn SceneContext::sync_renderables(self : SceneContext) -> Unit {
+fn SceneContext::sync_renderables(
+  self : SceneContext,
+  force_selection? : Bool,
+) -> Unit {
   let counter = Ref::{ val: self.next_renderable_seq, }
-  let result = sync_renderable_list(self.renderables, self.meshes, counter)
+  let result = sync_renderable_list(
+    self.renderables,
+    self.meshes,
+    counter,
+    scene=self,
+    force_selection=force_selection.unwrap_or(false),
+  )
   self.next_renderable_seq = counter.val
   self.renderables.clear()
   for r in result {
@@ -213,16 +305,6 @@ fn SceneContext::sync_renderables(self : SceneContext) -> Unit {
 ///|
 /// Current light path for a scene: (mode 0 = none / 1 = single / 2 = multi,
 /// single light type string when mode is 1).
-fn light_config(scene : SceneContext) -> (Int32, String) {
-  let count = scene.lights.length()
-  if count == 0 {
-    (0, "")
-  } else if count == 1 {
-    (1, scene.lights[0].light_type())
-  } else {
-    (2, "")
-  }
-}
 
 ///|
 fn packing_key(mesh : Mesh) -> String {
@@ -264,6 +346,7 @@ fn variant_key(
   single_light_type : String,
   max_lights : Int32,
   scene_features : Int32,
+  shadow_key : String,
 ) -> String {
   (if kind == RENDERABLE_PBR { "pbr" } else { "standard" }) +
   ":" +
@@ -291,5 +374,6 @@ fn variant_key(
     ":sf" + scene_features.to_string()
   } else {
     ""
-  })
+  }) +
+  (if shadow_key.length() > 0 { ":sh" + shadow_key } else { "" })
 }

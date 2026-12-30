@@ -2,11 +2,45 @@
 // src/light/hemispheric.ts, src/light/directional-light.ts.
 
 ///|
+/// Shared LightBase state used by all concrete light types.
+pub struct LightBaseState {
+  version : Ref[Int32]
+  mut shadow_generator : ShadowGenerator?
+  mut included_only_meshes : Array[Mesh]?
+  mut excluded_meshes : Array[Mesh]?
+  mut included_only_mesh_ids : Array[String]?
+  mut excluded_mesh_ids : Array[String]?
+}
+
+///|
+fn LightBaseState::new() -> LightBaseState {
+  {
+    version: Ref::{ val: 0, },
+    shadow_generator: None,
+    included_only_meshes: None,
+    excluded_meshes: None,
+    included_only_mesh_ids: None,
+    excluded_mesh_ids: None,
+  }
+}
+
+///|
+fn LightBaseState::bump(self : LightBaseState) -> Unit {
+  self.version.val = self.version.val + 1
+}
+
+///|
+fn LightBaseState::light_version(self : LightBaseState) -> Int32 {
+  self.version.val
+}
+
+///|
 /// A hemispheric light — plain data; the caller adds it to a scene.
 /// Matches Babylon.js HemisphericLight behaviour.
 pub struct HemisphericLight {
   state : NodeState
   id : Int32
+  base : LightBaseState
   direction : @math.ObservableVec3
   mut intensity : Double
   mut diffuse_color : @math.Color3
@@ -21,10 +55,15 @@ pub fn create_hemispheric_light(
   intensity? : Double,
 ) -> HemisphericLight {
   let d = direction.unwrap_or({ x: 0.0, y: 1.0, z: 0.0, })
+  let base = LightBaseState::new()
+  let version = base.version
   {
     state: NodeState::new(""),
     id: next_entity_id(),
-    direction: @math.ObservableVec3::new(d.x, d.y, d.z, fn() { () }),
+    base,
+    direction: @math.ObservableVec3::new(d.x, d.y, d.z, fn() {
+      version.val = version.val + 1
+    }),
     intensity: intensity.unwrap_or(1.0),
     diffuse_color: { r: 1.0, g: 1.0, b: 1.0, },
     specular_color: { r: 1.0, g: 1.0, b: 1.0, },
@@ -43,6 +82,7 @@ pub fn HemisphericLight::set_intensity(
   intensity : Double,
 ) -> Unit {
   self.intensity = intensity
+  self.base.bump()
 }
 
 ///|
@@ -51,6 +91,7 @@ pub fn HemisphericLight::set_diffuse_color(
   color : @math.Color3,
 ) -> Unit {
   self.diffuse_color = color
+  self.base.bump()
 }
 
 ///|
@@ -59,6 +100,7 @@ pub fn HemisphericLight::set_specular_color(
   color : @math.Color3,
 ) -> Unit {
   self.specular_color = color
+  self.base.bump()
 }
 
 ///|
@@ -67,6 +109,7 @@ pub fn HemisphericLight::set_ground_color(
   color : @math.Color3,
 ) -> Unit {
   self.ground_color = color
+  self.base.bump()
 }
 
 ///|
@@ -132,6 +175,7 @@ pub extend HemisphericLight with SceneNode::{
 pub struct DirectionalLight {
   state : NodeState
   id : Int32
+  base : LightBaseState
   direction : @math.ObservableVec3
   mut intensity : Double
   mut diffuse : @math.Color3
@@ -144,14 +188,17 @@ pub fn create_directional_light(
   direction : @math.Vec3,
   intensity? : Double,
 ) -> DirectionalLight {
+  let base = LightBaseState::new()
+  let version = base.version
   {
     state: NodeState::new(""),
     id: next_entity_id(),
+    base,
     direction: @math.ObservableVec3::new(
       direction.x,
       direction.y,
       direction.z,
-      fn() { () },
+      fn() { version.val = version.val + 1 },
     ),
     intensity: intensity.unwrap_or(1.0),
     diffuse: { r: 1.0, g: 1.0, b: 1.0, },
@@ -170,6 +217,7 @@ pub fn DirectionalLight::set_intensity(
   intensity : Double,
 ) -> Unit {
   self.intensity = intensity
+  self.base.bump()
 }
 
 ///|
@@ -178,6 +226,7 @@ pub fn DirectionalLight::set_diffuse(
   color : @math.Color3,
 ) -> Unit {
   self.diffuse = color
+  self.base.bump()
 }
 
 ///|
@@ -186,6 +235,7 @@ pub fn DirectionalLight::set_specular(
   color : @math.Color3,
 ) -> Unit {
   self.specular = color
+  self.base.bump()
 }
 
 ///|
@@ -251,6 +301,7 @@ pub extend DirectionalLight with SceneNode::{
 pub struct PointLight {
   state : NodeState
   id : Int32
+  base : LightBaseState
   mut diffuse : @math.Color3
   mut specular : @math.Color3
   mut intensity : Double
@@ -266,9 +317,11 @@ pub fn create_point_light(
 ) -> PointLight {
   let state = NodeState::new("")
   state.position.set(position.x, position.y, position.z)
+  let base = LightBaseState::new()
   {
     state,
     id: next_entity_id(),
+    base,
     diffuse: { r: 1.0, g: 1.0, b: 1.0, },
     specular: { r: 1.0, g: 1.0, b: 1.0, },
     intensity: intensity.unwrap_or(1.0),
@@ -284,11 +337,13 @@ pub fn PointLight::light_type(_self : PointLight) -> String {
 ///|
 pub fn PointLight::set_intensity(self : PointLight, intensity : Double) -> Unit {
   self.intensity = intensity
+  self.base.bump()
 }
 
 ///|
 pub fn PointLight::set_diffuse(self : PointLight, color : @math.Color3) -> Unit {
   self.diffuse = color
+  self.base.bump()
 }
 
 ///|
@@ -297,11 +352,13 @@ pub fn PointLight::set_specular(
   color : @math.Color3,
 ) -> Unit {
   self.specular = color
+  self.base.bump()
 }
 
 ///|
 pub fn PointLight::set_range(self : PointLight, range : Double) -> Unit {
   self.range = range
+  self.base.bump()
 }
 
 ///|
@@ -365,6 +422,7 @@ pub extend PointLight with SceneNode::{
 pub struct SpotLight {
   state : NodeState
   id : Int32
+  base : LightBaseState
   direction : @math.ObservableVec3
   mut angle : Double
   mut exponent : Double
@@ -387,14 +445,17 @@ pub fn create_spot_light(
 ) -> SpotLight {
   let state = NodeState::new("")
   state.position.set(position.x, position.y, position.z)
+  let base = LightBaseState::new()
+  let version = base.version
   {
     state,
     id: next_entity_id(),
+    base,
     direction: @math.ObservableVec3::new(
       direction.x,
       direction.y,
       direction.z,
-      fn() { () },
+      fn() { version.val = version.val + 1 },
     ),
     angle,
     exponent,
@@ -413,31 +474,37 @@ pub fn SpotLight::light_type(_self : SpotLight) -> String {
 ///|
 pub fn SpotLight::set_intensity(self : SpotLight, intensity : Double) -> Unit {
   self.intensity = intensity
+  self.base.bump()
 }
 
 ///|
 pub fn SpotLight::set_diffuse(self : SpotLight, color : @math.Color3) -> Unit {
   self.diffuse = color
+  self.base.bump()
 }
 
 ///|
 pub fn SpotLight::set_specular(self : SpotLight, color : @math.Color3) -> Unit {
   self.specular = color
+  self.base.bump()
 }
 
 ///|
 pub fn SpotLight::set_range(self : SpotLight, range : Double) -> Unit {
   self.range = range
+  self.base.bump()
 }
 
 ///|
 pub fn SpotLight::set_angle(self : SpotLight, angle : Double) -> Unit {
   self.angle = angle
+  self.base.bump()
 }
 
 ///|
 pub fn SpotLight::set_exponent(self : SpotLight, exponent : Double) -> Unit {
   self.exponent = exponent
+  self.base.bump()
 }
 
 ///|
@@ -493,6 +560,326 @@ pub extend SpotLight with SceneNode::{
   visible,
   set_visible,
   as_entity,
+}
+
+///|
+pub fn HemisphericLight::set_shadow_generator(
+  self : HemisphericLight,
+  value : ShadowGenerator?,
+) -> Unit {
+  self.base.shadow_generator = value
+  self.base.bump()
+}
+
+///|
+pub fn HemisphericLight::shadow_generator(
+  self : HemisphericLight,
+) -> ShadowGenerator? {
+  self.base.shadow_generator
+}
+
+///|
+pub fn HemisphericLight::set_included_only_meshes(
+  self : HemisphericLight,
+  value : Array[Mesh]?,
+) -> Unit {
+  self.base.included_only_meshes = value
+  self.base.bump()
+}
+
+///|
+pub fn HemisphericLight::included_only_meshes(
+  self : HemisphericLight,
+) -> Array[Mesh]? {
+  self.base.included_only_meshes
+}
+
+///|
+pub fn HemisphericLight::set_excluded_meshes(
+  self : HemisphericLight,
+  value : Array[Mesh]?,
+) -> Unit {
+  self.base.excluded_meshes = value
+  self.base.bump()
+}
+
+///|
+pub fn HemisphericLight::excluded_meshes(
+  self : HemisphericLight,
+) -> Array[Mesh]? {
+  self.base.excluded_meshes
+}
+
+///|
+pub fn HemisphericLight::set_included_only_mesh_ids(
+  self : HemisphericLight,
+  value : Array[String]?,
+) -> Unit {
+  self.base.included_only_mesh_ids = value
+  self.base.bump()
+}
+
+///|
+pub fn HemisphericLight::included_only_mesh_ids(
+  self : HemisphericLight,
+) -> Array[String]? {
+  self.base.included_only_mesh_ids
+}
+
+///|
+pub fn HemisphericLight::set_excluded_mesh_ids(
+  self : HemisphericLight,
+  value : Array[String]?,
+) -> Unit {
+  self.base.excluded_mesh_ids = value
+  self.base.bump()
+}
+
+///|
+pub fn HemisphericLight::excluded_mesh_ids(
+  self : HemisphericLight,
+) -> Array[String]? {
+  self.base.excluded_mesh_ids
+}
+
+///|
+pub fn HemisphericLight::light_version(self : HemisphericLight) -> Int32 {
+  self.base.light_version()
+}
+
+///|
+pub fn DirectionalLight::set_shadow_generator(
+  self : DirectionalLight,
+  value : ShadowGenerator?,
+) -> Unit {
+  self.base.shadow_generator = value
+  self.base.bump()
+}
+
+///|
+pub fn DirectionalLight::shadow_generator(
+  self : DirectionalLight,
+) -> ShadowGenerator? {
+  self.base.shadow_generator
+}
+
+///|
+pub fn DirectionalLight::set_included_only_meshes(
+  self : DirectionalLight,
+  value : Array[Mesh]?,
+) -> Unit {
+  self.base.included_only_meshes = value
+  self.base.bump()
+}
+
+///|
+pub fn DirectionalLight::included_only_meshes(
+  self : DirectionalLight,
+) -> Array[Mesh]? {
+  self.base.included_only_meshes
+}
+
+///|
+pub fn DirectionalLight::set_excluded_meshes(
+  self : DirectionalLight,
+  value : Array[Mesh]?,
+) -> Unit {
+  self.base.excluded_meshes = value
+  self.base.bump()
+}
+
+///|
+pub fn DirectionalLight::excluded_meshes(
+  self : DirectionalLight,
+) -> Array[Mesh]? {
+  self.base.excluded_meshes
+}
+
+///|
+pub fn DirectionalLight::set_included_only_mesh_ids(
+  self : DirectionalLight,
+  value : Array[String]?,
+) -> Unit {
+  self.base.included_only_mesh_ids = value
+  self.base.bump()
+}
+
+///|
+pub fn DirectionalLight::included_only_mesh_ids(
+  self : DirectionalLight,
+) -> Array[String]? {
+  self.base.included_only_mesh_ids
+}
+
+///|
+pub fn DirectionalLight::set_excluded_mesh_ids(
+  self : DirectionalLight,
+  value : Array[String]?,
+) -> Unit {
+  self.base.excluded_mesh_ids = value
+  self.base.bump()
+}
+
+///|
+pub fn DirectionalLight::excluded_mesh_ids(
+  self : DirectionalLight,
+) -> Array[String]? {
+  self.base.excluded_mesh_ids
+}
+
+///|
+pub fn DirectionalLight::light_version(self : DirectionalLight) -> Int32 {
+  self.base.light_version()
+}
+
+///|
+pub fn PointLight::set_shadow_generator(
+  self : PointLight,
+  value : ShadowGenerator?,
+) -> Unit {
+  self.base.shadow_generator = value
+  self.base.bump()
+}
+
+///|
+pub fn PointLight::shadow_generator(self : PointLight) -> ShadowGenerator? {
+  self.base.shadow_generator
+}
+
+///|
+pub fn PointLight::set_included_only_meshes(
+  self : PointLight,
+  value : Array[Mesh]?,
+) -> Unit {
+  self.base.included_only_meshes = value
+  self.base.bump()
+}
+
+///|
+pub fn PointLight::included_only_meshes(self : PointLight) -> Array[Mesh]? {
+  self.base.included_only_meshes
+}
+
+///|
+pub fn PointLight::set_excluded_meshes(
+  self : PointLight,
+  value : Array[Mesh]?,
+) -> Unit {
+  self.base.excluded_meshes = value
+  self.base.bump()
+}
+
+///|
+pub fn PointLight::excluded_meshes(self : PointLight) -> Array[Mesh]? {
+  self.base.excluded_meshes
+}
+
+///|
+pub fn PointLight::set_included_only_mesh_ids(
+  self : PointLight,
+  value : Array[String]?,
+) -> Unit {
+  self.base.included_only_mesh_ids = value
+  self.base.bump()
+}
+
+///|
+pub fn PointLight::included_only_mesh_ids(self : PointLight) -> Array[String]? {
+  self.base.included_only_mesh_ids
+}
+
+///|
+pub fn PointLight::set_excluded_mesh_ids(
+  self : PointLight,
+  value : Array[String]?,
+) -> Unit {
+  self.base.excluded_mesh_ids = value
+  self.base.bump()
+}
+
+///|
+pub fn PointLight::excluded_mesh_ids(self : PointLight) -> Array[String]? {
+  self.base.excluded_mesh_ids
+}
+
+///|
+pub fn PointLight::light_version(self : PointLight) -> Int32 {
+  self.base.light_version()
+}
+
+///|
+pub fn SpotLight::set_shadow_generator(
+  self : SpotLight,
+  value : ShadowGenerator?,
+) -> Unit {
+  self.base.shadow_generator = value
+  self.base.bump()
+}
+
+///|
+pub fn SpotLight::shadow_generator(self : SpotLight) -> ShadowGenerator? {
+  self.base.shadow_generator
+}
+
+///|
+pub fn SpotLight::set_included_only_meshes(
+  self : SpotLight,
+  value : Array[Mesh]?,
+) -> Unit {
+  self.base.included_only_meshes = value
+  self.base.bump()
+}
+
+///|
+pub fn SpotLight::included_only_meshes(self : SpotLight) -> Array[Mesh]? {
+  self.base.included_only_meshes
+}
+
+///|
+pub fn SpotLight::set_excluded_meshes(
+  self : SpotLight,
+  value : Array[Mesh]?,
+) -> Unit {
+  self.base.excluded_meshes = value
+  self.base.bump()
+}
+
+///|
+pub fn SpotLight::excluded_meshes(self : SpotLight) -> Array[Mesh]? {
+  self.base.excluded_meshes
+}
+
+///|
+pub fn SpotLight::set_included_only_mesh_ids(
+  self : SpotLight,
+  value : Array[String]?,
+) -> Unit {
+  self.base.included_only_mesh_ids = value
+  self.base.bump()
+}
+
+///|
+pub fn SpotLight::included_only_mesh_ids(self : SpotLight) -> Array[String]? {
+  self.base.included_only_mesh_ids
+}
+
+///|
+pub fn SpotLight::set_excluded_mesh_ids(
+  self : SpotLight,
+  value : Array[String]?,
+) -> Unit {
+  self.base.excluded_mesh_ids = value
+  self.base.bump()
+}
+
+///|
+pub fn SpotLight::excluded_mesh_ids(self : SpotLight) -> Array[String]? {
+  self.base.excluded_mesh_ids
+}
+
+///|
+pub fn SpotLight::light_version(self : SpotLight) -> Int32 {
+  self.base.light_version()
 }
 
 ///|
@@ -605,4 +992,86 @@ pub fn write_world_light_direction(
   data[offset] = x * inv_length
   data[offset + 1] = y * inv_length
   data[offset + 2] = z * inv_length
+}
+
+///|
+pub fn Light::base(self : Light) -> LightBaseState {
+  match self {
+    Hemispheric(light) => light.base
+    Directional(light) => light.base
+    Point(light) => light.base
+    Spot(light) => light.base
+  }
+}
+
+///|
+pub fn Light::light_version(self : Light) -> Int32 {
+  self.base().light_version()
+}
+
+///|
+pub fn Light::shadow_generator(self : Light) -> ShadowGenerator? {
+  self.base().shadow_generator
+}
+
+///|
+pub fn Light::set_shadow_generator(
+  self : Light,
+  value : ShadowGenerator?,
+) -> Unit {
+  self.base().shadow_generator = value
+  self.base().bump()
+}
+
+///|
+pub fn Light::set_included_only_meshes(
+  self : Light,
+  value : Array[Mesh]?,
+) -> Unit {
+  self.base().included_only_meshes = value
+  self.base().bump()
+}
+
+///|
+pub fn Light::included_only_meshes(self : Light) -> Array[Mesh]? {
+  self.base().included_only_meshes
+}
+
+///|
+pub fn Light::set_excluded_meshes(self : Light, value : Array[Mesh]?) -> Unit {
+  self.base().excluded_meshes = value
+  self.base().bump()
+}
+
+///|
+pub fn Light::excluded_meshes(self : Light) -> Array[Mesh]? {
+  self.base().excluded_meshes
+}
+
+///|
+pub fn Light::set_included_only_mesh_ids(
+  self : Light,
+  value : Array[String]?,
+) -> Unit {
+  self.base().included_only_mesh_ids = value
+  self.base().bump()
+}
+
+///|
+pub fn Light::included_only_mesh_ids(self : Light) -> Array[String]? {
+  self.base().included_only_mesh_ids
+}
+
+///|
+pub fn Light::set_excluded_mesh_ids(
+  self : Light,
+  value : Array[String]?,
+) -> Unit {
+  self.base().excluded_mesh_ids = value
+  self.base().bump()
+}
+
+///|
+pub fn Light::excluded_mesh_ids(self : Light) -> Array[String]? {
+  self.base().excluded_mesh_ids
 }

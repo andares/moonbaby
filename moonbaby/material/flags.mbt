@@ -18,6 +18,13 @@ pub const STD_MATERIAL_ALPHA_BLEND : Int32 = 65536
 pub const STD_HAS_UV_TRANSFORM : Int32 = 8388608
 
 ///|
+/// Standard caster view feature bits (upstream `NO_COLOR_OUTPUT`, `ESM_SHADOW_OUTPUT`).
+pub const STD_NO_COLOR_OUTPUT : Int32 = 262144
+
+///|
+pub const STD_ESM_SHADOW_OUTPUT : Int32 = 1048576
+
+///|
 /// Any Standard texture feature bit (derived `NEEDS_UV`).
 pub const STD_NEEDS_UV : Int32 = 127
 
@@ -69,6 +76,12 @@ pub const PBR2_HAS_REFLECTANCE_FACTORS : Int32 = 1024
 pub const PBR2_HAS_NORMAL_SCALE : Int32 = 128
 
 ///|
+pub const PBR2_NO_COLOR_OUTPUT : Int32 = 32768
+
+///|
+pub const PBR2_ESM_SHADOW_OUTPUT : Int32 = 65536
+
+///|
 pub const PBR_HAS_SPECULAR_AA : Int32 = 131072
 
 ///|
@@ -91,6 +104,9 @@ pub const MSH_FLAT_NORMAL : Int32 = 1024
 
 ///|
 pub const MSH_REVERSE_WINDING : Int32 = 2048
+
+///|
+pub const MSH_RECEIVE_SHADOWS : Int32 = 256
 
 ///|
 pub const MSH_TOPOLOGY_SHIFT : Int32 = 12

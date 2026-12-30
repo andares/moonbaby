@@ -25,6 +25,7 @@ pub struct MockBackend {
   work_done_outcome : Ref[MockOutcome]
   compile_outcome : Ref[MockOutcome]
   mapped_bytes : Ref[Bytes]
+  map_payloads : Ref[Array[Bytes]]
   features : Ref[@gpu.GpuFeatures]
   limits : Ref[@gpu.GpuLimits]
   messages : Ref[Array[@gpu.CompilationMessage]]
@@ -56,6 +57,7 @@ pub fn MockBackend::new() -> MockBackend {
     work_done_outcome: { val: MockOutcome::Ok, },
     compile_outcome: { val: MockOutcome::Ok, },
     mapped_bytes: { val: b"\x33\x66\x99\xff", },
+    map_payloads: { val: [], },
     features: {
       val: @gpu.GpuFeatures::from_bits(@gpu.FEATURE_TIMESTAMP_QUERY),
     },
@@ -261,6 +263,15 @@ pub fn MockBackend::set_compilation_info(
 ///|
 pub fn MockBackend::set_mapped_bytes(self : MockBackend, bytes : Bytes) -> Unit {
   self.mapped_bytes.val = bytes
+}
+
+///|
+/// Queue per-map payloads consumed in order by `buffer_get_mapped_range`.
+pub fn MockBackend::set_map_payloads(
+  self : MockBackend,
+  payloads : Array[Bytes],
+) -> Unit {
+  self.map_payloads.val = payloads.copy()
 }
 
 ///|
@@ -990,7 +1001,12 @@ impl @gpu.GpuBackend for MockBackend with fn buffer_get_mapped_range(
     }) +
     ")",
   )
-  self.mapped_bytes.val
+  let payloads = self.map_payloads.val
+  if payloads.length() > 0 {
+    payloads.remove(0)
+  } else {
+    self.mapped_bytes.val
+  }
 }
 
 ///|

@@ -43,6 +43,7 @@ pub struct NodeState {
   mut cached : Bool
   mut parent_version : Int32
   mut visible : Bool
+  mut visibility_version : Int32
   scratch : @math.Mat4
   local_override : LocalOverride
 }
@@ -74,6 +75,7 @@ pub fn NodeState::new(name : String) -> NodeState {
     cached: false,
     parent_version: 0,
     visible: true,
+    visibility_version: 0,
     scratch: @math.create_identity_mat4(),
     local_override,
   }
@@ -132,7 +134,16 @@ pub fn NodeState::visible(self : NodeState) -> Bool {
 
 ///|
 pub fn NodeState::set_visible(self : NodeState, visible : Bool) -> Unit {
-  self.visible = visible
+  if self.visible != visible {
+    self.visible = visible
+    self.visibility_version = self.visibility_version + 1
+  }
+}
+
+///|
+/// Monotonic visibility version used by static shadow-map dirty tracking.
+pub fn NodeState::visibility_version(self : NodeState) -> Int32 {
+  self.visibility_version
 }
 
 ///|

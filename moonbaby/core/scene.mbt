@@ -9,6 +9,7 @@ pub(all) enum SceneEntity {
   Light(Light)
   Camera(ArcRotateCamera)
   Container(AssetContainer)
+  Shadow(ShadowGenerator)
 }
 
 ///|
@@ -26,6 +27,7 @@ pub struct SceneContext {
   mut clear_color : @gpu.Color
   mut camera : Camera?
   lights : Array[Light]
+  shadow_generators : Array[ShadowGenerator]
   meshes : Array[Mesh]
   mut fixed_delta_ms : Double
   mut default_render_task : RenderTask?
@@ -49,9 +51,12 @@ pub struct SceneContext {
   priv renderables : Array[Renderable]
   priv mut next_renderable_seq : Int32
   mut registered : Bool
+  mut built : Bool
   priv mut registering : Bool
   priv registration_waiters : Array[RegistrationWaiter]
   mut disposed : Bool
+  priv dispose_callbacks : Array[(Int32, () -> Unit)]
+  priv mut next_dispose_callback_id : Int32
 }
 
 ///|
@@ -73,6 +78,7 @@ pub fn create_scene_context(
     clear_color: @gpu.Color::new(0.2, 0.2, 0.3, a=1.0),
     camera: None,
     lights: [],
+    shadow_generators: [],
     meshes: [],
     fixed_delta_ms: 0.0,
     default_render_task: None,
@@ -96,9 +102,12 @@ pub fn create_scene_context(
     renderables: [],
     next_renderable_seq: 0,
     registered: false,
+    built: false,
     registering: false,
     registration_waiters: [],
     disposed: false,
+    dispose_callbacks: [],
+    next_dispose_callback_id: 0,
   }
   if opts.default_render_task.unwrap_or(true) {
     let samples = surface.msaa_samples
@@ -212,6 +221,7 @@ fn entity_parent_provider(entity : SceneEntity) -> &IWorldMatrixProvider? {
       Some(p)
     }
     SceneEntity::Container(_) => None
+    SceneEntity::Shadow(_) => None
   }
 }
 
@@ -223,6 +233,7 @@ fn entity_children(entity : SceneEntity) -> Array[&SceneNode] {
     SceneEntity::Light(light) => light.as_node().children()
     SceneEntity::Camera(camera) => camera.children
     SceneEntity::Container(_) => []
+    SceneEntity::Shadow(_) => []
   }
 }
 
@@ -240,6 +251,17 @@ pub fn add_to_scene(
       for child in container.entities {
         add_to_scene(scene, child)
       }
+    SceneEntity::Shadow(sg) => {
+      let mut present = false
+      for existing in scene.shadow_generators {
+        if existing.id == sg.id {
+          present = true
+        }
+      }
+      if !present {
+        scene.shadow_generators.push(sg)
+      }
+    }
     SceneEntity::Mesh(mesh) => {
       if mesh.disposed {
         raise MoonbabyError::lite(916, args=[mesh.name()])
@@ -249,7 +271,7 @@ pub fn add_to_scene(
       }
       let mut present = false
       for existing in scene.meshes {
-        if existing.id == mesh.id {
+        if existing.entity_id == mesh.entity_id {
           present = true
         }
       }
@@ -281,15 +303,37 @@ pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
       for child in container.entities {
         remove_from_scene(scene, child)
       }
+    SceneEntity::Shadow(sg) => {
+      let mut index = -1
+      for i in 0..<scene.shadow_generators.length() {
+        if scene.shadow_generators[i].id == sg.id {
+          index = i
+        }
+      }
+      if index >= 0 {
+        let _ = scene.shadow_generators.remove(index)
+      }
+      match sg.light.shadow_generator() {
+        Some(current) =>
+          if current.id == sg.id {
+            sg.light.set_shadow_generator(None)
+          }
+        None => ()
+      }
+      dispose_shadow_generator(sg)
+    }
     SceneEntity::Mesh(mesh) => {
       let mut index = -1
       for i in 0..<scene.meshes.length() {
-        if scene.meshes[i].id == mesh.id {
+        if scene.meshes[i].entity_id == mesh.entity_id {
           index = i
         }
       }
       if index >= 0 {
         let _ = scene.meshes.remove(index)
+      }
+      for task in scene.frame_graph.tasks {
+        task.remove_mesh(mesh)
       }
       let old_len = mesh.scene_ids.length()
       let kept : Array[Int32] = []
@@ -317,6 +361,22 @@ pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
       if index >= 0 {
         let _ = scene.lights.remove(index)
       }
+      match light.shadow_generator() {
+        Some(sg) => {
+          light.set_shadow_generator(None)
+          let mut gi = -1
+          for i in 0..<scene.shadow_generators.length() {
+            if scene.shadow_generators[i].id == sg.id {
+              gi = i
+            }
+          }
+          if gi >= 0 {
+            let _ = scene.shadow_generators.remove(gi)
+          }
+          dispose_shadow_generator(sg)
+        }
+        None => ()
+      }
     }
     SceneEntity::Camera(camera) =>
       match scene.camera {
@@ -331,6 +391,7 @@ pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
     SceneEntity::Light(light) => light.as_node().set_parent(None)
     SceneEntity::Camera(camera) => camera.set_parent(None)
     SceneEntity::Container(_) => ()
+    SceneEntity::Shadow(_) => ()
   }
   let children = entity_children(entity).copy()
   for child in children {
@@ -364,6 +425,50 @@ pub fn SceneContext::remove_before_render(
 }
 
 ///|
+/// Removes a previously-registered scene from its surface without disposing
+/// its resources. Idempotent.
+pub fn unregister_scene(scene : SceneContext) -> Unit {
+  if !scene.registered {
+    return
+  }
+  scene.registered = false
+  let mut index = -1
+  for i in 0..<scene.surface.contexts.length() {
+    if scene.surface.contexts[i].id() == scene.id {
+      index = i
+    }
+  }
+  if index >= 0 {
+    let _ = scene.surface.contexts.remove(index)
+  }
+}
+
+///|
+/// Registers a callback to run when `dispose_scene` is called. The returned
+/// function removes only this registration and is idempotent.
+pub fn on_scene_dispose(
+  scene : SceneContext,
+  callback : () -> Unit,
+) -> () -> Unit {
+  let id = scene.next_dispose_callback_id
+  scene.next_dispose_callback_id = id + 1
+  if !scene.disposed {
+    scene.dispose_callbacks.push((id, callback))
+  }
+  fn() {
+    let mut index = -1
+    for i in 0..<scene.dispose_callbacks.length() {
+      if scene.dispose_callbacks[i].0 == id {
+        index = i
+      }
+    }
+    if index >= 0 {
+      let _ = scene.dispose_callbacks.remove(index)
+    }
+  }
+}
+
+///|
 /// Registers a scene with its surface. Builds renderables/material groups,
 /// waits for task preload hooks, records the frame graph (precompiling the
 /// current material variants) and finally adds the scene to the surface's
@@ -385,12 +490,13 @@ pub fn register_scene(
   scene.registering = true
   scene.registration_waiters.push({ on_done, on_error, })
   scene.run_deferred_builders()
-  scene.sync_renderables()
+  scene.sync_renderables(force_selection=scene.built)
   scene.frame_graph.preload(
     on_done=fn() {
       scene.registering = false
       if !scene.disposed && !scene.registered {
         scene.frame_graph.build()
+        scene.built = true
         scene.registered = true
         scene.surface.contexts.push(RenderingContext::Scene(scene))
       }
@@ -405,6 +511,45 @@ pub fn register_scene(
       complete_registration_waiters(waiters, Some(err))
     },
   )
+}
+
+///|
+/// Register a scene and install the scene-owned shadow frame-graph task.
+pub fn register_scene_with_shadow_support(
+  scene : SceneContext,
+  on_done~ : () -> Unit,
+  on_error~ : (MoonbabyError) -> Unit,
+) -> Unit {
+  ensure_shadow_task(scene)
+  register_scene(scene, on_done~, on_error~)
+}
+
+///|
+/// Rebuilds all Standard/PBR renderables and frame-graph draw bindings from
+/// the current light/shadow topology. No-op before the initial build.
+pub fn rebuild_scene_renderables(
+  scene : SceneContext,
+  on_done~ : () -> Unit,
+  on_error~ : (MoonbabyError) -> Unit,
+) -> Unit {
+  let _ = on_error
+  if !scene.built || scene.disposed {
+    on_done()
+    return
+  }
+  scene.sync_renderables(force_selection=true)
+  for renderable in scene.renderables {
+    apply_material_to_renderable(
+      renderable,
+      renderable.material,
+      scene~,
+      recompute_selection=true,
+    )
+  }
+  if scene.registered {
+    scene.frame_graph.build()
+  }
+  on_done()
 }
 
 ///|
@@ -425,9 +570,15 @@ pub fn rebuild_material(
   options? : RebuildMaterialOptions,
 ) -> Unit raise MoonbabyError {
   @material.invalidate_material_features(material)
+  mark_shadow_casters_dirty(scene, material)
   for renderable in scene.renderables {
     if @material.materials_equal(renderable.material, material) {
-      apply_material_to_renderable(renderable, renderable.material)
+      apply_material_to_renderable(
+        renderable,
+        renderable.material,
+        scene~,
+        recompute_selection=true,
+      )
     }
   }
   let rebuild_graph = match options {
@@ -446,17 +597,11 @@ pub fn dispose_scene(scene : SceneContext) -> Unit {
     return
   }
   scene.disposed = true
-  if scene.registered {
-    scene.registered = false
-    let mut index = -1
-    for i in 0..<scene.surface.contexts.length() {
-      if scene.surface.contexts[i].id() == scene.id {
-        index = i
-      }
-    }
-    if index >= 0 {
-      let _ = scene.surface.contexts.remove(index)
-    }
+  unregister_scene(scene)
+  let callbacks = scene.dispose_callbacks.copy()
+  scene.dispose_callbacks.clear()
+  for entry in callbacks {
+    (entry.1)()
   }
   scene.dispose_frame_graph()
   for mesh in scene.meshes.copy() {
@@ -479,6 +624,11 @@ pub fn dispose_scene(scene : SceneContext) -> Unit {
     f()
   }
   scene.env_disposables.clear()
+  let generators = scene_shadow_generators(scene)
+  for sg in generators {
+    dispose_shadow_generator(sg)
+  }
+  scene.shadow_generators.clear()
   scene.deferred_builders.clear()
   scene.clear_backgrounds()
   scene.environment = None
