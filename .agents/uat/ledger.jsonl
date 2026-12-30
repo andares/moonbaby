@@ -50,3 +50,4 @@
 {"v":1,"id":"e-my9zi1vv-j49jb0","ts":"2026-12-30T10:20:33.931Z","type":"check","item":"U-20261230-1814-core-rendering-loop-and-first-demo-page-ww3kc8"}
 {"v":1,"id":"e-my9zi26p-7ckgxf","ts":"2026-12-30T10:20:34.321Z","type":"check","item":"U-20261230-1814-research-report-upstream-source-checkout-and-backlog-notes-1854nc"}
 {"v":1,"id":"e-my9zi2ir-s1f07r","ts":"2026-12-30T10:20:34.755Z","type":"check","item":"U-20261230-1814-base-import-and-generated-webgpu-bindings-evdhzh"}
+{"v":1,"id":"e-mya06pk9-0q7rc6","ts":"2026-12-30T10:39:44.361Z","type":"candidate","report":"2026-12-30_1839_future-docs-site-and-multibackend-direction","title":"FUTURE.md 记入：全阶段后文档站（moonbaby.cthun.com / GitHub Pages）与项目长期方向（紧跟上游 + 多后端）","behavior":"崔总可在 .agents/memory/FUTURE.md 看到两条带触发条件的待办：全阶段完成后建设文档站并发布到 moonbaby.cthun.com（GitHub Pages），以及项目长期方向为紧跟上游 Babylon Lite 并在 MoonBit 下提供多后端支持（API 能力阶段完成后主攻后端支持）。","hint":"none: memory 记录，无运行时可见效果","area":"memory","files":[".agents/memory/FUTURE.md"]}
