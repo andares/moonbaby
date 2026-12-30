@@ -142,6 +142,7 @@ fn geometry_spec_from_primitive(
           data: src.slice,
           stride: src.stride.to_int64(),
           offset: src.offset.to_int64(),
+          vertex_count: src.count,
         })
       None => None
     }
@@ -186,6 +187,7 @@ fn extra_interleave_from_primitive(
               data: src.slice,
               stride: src.stride.to_int64(),
               offset: src.offset.to_int64(),
+              vertex_count: src.count,
             },
           ),
         )

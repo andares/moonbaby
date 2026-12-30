@@ -180,18 +180,21 @@ test "interleaved geometry shares buffers, optional attributes and dedup destroy
     data: raw,
     stride: 32L,
     offset: 0L,
+    vertex_count: 4,
   }
   let src_norm = InterleavedAttributeSource::{
     buffer_view_id: 7,
     data: raw,
     stride: 32L,
     offset: 12L,
+    vertex_count: 4,
   }
   let src_uv = InterleavedAttributeSource::{
     buffer_view_id: 7,
     data: raw,
     stride: 32L,
     offset: 24L,
+    vertex_count: 4,
   }
   let inter = FixedArray::from_array([
     0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0,

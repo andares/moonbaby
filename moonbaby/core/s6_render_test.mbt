@@ -136,18 +136,21 @@ test "topology, strip index formats, reverse winding and interleaved packing ren
       data: raw,
       stride: 32L,
       offset: 0L,
+      vertex_count: 3,
     }),
     interleave_normal: Some(@core.InterleavedAttributeSource::{
       buffer_view_id: 1,
       data: raw,
       stride: 32L,
       offset: 12L,
+      vertex_count: 3,
     }),
     interleave_uv: Some(@core.InterleavedAttributeSource::{
       buffer_view_id: 1,
       data: raw,
       stride: 32L,
       offset: 24L,
+      vertex_count: 3,
     }),
   }
   let inter_geom = @core.create_mesh_geometry(

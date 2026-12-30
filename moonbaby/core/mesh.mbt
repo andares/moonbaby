@@ -16,6 +16,9 @@ pub(all) struct InterleavedAttributeSource {
   data : Bytes
   stride : Int64
   offset : Int64
+  // Accessor count, which may be smaller than bufferView.byteLength/stride
+  // when the view contains trailing data or another primitive's vertices.
+  vertex_count : Int32
 }
 
 ///|
@@ -203,7 +206,7 @@ fn compute_interleaved_aabb(
   source : InterleavedAttributeSource,
 ) -> (@math.Vec3Tuple, @math.Vec3Tuple) {
   let stride = source.stride.to_int()
-  let count = source.data.length() / stride
+  let count = source.vertex_count
   let mut min = (@double.infinity, @double.infinity, @double.infinity)
   let mut max = (
     @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
@@ -323,7 +326,7 @@ pub fn create_mesh_geometry(
     spec.positions.length() / 3
   } else {
     match spec.interleave_position {
-      Some(source) => source.data.length() / source.stride.to_int()
+      Some(source) => source.vertex_count
       None => 0
     }
   }

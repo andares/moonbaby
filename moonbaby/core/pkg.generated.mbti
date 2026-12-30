@@ -418,6 +418,7 @@ pub(all) struct InterleavedAttributeSource {
   data : Bytes
   stride : Int64
   offset : Int64
+  vertex_count : Int32
 }
 
 pub(all) enum Light {

@@ -22,18 +22,21 @@ fn inter_full_spec(indices : FixedArray[Int32]) -> MeshGeometrySpec {
       data: Bytes::make(216, b'\x00'),
       stride: 72L,
       offset: 0L,
+      vertex_count: 3,
     }),
     interleave_normal: Some(InterleavedAttributeSource::{
       buffer_view_id: 10,
       data: Bytes::make(216, b'\x00'),
       stride: 72L,
       offset: 12L,
+      vertex_count: 3,
     }),
     interleave_uv: Some(InterleavedAttributeSource::{
       buffer_view_id: 10,
       data: Bytes::make(216, b'\x00'),
       stride: 72L,
       offset: 40L,
+      vertex_count: 3,
     }),
   }
 }
@@ -51,6 +54,7 @@ test "all-attribute interleave shares bufferView across geometries and destroys 
         data: Bytes::make(216, b'\x00'),
         stride: 72L,
         offset: 24L,
+        vertex_count: 3,
       },
     ),
     (
@@ -60,6 +64,7 @@ test "all-attribute interleave shares bufferView across geometries and destroys 
         data: Bytes::make(216, b'\x00'),
         stride: 72L,
         offset: 48L,
+        vertex_count: 3,
       },
     ),
     (
@@ -69,6 +74,7 @@ test "all-attribute interleave shares bufferView across geometries and destroys 
         data: Bytes::make(216, b'\x00'),
         stride: 72L,
         offset: 56L,
+        vertex_count: 3,
       },
     ),
   ]
@@ -218,6 +224,7 @@ test "zero-ref interleaved pool entries are never resurrected" {
         data: Bytes::make(216, b'\x00'),
         stride: 72L,
         offset: 24L,
+        vertex_count: 3,
       },
     ),
   ]
@@ -249,4 +256,34 @@ test "zero-ref interleaved pool entries are never resurrected" {
   mb.release_gpu(engine)
   drain_gpu_retirements(engine)
   assert_eq(count_inter_str(mock.log(), "create_buffer(size=216"), 2)
+}
+
+///|
+test "interleaved AABB and vertex count use accessor count not bufferView length" {
+  let mock = @mock.MockBackend::new()
+  let engine = s6_engine(mock)
+  let values = FixedArray::make(72, 0.0)
+  // vertex 1 = (1,0,0), vertex 2 = (0,1,0), then unrelated trailing data.
+  values[18] = 1.0
+  values[36 + 1] = 1.0
+  for i in 54..<72 {
+    values[i] = 99.0
+  }
+  let spec = MeshGeometrySpec::{
+    ..inter_full_spec([0, 1, 2]),
+    positions: [],
+    normals: [],
+    uvs: [],
+    interleave_position: Some(InterleavedAttributeSource::{
+      buffer_view_id: 99,
+      data: f32_bytes(values),
+      stride: 72L,
+      offset: 0L,
+      vertex_count: 3,
+    }),
+  }
+  let geom = create_mesh_geometry(engine, "trailing-view", spec)
+  assert_eq(geom.gpu.vertex_count, 3)
+  assert_eq(geom.bound_min, Some((0.0, 0.0, 0.0)))
+  assert_eq(geom.bound_max, Some((1.0, 1.0, 0.0)))
 }
