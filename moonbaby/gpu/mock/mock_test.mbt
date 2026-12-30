@@ -102,7 +102,9 @@ test "mock snapshot and S0 clear/readback call sequence" {
   buffer.unmap()
   let log = mock.log()
   assert_true(log.contains("request_adapter(power=none,fallback=false)|"))
-  assert_true(log.contains("adapter_request_device(label=,features=-)|"))
+  assert_true(
+    log.contains("adapter_request_device(label=,features=-,limits=-)|"),
+  )
   assert_true(
     log.contains(
       "surface_configure(format=bgra8unorm,usage=16,alpha=premultiplied)|",
@@ -227,7 +229,7 @@ test "contract operations through mock cover the full API" {
       required_features: @gpu.GpuFeatures::from_bits(
         @gpu.FEATURE_TIMESTAMP_QUERY,
       ),
-      required_limits: @gpu.GpuLimits::default(),
+      required_limits: Some(@gpu.GpuLimits::default()),
       default_queue_label: Some("q"),
     },
     on_done=fn(d) { device_ref.val = d },
@@ -557,7 +559,9 @@ test "contract operations through mock cover the full API" {
   assert_true(
     log.contains("request_adapter(power=high-performance,fallback=true)|"),
   )
-  assert_true(log.contains("adapter_request_device(label=dev,features=256)|"))
+  assert_true(
+    log.contains("adapter_request_device(label=dev,features=256,limits=set)|"),
+  )
   assert_true(log.contains("create_buffer(size=128,usage=1,mapped=true)|"))
   assert_true(log.contains("create_texture(4x4,rgba8unorm,usage=1)|"))
   assert_true(log.contains("create_sampler(address=repeat,anisotropy=2)|"))

@@ -212,6 +212,7 @@ test "descriptor constructors and defaults" {
   assert_false(rao.force_fallback_adapter)
   let rdd = @gpu.RequestDeviceDescriptor::default()
   assert_true(rdd.required_features.is_empty())
+  assert_true(rdd.required_limits is None)
   let bd = @gpu.BufferDescriptor::new(16L, @gpu.BUFFER_USAGE_UNIFORM)
   assert_eq(bd.label, "")
   assert_false(bd.mapped_at_creation)

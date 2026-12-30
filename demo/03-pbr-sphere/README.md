@@ -3,7 +3,8 @@
 ![demo/03-pbr-sphere screenshot](./screenshot.png)
 
 Six spheres rendered by the S4 direct-light PBR path plus a Standard checker
-ground, viewed through an orbit camera with per-frame screenshot readback:
+ground, viewed through an orbit camera with screenshot readback at startup
+and after input settles (`?probe=1` enables per-frame CI probing):
 
 - **Top row (metals, gold):** smooth metal (`roughness 0.1`) with sharp
   specular highlights, an intermediate `metallic 0.5 / roughness 0.45` sphere,
@@ -43,7 +44,9 @@ python3 -m http.server -d _site 8080
 ```
 
 Drag with the left mouse button to orbit; wheel zooms. The HUD (bottom-left)
-shows live readback values from the swapchain.
+shows readback values from the swapchain, sampled once at startup and once
+after input settles (add `?probe=1` for the CI probe, which captures every
+frame).
 
 ## DOM contract (used by automated checks)
 

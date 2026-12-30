@@ -1,9 +1,11 @@
 // demo/02-lit-sphere — S3 demo: textured Standard material sphere + ground,
 // specular highlight, hemisphere/directional/point/spot lights, orbit camera
-// with panning, touch pinch and limits, and a per-frame swapchain screenshot
-// readback that publishes pixels and a frame checksum into the DOM (checked by
-// `tools/check_demo.sh 02-lit-sphere`). The sphere also exercises S4's
-// Standard per-texture UV-transform bind-group order on real WebGPU.
+// with panning, touch pinch and limits, and a swapchain screenshot readback
+// that publishes pixels and a frame checksum into the DOM. Normal visits
+// sample the HUD at startup and after input settles; `?probe=1` (used by
+// `tools/check_demo.sh 02-lit-sphere`) captures every frame. The sphere also
+// exercises S4's Standard per-texture UV-transform bind-group order on real
+// WebGPU.
 
 ///|
 extern "js" fn set_text(id : String, text : String) -> Unit =
@@ -20,6 +22,34 @@ const CORNER_ID : String = "demo02-corner"
 
 ///|
 const HASH_ID : String = "demo02-hash"
+
+///|
+/// `?probe=1` enables the headless CI probe contract (`tools/check_demo.sh`):
+/// capture every frame so the DOM hash follows input. Normal visits keep the
+/// probe off and sample the HUD only at startup and after input settles.
+extern "js" fn probe_mode_enabled() -> Bool = "() => new URLSearchParams(globalThis.location.search).get('probe') === '1'"
+
+///|
+/// Marks the HUD readback dirty on real user input (normal mode only).
+extern "js" fn on_demo_interaction(cb : () -> Unit) -> Unit =
+  #|(cb) => {
+  #|  const mark = () => cb();
+  #|  globalThis.addEventListener('pointerdown', mark, { passive: true });
+  #|  globalThis.addEventListener('pointermove', (e) => { if (e.buttons !== 0 || e.pointerType === 'touch') cb(); }, { passive: true });
+  #|  globalThis.addEventListener('pointerup', mark, { passive: true });
+  #|  globalThis.addEventListener('pointercancel', mark, { passive: true });
+  #|  globalThis.addEventListener('wheel', mark, { passive: true });
+  #|  globalThis.addEventListener('input', mark, { passive: true });
+  #|  globalThis.addEventListener('change', mark, { passive: true });
+  #|  globalThis.addEventListener('click', mark, { passive: true });
+  #|  globalThis.addEventListener('keydown', mark, { passive: true });
+  #|  globalThis.addEventListener('resize', mark, { passive: true });
+  #|}
+
+///|
+/// Normal-mode readback waits this many frames after the last input before
+/// sampling the frame (probe mode ignores it and captures every frame).
+const CAPTURE_SETTLE_FRAMES : Int32 = 10
 
 ///|
 extern "js" fn log_console_error(text : String) -> Unit =
@@ -242,29 +272,54 @@ fn start_scene(engine : @core.EngineContext, canvas : @js.JsValue) -> Unit {
   })
   let _detach = @web.attach_control(camera, canvas, scene~)
 
+  // One capture in flight at a time. Probe mode (`?probe=1`) requests a
+  // screenshot on each frame as soon as the previous readback completes;
+  // normal mode captures the first frame, then once after each input settles.
+  let probe = probe_mode_enabled()
   let capture_pending = Ref::{ val: false, }
+  let capture_dirty = Ref::{ val: true, }
+  let idle_frames = Ref::{ val: CAPTURE_SETTLE_FRAMES, }
+  if !probe {
+    on_demo_interaction(fn() {
+      capture_dirty.val = true
+      idle_frames.val = 0
+    })
+  }
   let surface = engine.surfaces[0]
   @core.on_before_render(scene, fn(_delta) {
-    if !capture_pending.val {
-      capture_pending.val = true
-      @core.capture_screenshot(
-        surface,
-        on_done=fn(shot) {
-          capture_pending.val = false
-          let center_x = shot.width / 2 * 4
-          let center_y = shot.height / 2
-          let center_offset = center_y * shot.width * 4 + center_x
-          set_text(PIXEL_ID, pixel_string(shot.data, center_offset))
-          set_text(CORNER_ID, pixel_string(shot.data, 0))
-          set_text(HASH_ID, fnv1a_hex(shot.data))
-          set_text(STATUS_ID, "MOONBABY_DEMO02_OK")
-        },
-        on_error=fn(err) {
-          capture_pending.val = false
-          fail(@core.decode_error(err))
-        },
-      )
+    if capture_pending.val {
+      return
     }
+    if !probe {
+      if !capture_dirty.val {
+        return
+      }
+      if idle_frames.val < CAPTURE_SETTLE_FRAMES {
+        idle_frames.val = idle_frames.val + 1
+        if idle_frames.val < CAPTURE_SETTLE_FRAMES {
+          return
+        }
+      }
+      capture_dirty.val = false
+    }
+    capture_pending.val = true
+    @core.capture_screenshot(
+      surface,
+      on_done=fn(shot) {
+        capture_pending.val = false
+        let center_x = shot.width / 2 * 4
+        let center_y = shot.height / 2
+        let center_offset = center_y * shot.width * 4 + center_x
+        set_text(PIXEL_ID, pixel_string(shot.data, center_offset))
+        set_text(CORNER_ID, pixel_string(shot.data, 0))
+        set_text(HASH_ID, fnv1a_hex(shot.data))
+        set_text(STATUS_ID, "MOONBABY_DEMO02_OK")
+      },
+      on_error=fn(err) {
+        capture_pending.val = false
+        fail(@core.decode_error(err))
+      },
+    )
   })
   @web.start_engine(engine)
 }
@@ -277,6 +332,7 @@ pub fn run_demo() -> Unit {
     Some(canvas) =>
       @web.create_engine(
         canvas,
+        options=@core.SurfaceOptions::new(max_device_pixel_ratio=2.0),
         on_done=fn(engine) { start_scene(engine, canvas) },
         on_error=fn(err) { fail(@core.decode_error(err)) },
       )

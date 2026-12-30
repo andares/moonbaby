@@ -156,21 +156,34 @@ fn SurfaceContext::finish_capture(
           )
         }
       } else {
+        // Unpack row by row (the mapped stride is 256-aligned) instead of
+        // deriving the row/column/channel of every byte with divisions: the
+        // readback is full-frame, so this loop is the per-frame hot spot.
         let row_bytes = batch.width * 4
-        let data = Bytes::makei(row_bytes * batch.height, fn(i) {
-          let row = i / row_bytes
-          let column = i % row_bytes
-          let channel = column % 4
-          if channel == 3 {
-            // Upstream screenshots are always opaque: canvas alpha is not a
-            // meaningful saved-image alpha channel.
-            b'\xff'
+        let out = @buffer.Buffer::Buffer(capacity=row_bytes * batch.height)
+        for row in 0..<batch.height {
+          let base = row * batch.bytes_per_row
+          if bgra {
+            for x in 0..<batch.width {
+              let i = base + x * 4
+              out.write_byte(mapped[i + 2])
+              out.write_byte(mapped[i + 1])
+              out.write_byte(mapped[i])
+              // Upstream screenshots are always opaque: canvas alpha is not a
+              // meaningful saved-image alpha channel.
+              out.write_byte(b'\xff')
+            }
           } else {
-            let pixel = row * batch.bytes_per_row + column / 4 * 4
-            let source_channel = if bgra { 2 - channel } else { channel }
-            mapped[pixel + source_channel]
+            for x in 0..<batch.width {
+              let i = base + x * 4
+              out.write_byte(mapped[i])
+              out.write_byte(mapped[i + 1])
+              out.write_byte(mapped[i + 2])
+              out.write_byte(b'\xff')
+            }
           }
-        })
+        }
+        let data = out.to_bytes()
         batch.staging.unmap()
         let screenshot = Screenshot::{
           width: batch.width,

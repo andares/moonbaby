@@ -6,7 +6,7 @@ Real-GPU showcase of moonbaby S5 using only local, offline-served assets (zero r
 
 ## Modes
 
-The page reads `?mode=` from `location.search` (default `hdr`) and exposes its own status string and DOM contract. `tools/check_demo.sh 04-environment` runs all five modes headlessly on SwiftShader and checks DOM status, non-trivial samples, GPU prefilter execution, controls and network hygiene (local origin only, zero HTTP >= 400 responses).
+The page reads `?mode=` from `location.search` (default `hdr`) and exposes its own status string and DOM contract. `tools/check_demo.sh 04-environment` runs all five modes headlessly on SwiftShader and checks DOM status, non-trivial samples, GPU prefilter execution, controls and network hygiene (local origin only, zero HTTP >= 400 responses). The headless run opens every mode with `?probe=1` (per-frame screenshot probe, the test-only CI contract); normal visits sample the HUD once at startup and once after input settles.
 
 | Mode | URL | What it proves | OK status (`#demo04-status`) |
 | --- | --- | --- | --- |

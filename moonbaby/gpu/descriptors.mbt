@@ -88,7 +88,9 @@ pub fn RequestAdapterOptions::default() -> RequestAdapterOptions {
 pub(all) struct RequestDeviceDescriptor {
   label : String
   required_features : GpuFeatures
-  required_limits : GpuLimits
+  /// `None` omits `requiredLimits` from `adapter.requestDevice()` (browser
+  /// default limits); `Some(limits)` requests that structured limit set.
+  required_limits : GpuLimits?
   default_queue_label : String?
 }
 
@@ -97,7 +99,7 @@ pub fn RequestDeviceDescriptor::default() -> RequestDeviceDescriptor {
   {
     label: "",
     required_features: GpuFeatures::empty(),
-    required_limits: GpuLimits::default(),
+    required_limits: None,
     default_queue_label: None,
   }
 }

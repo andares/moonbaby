@@ -177,10 +177,6 @@ function fieldLinesForSpec(model, spec, structToConv) {
       lines.push(`  set_val(o, "requiredFeatures", js_array_of(@gpu.feature_names_of_bits(d.${exp.fieldName}.bits()), @mjs.JsValue::from_string))`);
       continue;
     }
-    if (exp.type === 'GpuLimits' && key === 'requiredLimits') {
-      lines.push(`  set_val(o, "requiredLimits", js_limits(d.${exp.fieldName}))`);
-      continue;
-    }
     if (exp.type === 'Array[ConstantEntry]') {
       lines.push(`  set_val(o, "${key}", js_constants(d.${exp.fieldName}))`);
       continue;

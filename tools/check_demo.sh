@@ -87,12 +87,16 @@ const DEMOS = {
   '04-environment': { prefix: 'demo04', ok: 'MOONBABY_DEMO04_OK' },
 };
 
+// `?probe=1` is the test-only screenshot probe: it makes a demo read back a
+// frame continuously (per-frame DOM contract sampling). Normal demo visits
+// keep the probe off and only sample the HUD at startup and after input
+// settles. Demos are showcases first; never make the probe resident behavior.
 const DEMO04_CASES = [
-  { label: '04-environment', sub: 'hdr', urlPath: '/04-environment/', prefix: 'demo04', ok: 'MOONBABY_DEMO04_OK', kind: 'hdr', shot: true, netStrict: true },
-  { label: '04-environment?mode=env', sub: 'env', urlPath: '/04-environment/?mode=env', prefix: 'demo04', ok: 'MOONBABY_DEMO04_ENV_OK', kind: 'env', shot: false, netStrict: true },
-  { label: '04-environment?mode=standard', sub: 'standard', urlPath: '/04-environment/?mode=standard', prefix: 'demo04', ok: 'MOONBABY_DEMO04_STD_OK', kind: 'standard', shot: false, netStrict: true },
-  { label: '04-environment?mode=ktx', sub: 'ktx', urlPath: '/04-environment/?mode=ktx', prefix: 'demo04', ok: 'MOONBABY_DEMO04_KTX_OK', kind: 'ktx', shot: false, netStrict: true },
-  { label: '04-environment?mode=lighting', sub: 'lighting', urlPath: '/04-environment/?mode=lighting', prefix: 'demo04', ok: 'MOONBABY_DEMO04_LIGHTING_OK', kind: 'lighting', shot: false, netStrict: true },
+  { label: '04-environment', sub: 'hdr', urlPath: '/04-environment/?probe=1', prefix: 'demo04', ok: 'MOONBABY_DEMO04_OK', kind: 'hdr', shot: true, netStrict: true },
+  { label: '04-environment?mode=env', sub: 'env', urlPath: '/04-environment/?mode=env&probe=1', prefix: 'demo04', ok: 'MOONBABY_DEMO04_ENV_OK', kind: 'env', shot: false, netStrict: true },
+  { label: '04-environment?mode=standard', sub: 'standard', urlPath: '/04-environment/?mode=standard&probe=1', prefix: 'demo04', ok: 'MOONBABY_DEMO04_STD_OK', kind: 'standard', shot: false, netStrict: true },
+  { label: '04-environment?mode=ktx', sub: 'ktx', urlPath: '/04-environment/?mode=ktx&probe=1', prefix: 'demo04', ok: 'MOONBABY_DEMO04_KTX_OK', kind: 'ktx', shot: false, netStrict: true },
+  { label: '04-environment?mode=lighting', sub: 'lighting', urlPath: '/04-environment/?mode=lighting&probe=1', prefix: 'demo04', ok: 'MOONBABY_DEMO04_LIGHTING_OK', kind: 'lighting', shot: false, netStrict: true },
 ];
 
 let chrome = null;
@@ -129,7 +133,7 @@ async function main() {
       cases.push(...DEMO04_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
     } else {
       const c = DEMOS[name];
-      cases.push({ label: name, sub: '', urlPath: `/${name}/`, prefix: c.prefix, ok: c.ok, kind: name, shot: true, netStrict: false });
+      cases.push({ label: name, sub: '', urlPath: `/${name}/?probe=1`, prefix: c.prefix, ok: c.ok, kind: name, shot: true, netStrict: false });
     }
   }
 

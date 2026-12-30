@@ -419,9 +419,14 @@ impl @gpu.GpuBackend for MockBackend with fn adapter_request_device(
         d.label +
         ",features=" +
         d.required_features.bits().to_string() +
+        ",limits=" +
+        (match d.required_limits {
+          Some(_) => "set"
+          None => "default"
+        }) +
         ")",
       )
-    None => self.record("adapter_request_device(label=,features=-)")
+    None => self.record("adapter_request_device(label=,features=-,limits=-)")
   }
   match self.device_outcome.val {
     Ok => on_done(Some(self.alloc()))

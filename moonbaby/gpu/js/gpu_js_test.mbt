@@ -361,7 +361,7 @@ test "full contract flow through the js backend" {
       required_features: @gpu.GpuFeatures::from_bits(
         @gpu.FEATURE_TIMESTAMP_QUERY,
       ),
-      required_limits: @gpu.GpuLimits::default(),
+      required_limits: Some(@gpu.GpuLimits::default()),
       default_queue_label: Some("q"),
     },
     on_done=fn(d) { device_ref.val = d },
@@ -901,7 +901,7 @@ test "error and null paths" {
 }
 
 ///|
-test "optional storage limits serialize Some values and omit None" {
+test "device descriptor limits serialize Some and omit None requiredLimits" {
   fake_install()
   let gpu = @js.navigator_gpu().unwrap()
   let adapter_ref : Ref[@gpu.Adapter?] = { val: None, }
@@ -917,14 +917,19 @@ test "optional storage limits serialize Some values and omit None" {
   }
   let desc_some = @gpu.RequestDeviceDescriptor::{
     ..@gpu.RequestDeviceDescriptor::default(),
-    required_limits: some_limits,
+    required_limits: Some(some_limits),
   }
   adapter.request_device(descriptor=desc_some, on_done=fn(_) {  })
   assert_eq(fake_last_limits_prop("maxStorageBuffersInVertexStage"), "8")
   assert_eq(fake_last_limits_prop("maxStorageBuffersInFragmentStage"), "4")
   assert_eq(fake_last_limits_prop("maxStorageTexturesInVertexStage"), "6")
   assert_eq(fake_last_limits_prop("maxStorageTexturesInFragmentStage"), "3")
-  adapter.request_device(on_done=fn(_) {  })
+  adapter.request_device(descriptor=@gpu.RequestDeviceDescriptor::default(), on_done=fn(
+    _,
+  ) {
+
+  })
+  assert_eq(fake_last_limits_prop("maxTextureDimension2D"), "none")
   assert_eq(fake_last_limits_prop("maxStorageBuffersInVertexStage"), "none")
   fake_clear_navigator()
 }
@@ -1158,7 +1163,7 @@ test "js backend error scopes, sync exceptions and device state" {
     descriptor=@gpu.RequestDeviceDescriptor::{
       label: "d1",
       required_features: @gpu.GpuFeatures::empty(),
-      required_limits: @gpu.GpuLimits::default(),
+      required_limits: Some(@gpu.GpuLimits::default()),
       default_queue_label: None,
     },
     on_done=fn(d) { device_ref.val = d },
@@ -1345,7 +1350,7 @@ test "js backend full operation surface" {
     descriptor=@gpu.RequestDeviceDescriptor::{
       label: "d1",
       required_features: @gpu.GpuFeatures::empty(),
-      required_limits: @gpu.GpuLimits::default(),
+      required_limits: Some(@gpu.GpuLimits::default()),
       default_queue_label: Some("main-queue"),
     },
     on_done=fn(d) { dev1.val = d },
@@ -1356,7 +1361,7 @@ test "js backend full operation surface" {
     descriptor=@gpu.RequestDeviceDescriptor::{
       label: "d2",
       required_features: @gpu.GpuFeatures::empty(),
-      required_limits: @gpu.GpuLimits::default(),
+      required_limits: Some(@gpu.GpuLimits::default()),
       default_queue_label: None,
     },
     on_done=fn(d) { dev2.val = d },

@@ -464,11 +464,11 @@ export const FIELD_TYPE_RULES = {
     test: 'RequestDeviceDescriptor::default has empty features; JS conversion emits requiredFeatures: []',
   },
   'GPUDeviceDescriptor.requiredLimits': {
-    type: 'GpuLimits',
-    canonicalization: 'Record<string, GPUSize64> represented by structured GpuLimits and serialized via js_limits',
-    mbDefault: 'GpuLimits::default()',
-    webgpuDefault: 'the WebGPU default limit values',
-    test: 'RequestDeviceDescriptor::default uses GpuLimits::default; JS optional-limit omission is covered',
+    type: 'GpuLimits?',
+    canonicalization: 'Optional Record<string, GPUSize64>; Some(GpuLimits) serialized via js_limits, None omits requiredLimits so the browser default limits apply',
+    mbDefault: 'None',
+    webgpuDefault: 'undefined (no requiredLimits object requested)',
+    test: 'RequestDeviceDescriptor::default has required_limits None; JS conversion omits requiredLimits unless Some and serializes Some fields',
   },
   'GPUDeviceDescriptor.defaultQueue': {
     field: 'default_queue_label',

@@ -200,7 +200,11 @@ fn js_request_device_descriptor(
       @mjs.JsValue::from_string,
     ),
   )
-  set_val(o, "requiredLimits", js_limits(d.required_limits))
+  set_if_some(
+    o,
+    "requiredLimits",
+    map_opt(d.required_limits, fn(v : @gpu.GpuLimits) { js_limits(v) }),
+  )
   set_if_some(o, "defaultQueue", opt_queue_descriptor(d.default_queue_label))
   o
 }

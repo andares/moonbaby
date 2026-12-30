@@ -259,7 +259,9 @@ test "optional device features requested opportunistically per adapter support" 
     m1
     .log()
     .contains(
-      "adapter_request_device(label=,features=" + opt_all.to_string() + ")|",
+      "adapter_request_device(label=,features=" +
+      opt_all.to_string() +
+      ",limits=default)|",
     ),
   )
 
@@ -272,14 +274,18 @@ test "optional device features requested opportunistically per adapter support" 
     .contains(
       "adapter_request_device(label=,features=" +
       @gpu.FEATURE_TIMESTAMP_QUERY.to_string() +
-      ")|",
+      ",limits=default)|",
     ),
   )
 
   let m3 = @mock.MockBackend::new()
   m3.set_features(@gpu.GpuFeatures::empty())
   ignore(make_engine(m3))
-  assert_true(m3.log().contains("adapter_request_device(label=,features=0)|"))
+  assert_true(
+    m3
+    .log()
+    .contains("adapter_request_device(label=,features=0,limits=default)|"),
+  )
 }
 
 ///|

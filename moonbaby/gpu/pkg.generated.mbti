@@ -992,7 +992,7 @@ pub fn RequestAdapterOptions::default() -> Self
 pub(all) struct RequestDeviceDescriptor {
   label : String
   required_features : GpuFeatures
-  required_limits : GpuLimits
+  required_limits : GpuLimits?
   default_queue_label : String?
 }
 pub fn RequestDeviceDescriptor::default() -> Self

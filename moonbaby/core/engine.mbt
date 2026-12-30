@@ -140,8 +140,11 @@ pub fn RenderingContext::dispose(self : RenderingContext) -> Unit {
 
 ///|
 /// Builds the upstream `OPTIONAL_DEVICE_FEATURES` request descriptor:
-/// each optional feature is requested only when the adapter supports it,
-/// and required limits never exceed adapter limits.
+/// each optional feature is requested only when the adapter supports it.
+/// `required_limits` stays `None`: upstream's default `createDevice` also
+/// passes no `requiredLimits`, and serializing `adapter.limits()` wholesale
+/// would send newer limit names (e.g. `maxImmediateSize`) to older browsers
+/// whose `requiredLimits` validation rejects unknown keys.
 fn optional_device_descriptor(
   adapter : @gpu.Adapter,
 ) -> @gpu.RequestDeviceDescriptor {
@@ -163,7 +166,7 @@ fn optional_device_descriptor(
   @gpu.RequestDeviceDescriptor::{
     label: "",
     required_features: chosen,
-    required_limits: adapter.limits(),
+    required_limits: None,
     default_queue_label: None,
   }
 }

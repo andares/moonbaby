@@ -1,6 +1,8 @@
 # Demo list
 
 > Every `demo/<name>/moon.mod` must have a row in the table below (checked by `tools/ci.sh`). Demos are pure MoonBit: each builds to an ESM bundle plus `index.html`, served with `tools/build_demo_site.sh` → `python3 -m http.server -d _site`.
+>
+> Demos are showcases of code usage and visual effect (AGENTS.md hard rule 13). Normal visits do not read back the swapchain every frame: the HUD samples `capture_screenshot` once at startup and once after user input settles. `?probe=1` enables the test-only CI probe (per-frame capture for the DOM pixel/hash/seq contract); `tools/check_demo.sh` always opens demo URLs with `?probe=1`.
 
 | Demo | Stage | Capabilities | Screenshot | Run |
 | --- | --- | --- | --- | --- |

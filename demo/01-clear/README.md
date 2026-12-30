@@ -20,7 +20,7 @@ python3 -m http.server -d _site 8080
 # open http://localhost:8080/01-clear/
 ```
 
-Drag with the left mouse button to orbit, use the mouse wheel to zoom. The HUD in the top-left corner shows live readback values from the swapchain.
+Drag with the left mouse button to orbit, use the mouse wheel to zoom. The HUD in the top-left corner shows readback values from the swapchain, sampled once at startup and once after input settles (add `?probe=1` for the CI probe, which captures every frame).
 
 ## DOM contract (used by automated checks)
 

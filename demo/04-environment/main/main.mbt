@@ -17,6 +17,11 @@
 //   decoder default caps and `forceRGBA` uploads, plus a real decode-failure
 //   retry; reports actual transcoder, GPU format and mip count and uses only
 //   self-hosted decoder/WASM assets.
+//
+// Screenshot readback: normal visits sample the HUD at startup and once after
+// each input settles; `?probe=1` (used by `tools/check_demo.sh`) captures every
+// frame so the DOM contract (`#demo04-status`, `#demo04-hash`, `#demo04-seq`)
+// follows input deterministically.
 
 ///|
 extern "js" fn set_text(id : String, text : String) -> Unit =
@@ -47,6 +52,28 @@ extern "js" fn apply_control_visibility(mode : String) -> Unit =
 
 ///|
 extern "js" fn query_param(key : String) -> String = "(k) => new URLSearchParams(globalThis.location.search).get(k) || ''"
+
+///|
+/// Marks the HUD readback dirty on real user input (normal mode only).
+extern "js" fn on_demo_interaction(cb : () -> Unit) -> Unit =
+  #|(cb) => {
+  #|  const mark = () => cb();
+  #|  globalThis.addEventListener('pointerdown', mark, { passive: true });
+  #|  globalThis.addEventListener('pointermove', (e) => { if (e.buttons !== 0 || e.pointerType === 'touch') cb(); }, { passive: true });
+  #|  globalThis.addEventListener('pointerup', mark, { passive: true });
+  #|  globalThis.addEventListener('pointercancel', mark, { passive: true });
+  #|  globalThis.addEventListener('wheel', mark, { passive: true });
+  #|  globalThis.addEventListener('input', mark, { passive: true });
+  #|  globalThis.addEventListener('change', mark, { passive: true });
+  #|  globalThis.addEventListener('click', mark, { passive: true });
+  #|  globalThis.addEventListener('keydown', mark, { passive: true });
+  #|  globalThis.addEventListener('resize', mark, { passive: true });
+  #|}
+
+///|
+/// Normal-mode readback waits this many frames after the last input before
+/// sampling the frame (probe mode ignores it and captures every frame).
+const CAPTURE_SETTLE_FRAMES : Int32 = 10
 
 ///|
 extern "js" fn bind_slider(id : String, cb : (Double) -> Unit) -> Unit =
@@ -210,115 +237,137 @@ fn attach_screenshot_loop(
   is_hdr : Bool,
   is_ktx : Bool,
 ) -> Unit {
+  // Probe mode (`?probe=1`) is the headless CI contract and captures every
+  // frame; normal mode captures the first frame, then once after each input
+  // settles, so the showcase stays at full frame rate.
+  let probe = query_param("probe") == "1"
   let capture_pending = Ref::{ val: false, }
+  let capture_dirty = Ref::{ val: true, }
+  let idle_frames = Ref::{ val: CAPTURE_SETTLE_FRAMES, }
+  if !probe {
+    on_demo_interaction(fn() {
+      capture_dirty.val = true
+      idle_frames.val = 0
+    })
+  }
   let sep_checked = Ref::{ val: false, }
   let capture_seq : Ref[Int32] = { val: 0, }
   let surface = engine.surfaces[0]
   @core.on_before_render(scene, fn(_delta) {
-    if !capture_pending.val {
-      capture_pending.val = true
-      @core.capture_screenshot(
-        surface,
-        on_done=fn(shot) {
-          capture_pending.val = false
-          let width = shot.width
-          let height = shot.height
-          let (px, py) = project_point(
-            camera,
-            width,
-            height,
-            pixel_pos.0,
-            pixel_pos.1,
-            pixel_pos.2,
-          )
-          let (sx, sy) = project_point(
-            camera,
-            width,
-            height,
-            smooth_pos.0,
-            smooth_pos.1,
-            smooth_pos.2,
-          )
-          let (rx, ry) = project_point(
-            camera,
-            width,
-            height,
-            rough_pos.0,
-            rough_pos.1,
-            rough_pos.2,
-          )
-          if !sep_checked.val {
-            sep_checked.val = true
-            let ddx = (sx - rx).to_double()
-            let ddy = (sy - ry).to_double()
-            let dist = (ddx * ddx + ddy * ddy).sqrt()
-            if dist < 60.0 {
-              fail(
-                "sphere sample positions too close on screen (dist=" +
-                dist.to_string() +
-                ")",
-              )
-              return
-            }
-          }
-          let (cx, cy) = project_point(
-            camera,
-            width,
-            height,
-            composite_pos.0,
-            composite_pos.1,
-            composite_pos.2,
-          )
-          set_text(PIXEL_ID, pixel_at(shot.data, width, height, px, py))
-          set_text(CORNER_ID, pixel_at(shot.data, width, height, 0, 0))
-          set_text(SMOOTH_ID, pixel_at(shot.data, width, height, sx, sy))
-          set_text(ROUGH_ID, pixel_at(shot.data, width, height, rx, ry))
-          set_text(COMPOSITE_ID, pixel_at(shot.data, width, height, cx, cy))
-          let sky_hash = fnv1a_prefix(
-            shot.data,
-            width * (height * 15 / 100) * 4,
-          )
-          set_text(SKY_ID, sky_hash)
-          if is_hdr {
-            set_text(
-              "demo04-gpu",
-              "sky_hash=" +
-              sky_hash +
-              ",smooth=" +
-              pixel_at(shot.data, width, height, sx, sy) +
-              ",rough=" +
-              pixel_at(shot.data, width, height, rx, ry),
-            )
-          }
-          set_text(HASH_ID, fnv1a_hex(shot.data))
-          if is_ktx {
-            let mut bright = 0
-            let mut idx = 0
-            while idx < shot.data.length() {
-              let r = shot.data[idx].to_int()
-              let g = shot.data[idx + 1].to_int()
-              let b = shot.data[idx + 2].to_int()
-              if r + g + b > 90 {
-                bright += 1
-              }
-              idx += 4
-            }
-            set_text("demo04-gpu", "bright_px=" + bright.to_string())
-          }
-          if pending_checks.val == 0 {
-            set_text(STATUS_ID, ok_text)
-          }
-          // Monotonic commit barrier: written LAST so any reader observing a given
-          // seq sees all screenshot fields above from that same capture.
-          capture_seq.val = capture_seq.val + 1
-          set_text("demo04-seq", capture_seq.val.to_string())
-        },
-        on_error=fn(err) {
-          capture_pending.val = false
-          fail(@core.decode_error(err))
-        },
-      )
+    if capture_pending.val {
+      return
     }
+    if !probe {
+      if !capture_dirty.val {
+        return
+      }
+      if idle_frames.val < CAPTURE_SETTLE_FRAMES {
+        idle_frames.val = idle_frames.val + 1
+        if idle_frames.val < CAPTURE_SETTLE_FRAMES {
+          return
+        }
+      }
+      capture_dirty.val = false
+    }
+    capture_pending.val = true
+    @core.capture_screenshot(
+      surface,
+      on_done=fn(shot) {
+        capture_pending.val = false
+        let width = shot.width
+        let height = shot.height
+        let (px, py) = project_point(
+          camera,
+          width,
+          height,
+          pixel_pos.0,
+          pixel_pos.1,
+          pixel_pos.2,
+        )
+        let (sx, sy) = project_point(
+          camera,
+          width,
+          height,
+          smooth_pos.0,
+          smooth_pos.1,
+          smooth_pos.2,
+        )
+        let (rx, ry) = project_point(
+          camera,
+          width,
+          height,
+          rough_pos.0,
+          rough_pos.1,
+          rough_pos.2,
+        )
+        if !sep_checked.val {
+          sep_checked.val = true
+          let ddx = (sx - rx).to_double()
+          let ddy = (sy - ry).to_double()
+          let dist = (ddx * ddx + ddy * ddy).sqrt()
+          if dist < 60.0 {
+            fail(
+              "sphere sample positions too close on screen (dist=" +
+              dist.to_string() +
+              ")",
+            )
+            return
+          }
+        }
+        let (cx, cy) = project_point(
+          camera,
+          width,
+          height,
+          composite_pos.0,
+          composite_pos.1,
+          composite_pos.2,
+        )
+        set_text(PIXEL_ID, pixel_at(shot.data, width, height, px, py))
+        set_text(CORNER_ID, pixel_at(shot.data, width, height, 0, 0))
+        set_text(SMOOTH_ID, pixel_at(shot.data, width, height, sx, sy))
+        set_text(ROUGH_ID, pixel_at(shot.data, width, height, rx, ry))
+        set_text(COMPOSITE_ID, pixel_at(shot.data, width, height, cx, cy))
+        let sky_hash = fnv1a_prefix(shot.data, width * (height * 15 / 100) * 4)
+        set_text(SKY_ID, sky_hash)
+        if is_hdr {
+          set_text(
+            "demo04-gpu",
+            "sky_hash=" +
+            sky_hash +
+            ",smooth=" +
+            pixel_at(shot.data, width, height, sx, sy) +
+            ",rough=" +
+            pixel_at(shot.data, width, height, rx, ry),
+          )
+        }
+        set_text(HASH_ID, fnv1a_hex(shot.data))
+        if is_ktx {
+          let mut bright = 0
+          let mut idx = 0
+          while idx < shot.data.length() {
+            let r = shot.data[idx].to_int()
+            let g = shot.data[idx + 1].to_int()
+            let b = shot.data[idx + 2].to_int()
+            if r + g + b > 90 {
+              bright += 1
+            }
+            idx += 4
+          }
+          set_text("demo04-gpu", "bright_px=" + bright.to_string())
+        }
+        if pending_checks.val == 0 {
+          set_text(STATUS_ID, ok_text)
+        }
+        // Monotonic commit barrier: written LAST so any reader observing a given
+        // seq sees all screenshot fields above from that same capture.
+        capture_seq.val = capture_seq.val + 1
+        set_text("demo04-seq", capture_seq.val.to_string())
+      },
+      on_error=fn(err) {
+        capture_pending.val = false
+        fail(@core.decode_error(err))
+      },
+    )
   })
 }
 
@@ -897,6 +946,7 @@ pub fn run_demo() -> Unit {
     Some(canvas) =>
       @web.create_engine(
         canvas,
+        options=@core.SurfaceOptions::new(max_device_pixel_ratio=2.0),
         on_done=fn(engine) { start_demo_by_mode(engine, canvas) },
         on_error=fn(err) { fail(@core.decode_error(err)) },
       )
