@@ -289,12 +289,24 @@ test "extract_primitive and build_gltf_asset interleave all six float attributes
   assert_true(p.interleave_uv2 is Some(_))
   assert_true(p.interleave_color is Some(_))
   assert_eq(p.interleave_color.unwrap().offset, 56)
-  assert_eq(p.colors.unwrap().length(), 12)
+  // Raw interleaved attributes stay as raw GPU sources without eager CPU
+  // de-stride copies; the color wrapper is present but has no CPU array.
+  assert_eq(p.colors.unwrap().length(), 0)
+  assert_eq(p.positions.length(), 0)
+  assert_eq(p.normals.length(), 0)
+  assert_eq(p.uvs.length(), 0)
+  assert_eq(p.tangents.unwrap().length(), 0)
+  assert_eq(p.uvs2.unwrap().length(), 0)
 
   let engine = wba_engine()
   let container = wgi_try(() => build_gltf_asset(engine, doc, Map([]), Map([])))
   let meshes = @core.get_container_meshes(container)
   assert_eq(meshes.length(), 4)
+  // Bounds are scanned from raw strided bytes even though no CPU positions
+  // were materialized.
+  assert_eq(meshes[0].bound_min, Some((0.0, 1.0, 2.0)))
+  assert_eq(meshes[0].bound_max, Some((20.0, 21.0, 22.0)))
+  assert_eq(meshes[0].gpu.vertex_count, 3)
   let b0 = meshes[0].gpu.positions
   let b1 = meshes[1].gpu.positions
   assert_true(physical_equal(b0, b1))
@@ -349,4 +361,22 @@ test "extract_primitive and build_gltf_asset interleave all six float attributes
     Bytes::make(20, b'\x00'),
   )
   assert_true(interleave_source(tight_offset, 0, true) is None)
+}
+
+///|
+test "missing NORMAL materializes positions only for generated normals" {
+  let vertices = [
+    0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0,
+  ]
+  let doc = wb_glb(
+    "{\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}]," +
+    "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}]," +
+    "\"bufferViews\":[{\"byteLength\":60,\"byteStride\":24},{\"byteOffset\":60,\"byteLength\":6}]}",
+    wgi_concat([wb_f32b(vertices), wgi_u16b([0, 1, 2])]),
+  )
+  let p = wgi_try(() => extract_scene_primitives(doc))[0]
+  assert_true(p.interleave_position is Some(_))
+  assert_eq(p.positions.length(), 0)
+  assert_eq(p.normals.length(), 9)
+  assert_true(p.flat_normal)
 }

@@ -274,85 +274,122 @@ pub fn extract_primitive(
 ) -> GltfPrimitiveData raise GltfError {
   let attrs = required_obj(primitive, "attributes")
   let pos_index = required_index(attrs, "POSITION")
-  let pos_vals = accessor_values_checked(doc, pos_index, 3, true)
-  let vertex_count = pos_vals.count
-  let positions = pos_vals.values
+  let pos_meta = accessor_meta(doc, pos_index)
+  let vertex_count = accessor_count_of(pos_meta)
+  let interleave_position = interleave_source(doc, pos_index, true)
+  // True GPU interleave does not eagerly de-stride CPU attribute arrays. Only
+  // tight fallbacks and generated normals require materialized values.
+  let positions = if interleave_position is Some(_) {
+    FixedArray::make(0, 0.0)
+  } else {
+    accessor_values_checked(doc, pos_index, 3, true).values
+  }
   let topology = primitive_topology(primitive)
   let (indices, index_format) = read_indices(doc, primitive, vertex_count)
   let normal_opt = field_index_opt(attrs, "NORMAL")
   let (normals, flat_normal, interleave_normal) = match normal_opt {
     Some(n_idx) => {
-      let n_vals = accessor_values_checked(doc, n_idx, 3, true)
-      if n_vals.count != vertex_count {
+      let n_meta = accessor_meta(doc, n_idx)
+      if accessor_count_of(n_meta) != vertex_count {
         raise gltf_fail("glTF: NORMAL count does not match POSITION")
       }
-      (n_vals.values, false, interleave_source(doc, n_idx, true))
+      let raw = interleave_source(doc, n_idx, true)
+      let values = if raw is Some(_) {
+        FixedArray::make(0, 0.0)
+      } else {
+        accessor_values_checked(doc, n_idx, 3, true).values
+      }
+      (values, false, raw)
     }
-    None =>
-      (compute_smooth_normals(positions, indices, vertex_count), true, None)
+    None => {
+      let pos_values = if positions.length() > 0 {
+        positions
+      } else {
+        accessor_values_checked(doc, pos_index, 3, true).values
+      }
+      (compute_smooth_normals(pos_values, indices, vertex_count), true, None)
+    }
   }
   let (uvs, interleave_uv) = match field_index_opt(attrs, "TEXCOORD_0") {
     Some(u_idx) => {
-      let u_vals = accessor_values_checked(doc, u_idx, 2, false)
-      if u_vals.count != vertex_count {
+      let u_meta = accessor_meta(doc, u_idx)
+      if accessor_count_of(u_meta) != vertex_count {
         raise gltf_fail("glTF: TEXCOORD_0 count does not match POSITION")
       }
-      (
-        normalize_uv_values(u_vals),
-        if u_vals.component_type == 5126 {
-          interleave_source(doc, u_idx, true)
-        } else {
-          None
-        },
-      )
+      let raw = if accessor_component_type_of(u_meta) == 5126 {
+        interleave_source(doc, u_idx, true)
+      } else {
+        None
+      }
+      let values = if raw is Some(_) {
+        FixedArray::make(0, 0.0)
+      } else {
+        normalize_uv_values(accessor_values_checked(doc, u_idx, 2, false))
+      }
+      (values, raw)
     }
     None => (FixedArray::make(vertex_count * 2, 0.0), None)
   }
   let (uvs2, interleave_uv2) = match field_index_opt(attrs, "TEXCOORD_1") {
     Some(u_idx) => {
-      let u_vals = accessor_values_checked(doc, u_idx, 2, false)
-      if u_vals.count != vertex_count {
+      let u_meta = accessor_meta(doc, u_idx)
+      if accessor_count_of(u_meta) != vertex_count {
         raise gltf_fail("glTF: TEXCOORD_1 count does not match POSITION")
       }
-      (
-        Some(normalize_uv_values(u_vals)),
-        if u_vals.component_type == 5126 {
-          interleave_source(doc, u_idx, true)
-        } else {
-          None
-        },
-      )
+      let raw = if accessor_component_type_of(u_meta) == 5126 {
+        interleave_source(doc, u_idx, true)
+      } else {
+        None
+      }
+      let values = if raw is Some(_) {
+        Some(FixedArray::make(0, 0.0))
+      } else {
+        Some(normalize_uv_values(accessor_values_checked(doc, u_idx, 2, false)))
+      }
+      (values, raw)
     }
     None => (None, None)
   }
   let (tangents, interleave_tangent) = match field_index_opt(attrs, "TANGENT") {
     Some(t_idx) => {
-      let t_vals = accessor_values_checked(doc, t_idx, 4, true)
-      if t_vals.count != vertex_count {
+      let t_meta = accessor_meta(doc, t_idx)
+      if accessor_count_of(t_meta) != vertex_count {
         raise gltf_fail("glTF: TANGENT count does not match POSITION")
       }
-      (Some(t_vals.values), interleave_source(doc, t_idx, true))
+      let raw = interleave_source(doc, t_idx, true)
+      let values = if raw is Some(_) {
+        Some(FixedArray::make(0, 0.0))
+      } else {
+        Some(accessor_values_checked(doc, t_idx, 4, true).values)
+      }
+      (values, raw)
     }
     None => (None, None)
   }
   let (colors, interleave_color) = match field_index_opt(attrs, "COLOR_0") {
     Some(c_idx) => {
-      let c_vals = resolve_accessor(doc, c_idx)
-      if c_vals.count != vertex_count {
+      let c_meta = accessor_meta(doc, c_idx)
+      if accessor_count_of(c_meta) != vertex_count {
         raise gltf_fail("glTF: COLOR_0 count does not match POSITION")
       }
+      let component_type = accessor_component_type_of(c_meta)
+      let components = accessor_components_of(c_meta)
       // Only VEC4 float32 color can be read directly as float32x4 from the
       // interleaved stride; VEC3 or normalized integer colors are converted.
-      let inter = if c_vals.component_type == 5126 && c_vals.components == 4 {
+      let raw = if component_type == 5126 && components == 4 {
         interleave_source(doc, c_idx, true)
       } else {
         None
       }
-      (Some(normalize_color_values(c_vals)), inter)
+      let values = if raw is Some(_) {
+        Some(FixedArray::make(0, 0.0))
+      } else {
+        Some(normalize_color_values(resolve_accessor(doc, c_idx)))
+      }
+      (values, raw)
     }
     None => (None, None)
   }
-  let interleave_position = interleave_source(doc, pos_index, true)
   {
     node_index,
     mesh_index,

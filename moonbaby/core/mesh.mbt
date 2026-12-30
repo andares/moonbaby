@@ -188,6 +188,54 @@ fn create_index_buffer_bytes(
 }
 
 ///|
+fn read_interleaved_f32(data : Bytes, offset : Int32) -> Double {
+  let raw = data[offset].to_int().to_int64() |
+    (data[offset + 1].to_int().to_int64() << 8) |
+    (data[offset + 2].to_int().to_int64() << 16) |
+    (data[offset + 3].to_int().to_int64() << 24)
+  @float.Float::reinterpret_from_uint(raw.reinterpret_as_uint64().to_uint()).to_double()
+}
+
+///|
+/// Scans object-local POSITION bounds directly from an interleaved bufferView,
+/// avoiding an eager CPU de-stride copy solely for AABB generation.
+fn compute_interleaved_aabb(
+  source : InterleavedAttributeSource,
+) -> (@math.Vec3Tuple, @math.Vec3Tuple) {
+  let stride = source.stride.to_int()
+  let count = source.data.length() / stride
+  let mut min = (@double.infinity, @double.infinity, @double.infinity)
+  let mut max = (
+    @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
+  )
+  for vertex in 0..<count {
+    let base = vertex * stride + source.offset.to_int()
+    let x = read_interleaved_f32(source.data, base)
+    let y = read_interleaved_f32(source.data, base + 4)
+    let z = read_interleaved_f32(source.data, base + 8)
+    if x < min.0 {
+      min = (x, min.1, min.2)
+    }
+    if y < min.1 {
+      min = (min.0, y, min.2)
+    }
+    if z < min.2 {
+      min = (min.0, min.1, z)
+    }
+    if x > max.0 {
+      max = (x, max.1, max.2)
+    }
+    if y > max.1 {
+      max = (max.0, y, max.2)
+    }
+    if z > max.2 {
+      max = (max.0, max.1, z)
+    }
+  }
+  (min, max)
+}
+
+///|
 /// Uploads geometry to GPU buffers and returns a shareable geometry owner.
 pub fn create_mesh_geometry(
   engine : EngineContext,
@@ -271,7 +319,14 @@ pub fn create_mesh_geometry(
     uv_values,
     name + "-uvs",
   )
-  let vertex_count = spec.positions.length() / 3
+  let vertex_count = if spec.positions.length() > 0 {
+    spec.positions.length() / 3
+  } else {
+    match spec.interleave_position {
+      Some(source) => source.data.length() / source.stride.to_int()
+      None => 0
+    }
+  }
   let has_uvs = spec.uvs.length() > 0 || spec.interleave_uv is Some(_)
   let uvs_buffer = match uv_buf_opt {
     Some(b) => b
@@ -345,7 +400,18 @@ pub fn create_mesh_geometry(
     spec.index_format,
     name + "-indices",
   )
-  let (min, max) = @math.compute_aabb(spec.positions)
+  let (min, max) = if spec.positions.length() > 0 {
+    @math.compute_aabb(spec.positions)
+  } else {
+    match spec.interleave_position {
+      Some(source) => compute_interleaved_aabb(source)
+      None =>
+        (
+          (@double.infinity, @double.infinity, @double.infinity),
+          (@double.neg_infinity, @double.neg_infinity, @double.neg_infinity),
+        )
+    }
+  }
   let bound_min = if min.0.is_finite() { Some(min) } else { None }
   let bound_max = if min.0.is_finite() { Some(max) } else { None }
   {
