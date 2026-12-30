@@ -2,9 +2,10 @@
 # Checks one or more demos in headless Chrome (WebGPU on SwiftShader) via the
 # DevTools protocol.
 #
-#   tools/check_demo.sh                 # every registered demo (01..04 all modes)
+#   tools/check_demo.sh                 # every registered demo (01..05 all modes)
 #   tools/check_demo.sh 01-clear        # one demo
 #   tools/check_demo.sh 04-environment  # all 04-environment modes
+#   tools/check_demo.sh 05-gltf-viewer  # default + instancing modes
 #
 # Generic per page:
 #   1. #<prefix>-status reaches the case's OK text (fails fast on _FAIL).
@@ -52,7 +53,7 @@ fi
 
 demos=("$@")
 if [ "${#demos[@]}" -eq 0 ]; then
-  demos=(01-clear 02-lit-sphere 03-pbr-sphere 04-environment)
+  demos=(01-clear 02-lit-sphere 03-pbr-sphere 04-environment 05-gltf-viewer)
 fi
 
 export CHECK_DEMO_SITE_DIR="$site" CHECK_DEMO_CHROME_BIN="$chrome" CHECK_DEMO_SCREENSHOT="${DEMO_SCREENSHOT:-}"
@@ -78,6 +79,9 @@ const MIME = {
   '.png': 'image/png',
   '.hdr': 'image/vnd.radiance',
   '.env': 'application/octet-stream',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.bin': 'application/octet-stream',
 };
 
 const DEMOS = {
@@ -85,6 +89,7 @@ const DEMOS = {
   '02-lit-sphere': { prefix: 'demo02', ok: 'MOONBABY_DEMO02_OK' },
   '03-pbr-sphere': { prefix: 'demo03', ok: 'MOONBABY_DEMO03_OK' },
   '04-environment': { prefix: 'demo04', ok: 'MOONBABY_DEMO04_OK' },
+  '05-gltf-viewer': { prefix: 'demo05', ok: 'MOONBABY_DEMO05_OK' },
 };
 
 // `?probe=1` is the test-only screenshot probe: it makes a demo read back a
@@ -97,6 +102,11 @@ const DEMO04_CASES = [
   { label: '04-environment?mode=standard', sub: 'standard', urlPath: '/04-environment/?mode=standard&probe=1', prefix: 'demo04', ok: 'MOONBABY_DEMO04_STD_OK', kind: 'standard', shot: false, netStrict: true },
   { label: '04-environment?mode=ktx', sub: 'ktx', urlPath: '/04-environment/?mode=ktx&probe=1', prefix: 'demo04', ok: 'MOONBABY_DEMO04_KTX_OK', kind: 'ktx', shot: false, netStrict: true },
   { label: '04-environment?mode=lighting', sub: 'lighting', urlPath: '/04-environment/?mode=lighting&probe=1', prefix: 'demo04', ok: 'MOONBABY_DEMO04_LIGHTING_OK', kind: 'lighting', shot: false, netStrict: true },
+];
+
+const DEMO05_CASES = [
+  { label: '05-gltf-viewer', sub: 'default', urlPath: '/05-gltf-viewer/?probe=1', prefix: 'demo05', ok: 'MOONBABY_DEMO05_OK', kind: 'gltf', shot: true, netStrict: true },
+  { label: '05-gltf-viewer?mode=instancing', sub: 'instancing', urlPath: '/05-gltf-viewer/?mode=instancing&probe=1', prefix: 'demo05', ok: 'MOONBABY_DEMO05_INSTANCING_OK', kind: 'instancing', shot: false, netStrict: true },
 ];
 
 let chrome = null;
@@ -131,6 +141,8 @@ async function main() {
     if (!DEMOS[name]) await fail(`unknown demo '${name}'`);
     if (name === '04-environment') {
       cases.push(...DEMO04_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
+    } else if (name === '05-gltf-viewer') {
+      cases.push(...DEMO05_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
     } else {
       const c = DEMOS[name];
       cases.push({ label: name, sub: '', urlPath: `/${name}/?probe=1`, prefix: c.prefix, ok: c.ok, kind: name, shot: true, netStrict: false });
@@ -294,6 +306,7 @@ async function main() {
         seq: t(${JSON.stringify(cfg.prefix + '-seq')}),
         info: t(${JSON.stringify(cfg.prefix + '-info')}),
         gpu: t(${JSON.stringify(cfg.prefix + '-gpu')}),
+        instances: t(${JSON.stringify(cfg.prefix + '-instances')}),
       });
     })()`).then((s) => { try { return JSON.parse(s); } catch (_) { return { status: 'NO_DOM' }; } });
 
@@ -457,6 +470,49 @@ async function main() {
       // (uncompressed RGBA8 path) must render the same colour on their spheres:
       if (maxDiff(state.smooth, state.rough) > 2) await fail(`${cfg.label}: default caps (${state.smooth}) and forceRGBA (${state.rough}) KTX2 renders differ`);
       console.log(`check_demo: ${cfg.label} real KTX2 decoder paths verified: ${info}; ${state.gpu}, pixel=${state.pixel}`);
+    }
+
+    if (cfg.kind === 'gltf') {
+      const info = String(state.info || '');
+      if (!info.includes('vertices=3575') || !info.includes('indices=18108') || !info.includes('textures=4')) {
+        await fail(`${cfg.label}: BoomBox stats mismatch (${info})`);
+      }
+      if (String(state.instances || '') !== '1') await fail(`${cfg.label}: default instances must be 1 (${state.instances})`);
+      if (!/^[0-9a-f]{8}$/.test(String(state.hash || ''))) await fail(`${cfg.label}: invalid hash (${state.hash})`);
+      console.log(`check_demo: ${cfg.label} BoomBox glTF loaded (${info})`);
+    }
+
+    if (cfg.kind === 'instancing') {
+      let cur = await waitFreshCaptures(2);
+      if (!String(cur.instances || '').includes('gltf=9') || !String(cur.instances || '').includes('pbr=4') || !String(cur.instances || '').includes('std=4')) {
+        await fail(`${cfg.label}: instancing initial summary wrong (${cur.instances})`);
+      }
+      const baseHash = cur.hash;
+      await evalText(`(() => { document.getElementById('demo05-edit').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(2);
+      if (!String(cur.instances || '').includes('edited')) await fail(`${cfg.label}: edit control did not mark edited (${cur.instances})`);
+      if (cur.hash === baseHash) await fail(`${cfg.label}: edit control did not change frame hash`);
+      await evalText(`(() => { document.getElementById('demo05-remove').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(2);
+      if (!String(cur.instances || '').includes('removed') || !String(cur.instances || '').includes('pbr=3')) {
+        await fail(`${cfg.label}: remove control did not shrink instances (${cur.instances})`);
+      }
+      await evalText(`(() => { document.getElementById('demo05-remove').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(2);
+      if (String(cur.instances || '').includes('removed') || !String(cur.instances || '').includes('pbr=4')) {
+        await fail(`${cfg.label}: re-add control did not restore instances (${cur.instances})`);
+      }
+      await evalText(`(() => { document.getElementById('demo05-count').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(2);
+      if (!String(cur.instances || '').includes('pbr=0') || !String(cur.instances || '').includes('std=0')) {
+        await fail(`${cfg.label}: count zero control did not hide instances (${cur.instances})`);
+      }
+      await evalText(`(() => { document.getElementById('demo05-count').click(); return 'clicked'; })()`);
+      cur = await waitFreshCaptures(2);
+      if (!String(cur.instances || '').includes('pbr=4') || !String(cur.instances || '').includes('std=4')) {
+        await fail(`${cfg.label}: count restore control did not restore instances (${cur.instances})`);
+      }
+      console.log(`check_demo: ${cfg.label} EXT + manual thin instances controls verified (${cur.instances})`);
     }
 
     if (cfg.netStrict) {

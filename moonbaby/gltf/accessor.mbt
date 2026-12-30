@@ -1,0 +1,239 @@
+// glTF accessor resolution and sparse materialization (pure).
+
+///|
+pub(all) struct AccessorValues {
+  values : FixedArray[Double]
+  count : Int32
+  components : Int32
+  component_type : Int32
+  normalized : Bool
+}
+
+///|
+pub(all) struct GltfInterleaveSource {
+  buffer_view : Int32
+  stride : Int32
+  offset : Int32
+  component_type : Int32
+  components : Int32
+  count : Int32
+  slice : Bytes
+}
+
+///|
+fn gltf_accessor_components(type_name : String) -> Int32 raise GltfError {
+  match type_name {
+    "SCALAR" => 1
+    "VEC2" => 2
+    "VEC3" => 3
+    "VEC4" | "MAT2" => 4
+    "MAT3" => 9
+    "MAT4" => 16
+    _ => raise gltf_fail("glTF: unknown accessor type " + type_name)
+  }
+}
+
+///|
+fn component_size(component_type : Int32) -> Int32 raise GltfError {
+  match component_type {
+    5120 | 5121 => 1
+    5122 | 5123 => 2
+    5125 | 5126 => 4
+    _ =>
+      raise gltf_fail(
+        "Unsupported component type: " + component_type.to_string(),
+      )
+  }
+}
+
+///|
+fn read_component_checked(
+  bytes : Bytes,
+  off : Int32,
+  component_type : Int32,
+  what : String,
+) -> Double raise GltfError {
+  let size = component_size(component_type)
+  if off < 0 || off + size > bytes.length() {
+    raise gltf_fail("glTF: " + what + " out of bounds")
+  }
+  match component_type {
+    5120 => {
+      let raw = bytes[off].to_int()
+      if raw >= 128 {
+        (raw - 256).to_double()
+      } else {
+        raw.to_double()
+      }
+    }
+    5121 => bytes[off].to_int().to_double()
+    5122 => read_le_i16(bytes, off).to_double()
+    5123 => read_le_u16(bytes, off).to_double()
+    5125 => read_le_u32(bytes, off).to_double()
+    _ => read_le_f32(bytes, off)
+  }
+}
+
+///|
+fn accessor_meta(
+  doc : GltfDocument,
+  accessor_idx : Int32,
+) -> Map[String, Json] raise GltfError {
+  json_entry_obj(doc, "accessors", accessor_idx)
+}
+
+///|
+fn accessor_components_of(meta : Map[String, Json]) -> Int32 raise GltfError {
+  let type_name = match field_str_opt(meta, "type") {
+    Some(t) => t
+    None => raise gltf_fail("glTF: accessor missing type")
+  }
+  gltf_accessor_components(type_name)
+}
+
+///|
+fn accessor_component_type_of(
+  meta : Map[String, Json],
+) -> Int32 raise GltfError {
+  match meta.get("componentType") {
+    Some(v) => as_int(v, "accessor.componentType")
+    None => raise gltf_fail("glTF: accessor missing componentType")
+  }
+}
+
+///|
+fn accessor_count_of(meta : Map[String, Json]) -> Int32 raise GltfError {
+  match meta.get("count") {
+    Some(v) => as_int(v, "accessor.count")
+    None => raise gltf_fail("glTF: accessor missing count")
+  }
+}
+
+///|
+/// Resolves one accessor to raw (unnormalized) numeric components. A sparse
+/// accessor is materialized into a fresh tightly packed value array.
+pub fn resolve_accessor(
+  doc : GltfDocument,
+  accessor_idx : Int32,
+) -> AccessorValues raise GltfError {
+  let meta = accessor_meta(doc, accessor_idx)
+  let components = accessor_components_of(meta)
+  let component_type = accessor_component_type_of(meta)
+  let count = accessor_count_of(meta)
+  let normalized = field_bool_opt(meta, "normalized").unwrap_or(false)
+  let values = FixedArray::make(count * components, 0.0)
+  match field_index_opt(meta, "bufferView") {
+    Some(bv_idx) => {
+      let (slice, _, _, stride_raw) = buffer_view_bytes(doc, bv_idx)
+      let elem_bytes = components * component_size(component_type)
+      let stride = if stride_raw == 0 { elem_bytes } else { stride_raw }
+      if stride < elem_bytes {
+        raise gltf_fail("glTF: accessor byteStride smaller than element size")
+      }
+      let acc_offset = field_int_opt(meta, "byteOffset").unwrap_or(0)
+      for i in 0..<count {
+        let row = acc_offset + i * stride
+        for c in 0..<components {
+          values[i * components + c] = read_component_checked(
+            slice,
+            row + c * component_size(component_type),
+            component_type,
+            "accessor value",
+          )
+        }
+      }
+    }
+    None => ()
+  }
+  match field_obj_opt(meta, "sparse") {
+    Some(sparse) => {
+      let sparse_count = required_index(sparse, "count")
+      let indices_obj = required_obj(sparse, "indices")
+      let values_obj = required_obj(sparse, "values")
+      let idx_bv_idx = required_index(indices_obj, "bufferView")
+      let (idx_slice, _, _, _) = buffer_view_bytes(doc, idx_bv_idx)
+      let idx_offset = field_int_opt(indices_obj, "byteOffset").unwrap_or(0)
+      let idx_type = match indices_obj.get("componentType") {
+        Some(v) => as_int(v, "sparse.indices.componentType")
+        None =>
+          raise gltf_fail("glTF sparse: indices.componentType is required")
+      }
+      let val_bv_idx = required_index(values_obj, "bufferView")
+      let (val_slice, _, _, _) = buffer_view_bytes(doc, val_bv_idx)
+      let val_offset = field_int_opt(values_obj, "byteOffset").unwrap_or(0)
+      let idx_bytes = component_size(idx_type)
+      for e in 0..<sparse_count {
+        let target_d = read_component_checked(
+          idx_slice,
+          idx_offset + e * idx_bytes,
+          idx_type,
+          "sparse index",
+        )
+        if target_d < 0.0 || target_d >= count.to_double() {
+          raise gltf_fail(
+            "glTF sparse: index " +
+            target_d.to_int().to_string() +
+            " out of range for accessor of count " +
+            count.to_string(),
+          )
+        }
+        let target = target_d.to_int()
+        for c in 0..<components {
+          values[target * components + c] = read_component_checked(
+            val_slice,
+            val_offset + (e * components + c) * component_size(component_type),
+            component_type,
+            "sparse value",
+          )
+        }
+      }
+    }
+    None => ()
+  }
+  { values, count, components, component_type, normalized, }
+}
+
+///|
+/// Returns true when the accessor is a genuine GPU-interleave candidate: it
+/// has no sparse override, its bufferView stride exceeds the tight element
+/// size, and the attribute fits inside one stride.
+pub fn interleave_source(
+  doc : GltfDocument,
+  accessor_idx : Int32,
+  require_float : Bool,
+) -> GltfInterleaveSource? raise GltfError {
+  let meta = accessor_meta(doc, accessor_idx)
+  if meta.contains("sparse") {
+    return None
+  }
+  let bv_idx = match field_index_opt(meta, "bufferView") {
+    Some(v) => v
+    None => return None
+  }
+  let bv = json_entry_obj(doc, "bufferViews", bv_idx)
+  let stride = field_int_opt(bv, "byteStride").unwrap_or(0)
+  let components = accessor_components_of(meta)
+  let component_type = accessor_component_type_of(meta)
+  let elem_bytes = components * component_size(component_type)
+  if stride <= elem_bytes {
+    return None
+  }
+  if require_float && component_type != 5126 {
+    return None
+  }
+  let offset = field_int_opt(meta, "byteOffset").unwrap_or(0)
+  if offset < 0 || offset + elem_bytes > stride {
+    return None
+  }
+  let (slice, _, _, _) = buffer_view_bytes(doc, bv_idx)
+  let count = accessor_count_of(meta)
+  Some({
+    buffer_view: bv_idx,
+    stride,
+    offset,
+    component_type,
+    components,
+    count,
+    slice,
+  })
+}

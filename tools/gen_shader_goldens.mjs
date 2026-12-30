@@ -61,12 +61,18 @@ async function loadUpstream() {
   const ibl = await imp('material/pbr/fragments/ibl-fragment.js');
   const stdCube = await imp('material/standard/fragments/std-cube-reflection-fragment.js');
   const tm = await imp('material/pbr/tone-mapping.js');
+  const flatNormal = await imp('material/pbr/fragments/flat-normal-wgsl.js');
+  const tangentNormal = await imp('material/pbr/fragments/pbr-normal-tangent-wgsl.js');
+  const unlit = await imp('material/pbr/fragments/unlit-fragment.js');
+  const thinInstance = await imp('shader/fragments/thin-instance-fragment.js');
   pbrFlags._registerPbrExt(ibl.pbrExt);
+  pbrFlags._registerPbrExt(unlit.pbrExt);
   return {
     pkg, composer, ubo, roStorage, lightTypes,
     stdPipeline, stdFlags, stdUv,
     pbrCompose, pbrTemplateExt, pbrFlags, pbrMaterial,
     setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent, ibl, stdCube, tm,
+    flatNormal, tangentNormal, unlit, thinInstance,
   };
 }
 
@@ -298,7 +304,8 @@ function composeStandard(upstream, spec) {
     const fragments = [];
     if (spec.uvTransform) fragments.push(stdUv.stdUvTransformExt._frag(spec.features, 0, null));
     if (spec.cubeReflection) fragments.push(stdCube.createStdCubeReflectionFragment());
-    return stdPipeline.composeStandardShader(spec.features, 0, fragments, '', null, undefined);
+    if (spec.thinColor !== undefined) fragments.push(upstream.thinInstance.createThinInstanceFragment(spec.thinColor));
+    return stdPipeline.composeStandardShader(spec.features, spec.meshFeatures ?? 0, fragments, '', null, undefined);
   } finally {
     lightTypes.setMaxLights(16);
   }
@@ -367,7 +374,7 @@ export function pbrCaseSpecs() {
 }
 
 function composePbr(upstream, spec) {
-  const { pbrCompose, pbrTemplateExt, pbrFlags, setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent, lightTypes, pbrMaterial, tm } = upstream;
+  const { pbrCompose, pbrTemplateExt, pbrFlags, setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent, lightTypes, pbrMaterial, tm, flatNormal, tangentNormal, thinInstance } = upstream;
   const mat = spec.mat;
   if (spec.emissive) setEmissive.setPbrEmissive(mat, [0.25, 0.5, 0.75]);
   if (spec.alphaCutoff !== undefined) setAlphaCutoff.setPbrAlphaCutoff(mat, spec.alphaCutoff);
@@ -389,25 +396,25 @@ function composePbr(upstream, spec) {
       _fogHelper: '',
       _fogBlock: '',
       _createPbrTemplateExt: pbrTemplateExt.createPbrTemplateExt,
-      _flatNormalWgsl: '',
-      _tangentNormal: undefined,
+      _flatNormalWgsl: flatNormal.FLAT_NORMAL_WGSL,
+      _tangentNormal: tangentNormal,
       _cotangentNormal: cotangent,
       _specGloss: undefined,
       _createPbrShadowFragment: null,
       _shadowLights: [],
-      _createThinInstanceFragment: null,
+      _createThinInstanceFragment: (hasColor) => thinInstance.createThinInstanceFragment(hasColor),
     });
     return composer(
       features,
       features2,
-      0,
+      spec.meshFeatures ?? 0,
       (spec.hasEnv ? (1 << 2) : 0) | (spec.toneMap ? (1 << 4) : 0),
       spec.lightMode,
       spec.singleType ?? '',
       '',
       undefined,
       '',
-      0,
+      spec.uv2Mask ?? 0,
       0,
       undefined,
     );
@@ -448,6 +455,64 @@ export function s5PbrCaseSpecs() {
     { id: 'pbr_ibl_tonemap_alpha_blend', build: () => ({ mat: { ...defaultPbrMat(), alpha: 0.5, alphaBlend: true }, hasEnv: true, toneMap: true, lightMode: 2 }) },
     { id: 'pbr_ibl_tonemap_combined', build: () => ({ mat: { alpha: 0.8, alphaBlend: true, doubleSided: true, baseColorFactor: [0.9, 0.8, 0.7, 1], baseColorTexture: {}, ormTexture: {}, normalTexture: {}, emissiveTexture: {} }, emissive: true, alphaCutoff: 0.3, uvTransform: true, hasEnv: true, toneMap: true, lightMode: 2 }) },
     { id: 'pbr_ibl_lights20', build: () => ({ mat: defaultPbrMat(), hasEnv: true, lightMode: 2, lights: 20 }) },
+  ];
+}
+
+export function s6StandardCases() {
+  return [
+    { id: 'std_thin_matrix', features: 0, uvTransform: false, lights: 16, thinColor: false },
+    { id: 'std_thin_color', features: 0, uvTransform: false, lights: 16, thinColor: true },
+  ];
+}
+
+export function s6PbrCaseSpecs() {
+  const MSH_HAS_TANGENTS = 1 << 0;
+  const MSH_THIN = 1 << 4;
+  const MSH_INSTANCE_COLOR = 1 << 5;
+  const MSH_VERTEX_COLOR = 1 << 6;
+  const MSH_UV2 = 1 << 7;
+  const MSH_FLAT_NORMAL = 1 << 10;
+  return [
+    { id: 'pbr_s6_vertex_color', build: () => ({ mat: defaultPbrMat(), lightMode: 2, meshFeatures: MSH_VERTEX_COLOR }) },
+    { id: 'pbr_s6_flat_normal', build: () => ({ mat: defaultPbrMat(), lightMode: 2, meshFeatures: MSH_FLAT_NORMAL }) },
+    {
+      id: 'pbr_s6_tangent_normal',
+      build: () => ({ mat: { ...defaultPbrMat(), normalTexture: {} }, lightMode: 2, meshFeatures: MSH_HAS_TANGENTS }),
+    },
+    {
+      id: 'pbr_s6_uv2_occlusion',
+      build: () => ({
+        mat: { ...defaultPbrMat(), _uv2Mask: 32 },
+        lightMode: 2,
+        meshFeatures: MSH_UV2,
+        uv2Mask: 32,
+      }),
+    },
+    {
+      id: 'pbr_s6_uv2_basecolor_color',
+      build: () => ({
+        mat: { ...defaultPbrMat(), _uv2Mask: 1, baseColorTexture: {} },
+        lightMode: 2,
+        meshFeatures: MSH_UV2 | MSH_VERTEX_COLOR,
+        uv2Mask: 1,
+      }),
+    },
+    {
+      id: 'pbr_s6_occl_split',
+      build: () => ({
+        mat: { ...defaultPbrMat(), baseColorTexture: {}, occlusionTexture: {} },
+        uvTransform: true,
+        lightMode: 2,
+      }),
+    },
+    { id: 'pbr_s6_specular_aa', build: () => ({ mat: { ...defaultPbrMat(), enableSpecularAA: true }, lightMode: 2 }) },
+    { id: 'pbr_s6_unlit', build: () => ({ mat: { ...defaultPbrMat(), _unlit: true }, lightMode: 2 }) },
+    { id: 'pbr_s6_unlit_ibl', build: () => ({ mat: { ...defaultPbrMat(), _unlit: true }, hasEnv: true, lightMode: 2 }) },
+    { id: 'pbr_s6_thin_matrix', build: () => ({ mat: defaultPbrMat(), lightMode: 2, meshFeatures: MSH_THIN }) },
+    {
+      id: 'pbr_s6_thin_color',
+      build: () => ({ mat: defaultPbrMat(), lightMode: 2, meshFeatures: MSH_THIN | MSH_INSTANCE_COLOR }),
+    },
   ];
 }
 
@@ -598,12 +663,12 @@ export async function generate({ write = true } = {}) {
     ]);
   });
 
-  for (const spec of [...standardCases(upstream.stdFlags), ...s5StandardCases()]) {
+  for (const spec of [...standardCases(upstream.stdFlags), ...s5StandardCases(), ...s6StandardCases()]) {
     const composed = composeStandard(upstream, spec);
     shaderGoldens.push(goldenEntry(spec.id, composed));
   }
 
-  for (const spec of [...pbrCaseSpecs(), ...s5PbrCaseSpecs()]) {
+  for (const spec of [...pbrCaseSpecs(), ...s5PbrCaseSpecs(), ...s6PbrCaseSpecs()]) {
     const input = spec.build();
     const composed = composePbr(upstream, input);
     shaderGoldens.push(goldenEntry(spec.id, composed));

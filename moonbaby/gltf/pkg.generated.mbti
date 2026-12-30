@@ -1,0 +1,155 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby/gltf"
+
+import {
+  "andares/moonbaby/core",
+  "andares/moonbaby/texture",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn active_node_indices(GltfDocument) -> Array[Int32] raise GltfError
+
+pub fn build_gltf_asset(@core.EngineContext, GltfDocument, Map[String, @texture.Texture2D], Map[Int32, @texture.Texture2D]) -> @core.AssetContainer raise GltfError
+
+pub fn collect_image_requests(GltfDocument) -> Array[GltfImageRequest] raise GltfError
+
+pub fn collect_orm_composite_requests(GltfDocument) -> Array[GltfOrmCompositeRequest] raise GltfError
+
+pub fn compute_smooth_normals(FixedArray[Double], FixedArray[Int32], Int32) -> FixedArray[Double]
+
+pub fn compute_world_matrices(GltfDocument) -> Array[FixedArray[Double]] raise GltfError
+
+pub fn external_buffer_requests(GltfDocument) -> Array[(Int32, String)] raise GltfError
+
+pub fn extract_primitive(GltfDocument, Int32, Int32, Int32, Map[String, @json.Json], FixedArray[Double]) -> GltfPrimitiveData raise GltfError
+
+pub fn extract_scene_primitives(GltfDocument) -> Array[GltfPrimitiveData] raise GltfError
+
+pub let fixture_basisu : Bytes
+
+pub let fixture_core_triangle : Bytes
+
+pub let fixture_external0_bin : Bytes
+
+pub let fixture_external1_bin : Bytes
+
+pub let fixture_external_gltf : Bytes
+
+pub let fixture_external_png : Bytes
+
+pub let fixture_instancing : Bytes
+
+pub let fixture_interleaved_quad : Bytes
+
+pub let fixture_orm_composite : Bytes
+
+pub let fixture_orm_composite_ktx2 : Bytes
+
+pub let fixture_sparse_triangle : Bytes
+
+pub let fixture_texture_transform : Bytes
+
+pub let gltf_number_goldens : Array[GltfNumberGolden]
+
+pub fn image_request_for(GltfDocument, Int32, Bool, Bool) -> GltfImageRequest raise GltfError
+
+pub fn interleave_source(GltfDocument, Int32, Bool) -> GltfInterleaveSource? raise GltfError
+
+pub fn mesh_name(GltfDocument, Int32) -> String raise GltfError
+
+pub fn node_name(GltfDocument, Int32) -> String raise GltfError
+
+pub fn parse_gltf_bytes(Bytes) -> GltfDocument raise GltfError
+
+pub fn resolve_accessor(GltfDocument, Int32) -> AccessorValues raise GltfError
+
+pub fn resolve_gltf_buffers(GltfDocument, Map[Int32, Bytes]) -> GltfDocument raise GltfError
+
+pub fn unsupported_optional_extensions(GltfDocument) -> Array[String] raise GltfError
+
+pub fn validate_gltf_extensions(GltfDocument) -> Unit raise GltfError
+
+// Errors
+pub suberror GltfError {
+  InvalidDocument(String)
+  Unsupported(String)
+  Resource(String)
+}
+pub fn GltfError::message(Self) -> String
+
+// Types and methods
+pub(all) struct AccessorValues {
+  values : FixedArray[Double]
+  count : Int32
+  components : Int32
+  component_type : Int32
+  normalized : Bool
+}
+
+pub(all) struct GltfDocument {
+  json : Map[String, @json.Json]
+  bin : Bytes
+  buffer_starts : Array[Int32]
+  resolved_buffers : Bool
+}
+
+pub(all) struct GltfImageRequest {
+  key : String
+  image_index : Int32
+  srgb : Bool
+  ktx2 : Bool
+  uri : String?
+  bytes : Bytes?
+  mime_type : String
+}
+
+pub(all) struct GltfInterleaveSource {
+  buffer_view : Int32
+  stride : Int32
+  offset : Int32
+  component_type : Int32
+  components : Int32
+  count : Int32
+  slice : Bytes
+}
+
+pub(all) struct GltfNumberGolden {
+  id : String
+  values : FixedArray[Double]
+}
+
+pub(all) struct GltfOrmCompositeRequest {
+  material_index : Int32
+  metallic_roughness_image : Int32
+  occlusion_image : Int32
+  metallic_roughness_ktx2 : Bool
+  occlusion_ktx2 : Bool
+}
+
+pub(all) struct GltfPrimitiveData {
+  node_index : Int32
+  mesh_index : Int32
+  primitive_index : Int32
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  tangents : FixedArray[Double]?
+  uvs : FixedArray[Double]
+  uvs2 : FixedArray[Double]?
+  colors : FixedArray[Double]?
+  indices : FixedArray[Int32]
+  index_format : Int32
+  vertex_count : Int32
+  index_count : Int32
+  flat_normal : Bool
+  topology : Int32
+  material_index : Int32?
+  world_matrix : FixedArray[Double]
+  interleave_position : GltfInterleaveSource?
+  interleave_normal : GltfInterleaveSource?
+  interleave_uv : GltfInterleaveSource?
+}
+
+// Type aliases
+
+// Traits

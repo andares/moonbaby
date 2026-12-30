@@ -254,4 +254,5 @@ pub fn stop_engine(engine : @core.EngineContext) -> Unit {
     entry.running = false
     js_cancel_animation_frame(entry.handle)
   }
+  js_microtask(fn() { @core.flush_gpu_retirements(engine) })
 }

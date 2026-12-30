@@ -14,7 +14,7 @@ pub fn assemble_environment_textures(@gpu.Device, @gpu.Texture, @gpu.Texture, Fi
 
 pub fn clear_sampler_cache(@gpu.Device) -> Unit
 
-pub fn clone_texture_2d(Texture2D, u_scale? : Double, v_scale? : Double, u_offset? : Double, v_offset? : Double, u_ang? : Double) -> Texture2D
+pub fn clone_texture_2d(Texture2D, u_scale? : Double, v_scale? : Double, u_offset? : Double, v_offset? : Double, u_ang? : Double, sampler? : @gpu.Sampler, has_tx? : Bool, tex_coord? : Int32) -> Texture2D
 
 pub fn create_cube_texture_from_external_sources(@gpu.Device, Array[@gpu.ExternalImageSource], Int32, Int32) -> CubeTexture raise TextureError
 
@@ -25,6 +25,8 @@ pub fn create_texture_2d_from_pixels(@gpu.Device, Bytes?, Int32, Int32, options?
 pub fn cube_texture_from_parts(@gpu.Texture, @gpu.TextureView, @gpu.Sampler, Int32, Int32, Int32, @gpu.TextureFormat, Int32) -> CubeTexture
 
 pub fn device_ktx2_caps(@gpu.Device) -> Ktx2DecoderCaps
+
+pub fn disown_texture(Texture2D) -> Bool
 
 pub fn dispose_prefiltered_cube_texture(CubeTexture) -> Unit
 
@@ -204,6 +206,8 @@ pub(all) struct Texture2D {
   mut v_offset : Double?
   mut u_ang : Double?
   mut invert_y : Bool?
+  mut _has_tx : Bool?
+  mut _tex_coord : Int32?
 }
 
 pub(all) struct Texture2DOptions {

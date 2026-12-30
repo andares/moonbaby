@@ -26,6 +26,8 @@ pub fn add_task_at_start(&TaskTarget, &Task) -> Unit
 
 pub fn add_task_before(&TaskTarget, &Task, &Task) -> Unit
 
+pub fn add_thin_instance(Mesh, FixedArray[Double]) -> Int32
+
 pub fn add_to_scene(SceneContext, SceneEntity) -> Unit raise MoonbabyError
 
 pub let bg_hdr_frag_wgsl : String
@@ -60,7 +62,11 @@ pub fn create_ground(EngineContext, options? : @mesh.GroundOptions) -> Mesh
 
 pub fn create_hemispheric_light(direction? : @math.Vec3, intensity? : Double) -> HemisphericLight
 
-pub fn create_mesh_from_data(EngineContext, String, FixedArray[Double], FixedArray[Double], FixedArray[Int32], uvs? : FixedArray[Double]) -> Mesh
+pub fn create_mesh_from_data(EngineContext, String, FixedArray[Double], FixedArray[Double], FixedArray[Int32], uvs? : FixedArray[Double], uvs2? : FixedArray[Double], tangents? : FixedArray[Double], colors? : FixedArray[Double]) -> Mesh
+
+pub fn create_mesh_geometry(EngineContext, String, MeshGeometrySpec) -> MeshGeometry
+
+pub fn create_mesh_with_geometry(String, MeshGeometry, flat_normal? : Bool, topology? : Int32, mirrored? : Bool) -> Mesh
 
 pub fn create_plane(EngineContext, options? : @mesh.PlaneOptions) -> Mesh
 
@@ -71,6 +77,8 @@ pub fn create_render_target(RenderTargetDescriptor) -> RenderTarget
 pub fn create_render_task(RenderTaskConfig, EngineContext, SceneContext) -> RenderTask
 
 pub fn create_scene_context(SurfaceContext, options? : SceneContextOptions) -> SceneContext
+
+pub fn create_scene_node_from_matrix(String, FixedArray[Double], translation? : @math.Vec3, rotation? : @math.Quat, scale? : @math.Vec3) -> TransformNode
 
 pub fn create_sphere(EngineContext, options? : @mesh.SphereOptions) -> Mesh
 
@@ -90,7 +98,19 @@ pub fn dispose_render_target(RenderTarget?) -> Unit
 
 pub fn dispose_scene(SceneContext) -> Unit
 
+pub fn drain_gpu_retirements(EngineContext) -> Unit
+
+pub fn enable_thin_instance_dynamic_draw_count(Mesh) -> Unit raise MoonbabyError
+
+pub fn enable_thin_instance_world_bounds(Mesh) -> Unit raise MoonbabyError
+
+pub fn flush_gpu_retirements(EngineContext) -> Unit
+
+pub fn flush_thin_instances(Mesh) -> Unit
+
 pub fn get_camera_position(ArcRotateCamera) -> @math.Vec3
+
+pub fn get_container_meshes(AssetContainer) -> Array[Mesh]
 
 pub fn get_projection_matrix(ArcRotateCamera, Double) -> FixedArray[Double]
 
@@ -120,7 +140,11 @@ pub fn register_scene(SceneContext, on_done~ : () -> Unit, on_error~ : (Moonbaby
 
 pub fn remove_from_scene(SceneContext, SceneEntity) -> Unit
 
+pub fn remove_thin_instance(Mesh, Int32) -> Unit
+
 pub fn render_frame(EngineContext, Double, surfaces? : Array[SurfaceContext]) -> Unit raise MoonbabyError
+
+pub fn retire_gpu_resource(EngineContext, () -> Unit) -> Unit
 
 pub let scene_size_goldens : Array[SceneSizeGoldenCase]
 
@@ -139,6 +163,18 @@ pub fn set_max_lights(Int32) -> Unit raise MoonbabyError
 pub fn set_mesh_visible(&SceneNode, Bool) -> Unit
 
 pub fn set_scene_image_processing(SceneContext, ImageProcessingUpdate, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub fn set_thin_instance_color(Mesh, Int32, Double, Double, Double, Double) -> Unit
+
+pub fn set_thin_instance_colors(Mesh, FixedArray[Double]) -> Unit
+
+pub fn set_thin_instance_count(Mesh, Int32) -> Unit
+
+pub fn set_thin_instance_draw_count(Mesh, Int32) -> Unit raise MoonbabyError
+
+pub fn set_thin_instance_matrix(Mesh, Int32, FixedArray[Double]) -> Unit
+
+pub fn set_thin_instances(Mesh, FixedArray[Double], Int32) -> Unit
 
 pub let skybox_shader_goldens : Array[SkyboxShaderGolden]
 
@@ -226,6 +262,15 @@ pub(all) struct ArcRotateCameraLimits {
 }
 pub fn ArcRotateCameraLimits::new(lower_alpha_limit? : Double, upper_alpha_limit? : Double, lower_beta_limit? : Double, upper_beta_limit? : Double, lower_radius_limit? : Double, upper_radius_limit? : Double) -> Self
 
+pub(all) struct AssetContainer {
+  entities : Array[SceneEntity]
+}
+
+pub(all) struct AttributePacking {
+  stride : Int64
+  offset : Int64
+}
+
 pub struct CaptureBatch {
   staging : @gpu.Buffer
   width : Int32
@@ -281,6 +326,7 @@ pub struct EngineContext {
   mut next_handler_id : Int32
   mut disposed : Bool
   disposables : Array[() -> Unit]
+  // private fields
 }
 
 pub struct FrameGraph {
@@ -360,6 +406,13 @@ pub(all) struct ImageProcessingUpdate {
 }
 pub fn ImageProcessingUpdate::new(exposure? : Double, contrast? : Double, tone_mapping_enabled? : Bool) -> Self
 
+pub(all) struct InterleavedAttributeSource {
+  buffer_view_id : Int32
+  data : Bytes
+  stride : Int64
+  offset : Int64
+}
+
 pub(all) enum Light {
   Hemispheric(HemisphericLight)
   Directional(DirectionalLight)
@@ -371,6 +424,11 @@ pub fn Light::id(Self) -> Int32
 pub fn Light::light_type(Self) -> String
 pub fn Light::state(Self) -> NodeState
 
+pub struct LocalOverride {
+  mut matrix : FixedArray[Double]?
+  mut locked : Bool
+}
+
 pub struct Mesh {
   state : NodeState
   id : Int32
@@ -379,18 +437,30 @@ pub struct Mesh {
   mut bound_max : (Double, Double, Double)?
   gpu : MeshGpu
   mut disposed : Bool
+  mut thin_instances : ThinInstanceData?
+  mut has_vertex_alpha_flag : Bool
+  flat_normal : Bool
+  topology : Int32
+  mut mirrored : Bool
+  mut expand_thin_world_bounds : Bool
+  scene_ids : Array[Int32]
 }
 pub fn Mesh::as_entity(Self) -> SceneEntity
 pub fn Mesh::children(Self) -> Array[&SceneNode]
+pub fn Mesh::has_vertex_alpha(Self) -> Bool
+pub fn Mesh::is_mirrored(Self) -> Bool
 pub fn Mesh::name(Self) -> String
 pub fn Mesh::parent(Self) -> &IWorldMatrixProvider?
 pub fn Mesh::position(Self) -> @math.ObservableVec3
 pub fn Mesh::rotation_quaternion(Self) -> @math.ObservableQuat
 pub fn Mesh::scaling(Self) -> @math.ObservableVec3
+pub fn Mesh::set_has_vertex_alpha(Self, Bool) -> Unit
 pub fn Mesh::set_material(Self, @material.Material) -> Unit
+pub fn Mesh::set_mirrored(Self, Bool) -> Unit
 pub fn Mesh::set_name(Self, String) -> Unit
 pub fn Mesh::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn Mesh::set_visible(Self, Bool) -> Unit
+pub fn Mesh::topology_mode(Self) -> Int32
 pub fn Mesh::visible(Self) -> Bool
 pub fn Mesh::world_matrix(Self) -> FixedArray[Double]
 pub fn Mesh::world_matrix_version(Self) -> Int32
@@ -398,14 +468,42 @@ pub impl IParentable for Mesh
 pub impl IWorldMatrixProvider for Mesh
 pub impl SceneNode for Mesh
 
-pub struct MeshGpu {
+pub(all) struct MeshGeometry {
+  gpu : MeshGpu
+  bound_min : (Double, Double, Double)?
+  bound_max : (Double, Double, Double)?
+}
+
+pub(all) struct MeshGeometrySpec {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  tangents : FixedArray[Double]?
+  uvs : FixedArray[Double]
+  uvs2 : FixedArray[Double]?
+  colors : FixedArray[Double]?
+  indices : FixedArray[Int32]
+  index_format : @gpu.IndexFormat
+  interleave_position : InterleavedAttributeSource?
+  interleave_normal : InterleavedAttributeSource?
+  interleave_uv : InterleavedAttributeSource?
+}
+
+pub(all) struct MeshGpu {
   positions : @gpu.Buffer
   normals : @gpu.Buffer
   uvs : @gpu.Buffer
   has_uvs : Bool
+  tangents : @gpu.Buffer?
+  uvs2 : @gpu.Buffer?
+  colors : @gpu.Buffer?
   indices : @gpu.Buffer
+  index_format : @gpu.IndexFormat
   vertex_count : Int32
   index_count : Int32
+  position_packing : AttributePacking?
+  normal_packing : AttributePacking?
+  uv_packing : AttributePacking?
+  mut ref_count : Int32
 }
 
 pub struct NodeState {
@@ -422,6 +520,7 @@ pub struct NodeState {
   mut parent_version : Int32
   mut visible : Bool
   scratch : FixedArray[Double]
+  local_override : LocalOverride
 }
 pub fn NodeState::children(Self) -> Array[&SceneNode]
 pub fn NodeState::name(Self) -> String
@@ -584,6 +683,7 @@ pub(all) enum SceneEntity {
   Mesh(Mesh)
   Light(Light)
   Camera(ArcRotateCamera)
+  Container(AssetContainer)
 }
 
 pub(all) struct SceneSizeGoldenCase {
@@ -673,6 +773,26 @@ pub(all) struct SurfaceOptions {
   max_device_pixel_ratio : Double?
 }
 pub fn SurfaceOptions::new(msaa_samples? : Int32, alpha_mode? : @gpu.CanvasAlphaMode, format? : @gpu.TextureFormat, max_device_pixel_ratio? : Double) -> Self
+
+pub(all) struct ThinInstanceData {
+  mut matrices : FixedArray[Double]
+  mut count : Int32
+  mut capacity : Int32
+  mut version : Int32
+  mut gpu_buffer : @gpu.Buffer?
+  mut gpu_version : Int32
+  mut dirty_min : Int32
+  mut dirty_max : Int32
+  mut colors : FixedArray[Double]?
+  mut color_version : Int32
+  mut dirty_color_min : Int32
+  mut dirty_color_max : Int32
+  mut color_gpu_buffer : @gpu.Buffer?
+  mut color_gpu_version : Int32
+  mut draw_args_buffer : @gpu.Buffer?
+  mut draw_args_data : FixedArray[Int32]?
+  mut draw_args_instance_count : Int32?
+}
 
 pub struct TransformNode {
   state : NodeState

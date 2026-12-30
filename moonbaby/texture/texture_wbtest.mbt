@@ -33,6 +33,8 @@ test "releasing an untracked texture destroys it immediately" {
     v_offset: None,
     u_ang: None,
     invert_y: None,
+    _has_tx: None,
+    _tex_coord: None,
   }
   let before = mock.log().split("texture_destroy").count() - 1
   assert_eq(release_texture(orphan), true)

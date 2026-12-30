@@ -83,6 +83,7 @@ pub(all) struct ComposedShader {
   mesh_bgl_descriptor : @gpu.BindGroupLayoutDescriptor
   shadow_bgl_descriptor : @gpu.BindGroupLayoutDescriptor?
   vertex_buffer_layouts : Array[@gpu.VertexBufferLayout]
+  vertex_buffer_attributes : Array[Array[String]]
   mesh_ubo_spec : UboSpec
   material_ubo_spec : UboSpec?
   fragment_key : String

@@ -10,6 +10,14 @@ pub(all) struct PbrMaterialProps {
   mut normal_texture : @texture.Texture2D?
   mut normal_texture_scale : Double
   mut orm_texture : @texture.Texture2D?
+  mut occlusion_texture : @texture.Texture2D?
+  mut occlusion_strength : Double
+  mut occlusion_tex_coord : Int32
+  mut enable_specular_aa : Bool
+  mut name : String?
+  mut _uv2_mask : Int32?
+  mut _unlit : Bool
+  mut _unlit_color : @math.Color3?
   mut emissive_texture : @texture.Texture2D?
   mut double_sided : Bool
   mut alpha : Double
@@ -36,6 +44,11 @@ pub fn PbrMaterialProps::new(
   normal_texture? : @texture.Texture2D,
   normal_texture_scale? : Double,
   orm_texture? : @texture.Texture2D,
+  occlusion_texture? : @texture.Texture2D,
+  occlusion_strength? : Double,
+  occlusion_tex_coord? : Int32,
+  enable_specular_aa? : Bool,
+  name? : String,
   emissive_texture? : @texture.Texture2D,
   double_sided? : Bool,
   alpha? : Double,
@@ -53,6 +66,14 @@ pub fn PbrMaterialProps::new(
     normal_texture,
     normal_texture_scale: normal_texture_scale.unwrap_or(1.0),
     orm_texture,
+    occlusion_texture,
+    occlusion_strength: occlusion_strength.unwrap_or(1.0),
+    occlusion_tex_coord: occlusion_tex_coord.unwrap_or(0),
+    enable_specular_aa: enable_specular_aa.unwrap_or(false),
+    name,
+    _uv2_mask: None,
+    _unlit: false,
+    _unlit_color: None,
     emissive_texture,
     double_sided: double_sided.unwrap_or(false),
     alpha: alpha.unwrap_or(1.0),
@@ -85,6 +106,14 @@ pub fn create_pbr_material(props? : PbrMaterialProps) -> PbrMaterialProps {
     normal_texture: source.normal_texture,
     normal_texture_scale: source.normal_texture_scale,
     orm_texture: source.orm_texture,
+    occlusion_texture: source.occlusion_texture,
+    occlusion_strength: source.occlusion_strength,
+    occlusion_tex_coord: source.occlusion_tex_coord,
+    enable_specular_aa: source.enable_specular_aa,
+    name: source.name,
+    _uv2_mask: source._uv2_mask,
+    _unlit: source._unlit,
+    _unlit_color: source._unlit_color,
     emissive_texture: source.emissive_texture,
     double_sided: source.double_sided,
     alpha: source.alpha,
@@ -155,8 +184,12 @@ pub fn pbr_material_features(
       if props.double_sided {
         features = features | PBR_HAS_DOUBLE_SIDED
       }
-      // occlusionStrength defaults to 1.0 upstream (> 0 always sets the bit).
-      features = features | PBR_HAS_OCCLUSION
+      if props.occlusion_strength > 0.0 {
+        features = features | PBR_HAS_OCCLUSION
+      }
+      if props.enable_specular_aa {
+        features = features | PBR_HAS_SPECULAR_AA
+      }
       // Extension detections.
       match props._emissive_color {
         Some(_) => features = features | PBR_HAS_EMISSIVE_COLOR
@@ -169,6 +202,20 @@ pub fn pbr_material_features(
       if props._has_uv_tx {
         features2 = features2 | PBR2_HAS_UV_TRANSFORM
       }
+      match props._uv2_mask {
+        Some(mask) => if mask != 0 { features2 = features2 | PBR2_HAS_UV2 }
+        None => ()
+      }
+      match props.occlusion_texture {
+        Some(_) =>
+          if props.occlusion_tex_coord == 0 {
+            features2 = features2 | PBR2_OCCL_UV_SPLIT
+          }
+        None => ()
+      }
+      if props._unlit {
+        features2 = features2 | PBR2_HAS_UNLIT
+      }
       match props.base_color_factor {
         Some(_) => features2 = features2 | PBR2_HAS_BASE_COLOR_FACTOR
         None => ()
@@ -178,4 +225,22 @@ pub fn pbr_material_features(
       result
     }
   }
+}
+
+///|
+/// Public opt-in for KHR_materials_unlit: bypasses lighting/IBL while keeping
+/// the standard image-processing output path.
+pub fn set_pbr_unlit(
+  props : PbrMaterialProps,
+  unlit_color? : @math.Color3,
+) -> Unit {
+  props._unlit = true
+  props._unlit_color = unlit_color
+  props._render_features = None
+}
+
+///|
+/// Returns the UV2 channel mask used by the PBR template (0 when unset).
+pub fn pbr_uv2_mask(props : PbrMaterialProps) -> Int32 {
+  props._uv2_mask.unwrap_or(0)
 }

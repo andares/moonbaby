@@ -429,6 +429,8 @@ pub fn upload_ktx1(
     v_offset: None,
     u_ang: None,
     invert_y: None,
+    _has_tx: None,
+    _tex_coord: None,
   }
   acquire_texture(tex)
   return tex

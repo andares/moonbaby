@@ -11,7 +11,7 @@
 
 `moonbaby` 是把 Babylon Lite（`@babylonjs/lite@1.48.0`，Apache-2.0）优雅的 WebGPU 使用体验带到 MoonBit 的库：原生重写（非绑定），对外 API 严格机械映射上游（snake_case），零 npm 运行时依赖。模块：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 规划 `moonbaby` + `@andares/moonkit`。
 
-当前进度 **S5 实现完成（自动验证通过，待人工验收）**（S0–S3 已完成；S4 同样自动验证通过待人工验收）：S1 `math/`、`gpu/`、`gpu/js`、`gpu/mock`；S2 `mesh/`、`material/`、`core/`、`web/` 与 `demo/01-clear`；S3 `texture/`、ground/plane/torus、Standard 纹理/高光与 `demo/02-lit-sphere`；S4 `shader/` 组合器、Standard/PBR 上游模板、材质 UBO/缓存与 `demo/03-pbr-sphere`；S5 新增纯包 `environment/`（HDR/RGBE、SH、`.env` 解析，equirect→cube、GGX 预过滤、BRDF LUT、RGBD 解码 GPU 管线）、`texture/` `CubeTexture`/`EnvironmentTextures`/prefilter/KTX1/KTX2 上传、`material/` IBL/tone mapping/Standard cube reflection、`core/` scene image processing、环境 UBO contributor、rotation/blur、order-0 背景天空盒与可选 device features、`web/` `load_texture_2d`/`load_ktx_texture_2d`/`load_ktx2_texture_2d`/`set_ktx2_decoder_url`/`load_cube_texture`/`load_hdr_environment`/`load_environment`/`load_skybox`（join-owned 与自托管真实 KTX2 decoder）及 `demo/04-environment`（HDR/`.env`/Standard/KTX 5 模式全本地离线验收，`tools/check_demo.sh` 默认跑 01–04）。API 覆盖：`parity.md` 中 135 个 `ported` + 99 个 `partial`（差异唯一登记在 `docs/divergences.md`）。方案：`docs/plan.md` + `docs/plan-v2.md`；S6–S9 每阶段先写 spec（S4/S5 待人工验收后再写入 FINISHED；下一步 S6 见 `specs/PLAN.md`）。
+当前进度 **S6 实现完成（自动验证通过，待人工验收）**（S0–S3 已验收；S4/S5/S6 待人工验收）：S1 `math/`、`gpu/`、`gpu/js`、`gpu/mock`；S2 `mesh/`、`material/`、`core/`、`web/` 与 `demo/01-clear`；S3 `texture/`、ground/plane/torus、Standard 纹理/高光与 `demo/02-lit-sphere`；S4 `shader/`、PBR 核心与 `demo/03-pbr-sphere`；S5 `environment/`、IBL/`.env`/KTX2、`core` 图像处理与背景、`web` loaders 与 `demo/04-environment`；S6 新增纯包 `moonbaby/gltf`（GLB/JSON、accessor/sparse/interleave、层级矩阵、PBR+常用扩展材质/灯光/可见性/EXT 实例装配）、`core` `AssetContainer`/raw-matrix node/共享几何引用计数/submit-fence GPU 退役/完整 thin instances（direct+indirect、颜色、world bounds）、`material` tangent/flat normal/UV2/vertex color/unlit/specAA/thin WGSL 与 UBO、`web` `load_gltf`（Url/Bytes/Blob、外部 buffer/图片、KTX2、ORM Canvas2D 合批、回调与错误包装）及 `demo/05-gltf-viewer`（BoomBox 默认模式 + instancing 模式，`tools/check_demo.sh` 默认跑 01–05）。API 覆盖：`docs/parity.md` 由 `tools/parity.mbtx` 生成（S6 差异 DIV-125–DIV-138）。方案：`docs/plan.md` + `docs/plan-v2.md`；S7–S9 每阶段先写 spec（S4/S5/S6 待人工验收后再写入 FINISHED；下一步 S7 见 `specs/PLAN.md`）。
 
 ## Hard rules (do not violate)
 
@@ -37,13 +37,14 @@
 tools/ci.sh                                  # 全部门：fmt/check/test/纯层/wasm-gc/覆盖率/parity/生成物/签名门/冒烟/check_demo
 moon check --target js                       # 类型检查（默认 js）
 moon test --target js --deny-warn            # 单元测试 + doc tests
-moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment   # 纯层测试
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment moonbaby/gltf   # 纯层测试
 tools/check_pure_layers.sh                   # 纯层无 JS/DOM 泄漏门
 tools/check_coverage.sh                      # 100% 分支覆盖门（全部库包）
 tools/smoke_chrome.sh                        # 无头 Chrome 冒烟（demo/00-smoke，MOONBABY_SMOKE_OK 51,102,153,255）
 tools/check_demo.sh [demo]                   # 无头 Chrome 验 demo（默认全部：01-clear、02-lit-sphere、03-pbr-sphere、04-environment 全部 5 模式；像素 + CDP 交互 + 本地网络门）
 tools/build_demo_site.sh && python3 -m http.server -d _site 8080   # 预览 demo 站点（/01-clear/ … /04-environment/）
 node tools/gen_environment_fixtures.mjs && node tools/gen_environment_goldens.mjs && tools/check_demo_assets.sh   # S5 合成 fixture/环境黄金复现与固定资产离线校验
+node tools/gen_gltf_fixtures.mjs && node tools/gen_gltf_goldens.mjs && node --test tools/gltf_golden_generator_test.mjs   # S6 glTF fixtures/黄金
 tools/fetch_upstream.sh && moon run --target native tools/parity.mbtx   # 重新生成 docs/parity.md（含 divergences 校验）
 node tools/gen_error_messages.mjs && node --test tools/error_messages_generator_test.mjs   # 重新生成上游错误文案表
 node tools/gen_shader_goldens.mjs && node --test tools/shader_golden_generator_test.mjs   # 重新生成上游 WGSL/UBO 黄金
@@ -78,7 +79,9 @@ demo/01-clear/             S2 第一个真实渲染 demo（球+方块光照、4x
 demo/02-lit-sphere/        S3 demo（纹理球+地面+圆环、高光、四种灯光、轨道/平移/捏合/limits；含 index.html 与 screenshot.png）
 demo/03-pbr-sphere/        S4 demo（PBR 材质矩阵 + 综合纹理球 + Standard 地面、四种灯光、固定采样 DOM 契约；含 README、index.html 与 screenshot.png）
 demo/04-environment/       S5 demo（CC0 HDR IBL/天空盒、.env、Standard cube 天空盒与反射、KTX 自测；含各模式 DOM 契约）
-demo/assets/               S5 随仓离线资产（CC0 HDR、确定性合成 fixture 与固定哈希自托管 ktx2decoder 9.32.1 及 LICENSE/NOTICE）
+demo/05-gltf-viewer/       S6 demo（BoomBox GLB PBR 查看器 + 手动/EXT thin instances 交互；`?mode=instancing`）
+moonbaby/gltf/             纯层 glTF/GLB 解析、accessor/几何/材质/AssetContainer 装配（js+wasm-gc）
+demo/assets/               S5/S6 随仓离线资产（CC0 HDR、CC0 BoomBox、确定性合成 fixture 与固定哈希自托管 ktx2decoder 9.32.1 及 LICENSE/NOTICE）
 docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / divergences.md / research-render-backends.md
 skills/moonbaby/SKILL.md   moonbaby skill（babylite skill 的配套）
 tools/                     ci / check_coverage / check_pure_layers / smoke_chrome / check_demo / build_demo_site / fetch_upstream / gen_shader_goldens / shader_golden_generator_test /

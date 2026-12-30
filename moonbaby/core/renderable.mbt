@@ -16,22 +16,69 @@ priv struct Renderable {
   mut kind : Int32
   mut features : Int32
   mut features2 : Int32
+  mut mesh_features : Int32
+  mut uv2_mask : Int32
   mut transparent : Bool
   mut order : Int32
   mut generation : Int32
 }
 
 ///|
+fn mesh_features_of(mesh : Mesh) -> Int32 {
+  let mut f = 0
+  match mesh.gpu.tangents {
+    Some(_) => f = f | @material.MSH_HAS_TANGENTS
+    None => ()
+  }
+  match mesh.thin_instances {
+    Some(ti) => {
+      f = f | @material.MSH_HAS_THIN_INSTANCES
+      match ti.colors {
+        Some(_) => f = f | @material.MSH_HAS_INSTANCE_COLOR
+        None => ()
+      }
+    }
+    None => ()
+  }
+  match mesh.gpu.colors {
+    Some(_) => f = f | @material.MSH_HAS_VERTEX_COLOR
+    None => ()
+  }
+  match mesh.gpu.uvs2 {
+    Some(_) => f = f | @material.MSH_HAS_UV2
+    None => ()
+  }
+  if mesh.flat_normal {
+    f = f | @material.MSH_FLAT_NORMAL
+  }
+  if mesh.mirrored {
+    f = f | @material.MSH_REVERSE_WINDING
+  }
+  if mesh.topology != 0 {
+    f = f | (mesh.topology << @material.MSH_TOPOLOGY_SHIFT)
+    if mesh.topology > 2 && mesh.gpu.index_format == @gpu.IndexFormat::Uint32 {
+      f = f | @material.MSH_INDEX_U32
+    }
+  }
+  f
+}
+
+///|
 fn renderable_kind_and_transparent(
+  renderable : Renderable,
   material : @material.Material,
   features : Int32,
 ) -> (Int32, Bool) {
+  let mesh = renderable.mesh
   match material {
-    @material.Material::Standard(_) =>
+    @material.Material::Standard(_) => {
+      let color_alpha = mesh.has_vertex_alpha() &&
+        (renderable.mesh_features & @material.MSH_HAS_INSTANCE_COLOR) != 0
       (
         RENDERABLE_STANDARD,
-        (features & @material.STD_MATERIAL_ALPHA_BLEND) != 0,
+        (features & @material.STD_MATERIAL_ALPHA_BLEND) != 0 || color_alpha,
       )
+    }
     @material.Material::Pbr(_) =>
       (RENDERABLE_PBR, (features & @material.PBR_HAS_ALPHA_BLEND) != 0)
   }
@@ -43,7 +90,9 @@ fn apply_material_to_renderable(
   material : @material.Material,
 ) -> Unit {
   let feats = @material.material_features(material)
+  renderable.mesh_features = mesh_features_of(renderable.mesh)
   let (kind, transparent) = renderable_kind_and_transparent(
+    renderable,
     material,
     feats.features,
   )
@@ -51,6 +100,10 @@ fn apply_material_to_renderable(
   renderable.kind = kind
   renderable.features = feats.features
   renderable.features2 = feats.features2
+  renderable.uv2_mask = match material {
+    @material.Material::Pbr(props) => @material.pbr_uv2_mask(props)
+    @material.Material::Standard(_) => 0
+  }
   renderable.transparent = transparent
   renderable.order = if transparent { 150 } else { 100 }
   renderable.generation = renderable.generation + 1
@@ -70,6 +123,8 @@ fn build_renderable(
     kind: RENDERABLE_STANDARD,
     features: 0,
     features2: 0,
+    mesh_features: 0,
+    uv2_mask: 0,
     transparent: false,
     order: 100,
     generation: 0,
@@ -162,10 +217,28 @@ fn light_config(scene : SceneContext) -> (Int32, String) {
 }
 
 ///|
+fn packing_key(mesh : Mesh) -> String {
+  fn pack(p : AttributePacking?) -> String {
+    match p {
+      Some(v) => v.stride.to_string() + "," + v.offset.to_string()
+      None => "-"
+    }
+  }
+  pack(mesh.gpu.position_packing) +
+  "/" +
+  pack(mesh.gpu.normal_packing) +
+  "/" +
+  pack(mesh.gpu.uv_packing)
+}
+
+///|
 fn variant_key(
   kind : Int32,
   features : Int32,
   features2 : Int32,
+  mesh_features : Int32,
+  uv2_mask : Int32,
+  packing : String,
   light_mode : Int32,
   single_light_type : String,
   max_lights : Int32,
@@ -176,14 +249,23 @@ fn variant_key(
   features.to_string() +
   ":" +
   features2.to_string() +
+  (if mesh_features != 0 || uv2_mask != 0 || packing != "-/-/-" {
+    ":mf" +
+    mesh_features.to_string() +
+    ":" +
+    uv2_mask.to_string() +
+    ":" +
+    packing
+  } else {
+    ""
+  }) +
   ":" +
   light_mode.to_string() +
   ":" +
   single_light_type +
   ":" +
   max_lights.to_string() +
-  // Only PBR shaders bake scene environment/tone-mapping features. Keeping
-  // Standard keys stable avoids rebuilding unaffected Standard draws.
+  // Only PBR shaders bake scene environment/tone-mapping features.
   (if kind == RENDERABLE_PBR && scene_features != 0 {
     ":sf" + scene_features.to_string()
   } else {

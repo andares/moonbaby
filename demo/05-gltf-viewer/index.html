@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moonbaby · 05-gltf-viewer</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #101219; color: #f4f1ea; font: 13px/1.45 ui-sans-serif, system-ui, sans-serif; }
+  #gpu { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: grab; }
+  #gpu:active { cursor: grabbing; }
+  .hud {
+    position: fixed; left: 14px; bottom: 14px; width: 360px; max-width: calc(100vw - 28px);
+    padding: 10px 14px; border-radius: 10px;
+    background: rgba(13, 15, 22, 0.78); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .hud h1 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+  .hud p { margin: 0 0 8px; color: #b8becb; font-size: 11px; }
+  .controls { display: grid; grid-template-columns: 1fr; gap: 6px; margin-bottom: 8px; }
+  .ctl button { width: 100%; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: #232a3a; color: #f4f1ea; cursor: pointer; }
+  .hud dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; word-break: break-all; }
+  .hud dt { color: #8b93a5; }
+  .hud dd { margin: 0; }
+</style>
+</head>
+<body>
+<canvas id="gpu"></canvas>
+<div class="hud">
+  <h1>moonbaby · 05-gltf-viewer</h1>
+  <p id="demo05-desc">Khronos CC0 BoomBox GLB · 拖拽旋转视角（可用 ?mode=instancing 查看 thin instances 演示）。</p>
+  <div class="controls">
+    <div class="ctl" data-modes="instancing" style="display:none">
+      <button id="demo05-edit" type="button">Edit instance 0 matrix + color</button>
+      <button id="demo05-remove" type="button">Remove / add instance 0</button>
+      <button id="demo05-count" type="button">Count 0 / restore</button>
+    </div>
+  </div>
+  <dl>
+    <dt>status</dt><dd id="demo05-status">MOONBABY_DEMO05_PENDING</dd>
+    <dt>mode</dt><dd id="demo05-mode">default</dd>
+    <dt>info</dt><dd id="demo05-info">—</dd>
+    <dt>instances</dt><dd id="demo05-instances">—</dd>
+    <dt>pixel</dt><dd id="demo05-pixel">—</dd>
+    <dt>corner</dt><dd id="demo05-corner">—</dd>
+    <dt>frame hash</dt><dd id="demo05-hash">—</dd>
+    <dt>capture seq</dt><dd id="demo05-seq">0</dd>
+  </dl>
+</div>
+<script type="module">
+  import { run_demo } from "./main.js";
+  run_demo();
+</script>
+</body>
+</html>

@@ -12,7 +12,9 @@ fn assert_consumed_material_ids(prefix : String) -> Unit raise {
   for entry in @material.material_shader_goldens {
     let s5_extra = entry.id.has_prefix("std_cube_") ||
       entry.id.has_prefix("pbr_ibl_") ||
-      entry.id.has_prefix("pbr_tonemap_")
+      entry.id.has_prefix("pbr_tonemap_") ||
+      entry.id.has_prefix("std_thin_") ||
+      entry.id.has_prefix("pbr_s6_")
     if entry.id.has_prefix(prefix) && !s5_extra {
       expected.push(entry.id)
     }
@@ -33,6 +35,21 @@ fn assert_consumed_material_ids(prefix : String) -> Unit raise {
       }
     }
     assert_eq(count, 1)
+  }
+}
+
+///|
+fn assert_consumed_s6_ids(prefix : String) -> Unit raise {
+  for entry in @material.material_shader_goldens {
+    if entry.id.has_prefix(prefix) {
+      let mut count = 0
+      for consumed in consumed_material_golden_ids {
+        if consumed == entry.id {
+          count += 1
+        }
+      }
+      assert_eq(count, 1)
+    }
   }
 }
 
@@ -300,4 +317,123 @@ fn dummy_texture() -> @texture.Texture2D {
   let device : Ref[@gpu.Device?] = { val: None, }
   adapter.val.unwrap().request_device(on_done=fn(d) { device.val = d })
   try! @texture.create_texture_2d_from_pixels(device.val.unwrap(), None, 1, 1)
+}
+
+///|
+fn s6_pbr_check(
+  id : String,
+  props : @material.PbrMaterialProps,
+  light_mode : Int32,
+  mesh_features : Int32,
+  uv2_mask : Int32,
+  scene_features : Int32,
+) -> Unit raise {
+  let features = @material.pbr_material_features(props)
+  let composed = @material.compose_pbr_shader(
+    features.features,
+    features.features2,
+    light_mode,
+    "",
+    mesh_features~,
+    uv2_mask~,
+    scene_features~,
+  )
+  assert_material_golden(id, composed)
+}
+
+///|
+test "S6 material mesh-feature goldens match upstream byte-for-byte" {
+  let vc = pbr_props()
+  s6_pbr_check(
+    "pbr_s6_vertex_color",
+    vc,
+    2,
+    @material.MSH_HAS_VERTEX_COLOR,
+    0,
+    0,
+  )
+
+  let flat = pbr_props()
+  s6_pbr_check("pbr_s6_flat_normal", flat, 2, @material.MSH_FLAT_NORMAL, 0, 0)
+
+  let tan = pbr_props()
+  tan.normal_texture = Some(dummy_texture())
+  s6_pbr_check(
+    "pbr_s6_tangent_normal",
+    tan,
+    2,
+    @material.MSH_HAS_TANGENTS,
+    0,
+    0,
+  )
+
+  let uv2 = pbr_props()
+  uv2._uv2_mask = Some(32)
+  uv2.occlusion_tex_coord = 1
+  s6_pbr_check("pbr_s6_uv2_occlusion", uv2, 2, @material.MSH_HAS_UV2, 32, 0)
+
+  let uv2color = pbr_props()
+  uv2color._uv2_mask = Some(1)
+  uv2color.base_color_texture = Some(dummy_texture())
+  s6_pbr_check(
+    "pbr_s6_uv2_basecolor_color",
+    uv2color,
+    2,
+    @material.MSH_HAS_UV2 | @material.MSH_HAS_VERTEX_COLOR,
+    1,
+    0,
+  )
+
+  let occl = pbr_props()
+  occl.base_color_texture = Some(dummy_texture())
+  occl.occlusion_texture = Some(dummy_texture())
+  occl.occlusion_tex_coord = 0
+  let _ = @material.enable_material_uv_transform(@material.Material::Pbr(occl))
+  s6_pbr_check("pbr_s6_occl_split", occl, 2, 0, 0, 0)
+
+  let aa = pbr_props()
+  aa.enable_specular_aa = true
+  s6_pbr_check("pbr_s6_specular_aa", aa, 2, 0, 0, 0)
+
+  let unlit = pbr_props()
+  @material.set_pbr_unlit(unlit)
+  s6_pbr_check("pbr_s6_unlit", unlit, 2, 0, 0, 0)
+  @material.set_pbr_unlit(unlit, unlit_color={ r: 0.5, g: 0.25, b: 0.125, })
+  s6_pbr_check("pbr_s6_unlit_ibl", unlit, 2, 0, 0, @material.PBR_HAS_ENV)
+
+  let thin = pbr_props()
+  s6_pbr_check(
+    "pbr_s6_thin_matrix",
+    thin,
+    2,
+    @material.MSH_HAS_THIN_INSTANCES,
+    0,
+    0,
+  )
+  let thin_color = pbr_props()
+  s6_pbr_check(
+    "pbr_s6_thin_color",
+    thin_color,
+    2,
+    @material.MSH_HAS_THIN_INSTANCES | @material.MSH_HAS_INSTANCE_COLOR,
+    0,
+    0,
+  )
+  assert_consumed_s6_ids("pbr_s6_")
+}
+
+///|
+test "S6 Standard thin-instance goldens match upstream byte-for-byte" {
+  let matrix = @material.compose_standard_shader(
+    0,
+    mesh_features=@material.MSH_HAS_THIN_INSTANCES,
+  )
+  assert_material_golden("std_thin_matrix", matrix)
+  let color = @material.compose_standard_shader(
+    0,
+    mesh_features=@material.MSH_HAS_THIN_INSTANCES |
+      @material.MSH_HAS_INSTANCE_COLOR,
+  )
+  assert_material_golden("std_thin_color", color)
+  assert_consumed_s6_ids("std_thin_")
 }

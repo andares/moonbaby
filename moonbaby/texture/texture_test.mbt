@@ -292,3 +292,17 @@ test "TextureError::message renders both variants" {
   }
   assert_true(short_error.unwrap().message().contains("data too short"))
 }
+
+///|
+test "disown_texture decrements multi-owner and handles unknown entries" {
+  let mock = @mock.MockBackend::new()
+  let device = mock_device(mock)
+  let texture = @texture.create_texture_2d_from_pixels(device, None, 1, 1)
+  @texture.acquire_texture(texture)
+  assert_false(@texture.disown_texture(texture))
+  assert_true(@texture.disown_texture(texture))
+  assert_true(@texture.disown_texture(texture))
+  // Release after disown destroys the GPU resource immediately.
+  assert_true(@texture.release_texture(texture))
+  assert_true(mock.log().contains("texture_destroy|"))
+}

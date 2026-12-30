@@ -87,3 +87,14 @@ Any deliberate difference from upstream in public API shape or calling logic (ca
 - Keep the three lists current in the same change: `docs/parity.md` (upstream API coverage), `docs/toolkit.md` (moonkit packages), `docs/demos.md` (demos).
 - Utilities that are not renderer-specific go to `andares/moonkit` (directory `moonkit/`), never duplicated inside engine packages. Search `moonbitlang/core`, `moonbitlang/x`, `moonbitlang/async`, and `moonbitstack/*` first.
 - MoonBit development conventions (tests, 100% branch coverage, `mbt check` doc tests, CI gates, FFI pitfalls, publishing) live in `.agents/memory/MBTDEV.md`.
+
+## S6 glTF / thin instances mappings
+
+| Upstream (`@babylonjs/lite@1.48.0`) | moonbaby (S6) | Notes |
+| --- | --- | --- |
+| `loadGltf(engine, source: string \| ArrayBuffer \| Blob): Promise<AssetContainer>` | `web.load_gltf(engine, @web.GltfSource::Url(String)/Bytes(Bytes)/Blob(JsValue), on_done~, on_error~) -> Unit` | DOM/网络/ImageBitmap/KTX2/Canvas2D ORM 边界都在 js-only `web`；纯解析/装配在 `andares/moonbaby/gltf` |
+| `AssetContainer { entities, … }` | `core.AssetContainer { entities : Array[SceneEntity] }` + `SceneEntity::Container` | S6 只保留静态实体；`core.get_container_meshes(container)` 展平层级并去重；mesh 共享 geometry 引用计数，scene 移除/替换走 submit-fence `gpu_retirement` |
+| `createSceneNodeFromMatrix(...)` / `createMeshFromData(...)` | `core.create_scene_node_from_matrix` / `core.create_mesh_from_data` | raw matrix node 支持 matrix 锁定；mesh 扩展 `uvs2/tangents/colors` 与 u16/u32/共享/交错几何 |
+| glTF PBR / extensions | `gltf.build_gltf_asset` + `material` PBR feature bits / WGSL fragments | 支持核心 metallic-roughness、KHR_texture_transform、EXT_texture_webp、KHR_texture_basisu、KHR_materials_emissive_strength、KHR_materials_unlit、KHR_lights_punctual、KHR_node_visibility、EXT_mesh_gpu_instancing；静态加载不实现动画/skin/morph/相机/变体 |
+| Thin instancing functions (`setThinInstances`, `addThinInstance`, `removeThinInstance`, `setThinInstanceMatrix`, `setThinInstanceColors`, `setThinInstanceColor`, `setThinInstanceCount`, `setThinInstanceDrawCount`, `flushThinInstances`, `enableThinInstanceDynamicDrawCount`, `enableThinInstanceWorldBounds`) | `core.set_thin_instances` 等 `snake_case` 函数，`ThinInstanceData` 纯 CPU/GPU 状态 | `FixedArray[Double]` matrices/colors；draw args 20-byte indirect/direct fixed-pool；world bounds 扩到 `create_default_camera`；无 GPU culling/LOD |
+| glTF/GLB fixtures & BoomBox | `demo/assets/gltf/` + `tools/gen_gltf_fixtures.mjs` / `gen_gltf_goldens.mjs` / `fetch_demo_assets.sh` | BoomBox Khronos CC0 commit `6927e3f720516e33929f0361d564a2c075f4b3d2`（sha256 固定）；goldens 来自 pinned upstream；运行时/CI 资产全部离线 |

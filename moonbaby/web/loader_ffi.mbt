@@ -106,3 +106,72 @@ extern "js" fn js_console_warn(msg : String) -> Unit = "(m) => { if (typeof cons
 ///|
 /// Lower-case suffix check (upstream `.toLowerCase().endsWith(...)`).
 extern "js" fn js_lower_ends_with(s : String, suffix : String) -> Bool = "(s, suf) => String(s).toLowerCase().endsWith(suf)"
+
+///|
+/// Schedules a callback on the JS microtask queue.
+extern "js" fn js_microtask(cb : () -> Unit) -> Unit = "(cb) => { if (globalThis.__moonbabySyncMicrotasks) { cb(); return; } Promise.resolve().then(cb); }"
+
+///|
+/// Computes the directory base URL for a URL source (empty for baseless
+/// blob:/data: inputs or failures).
+extern "js" fn js_gltf_base_url(source_url : String) -> String =
+  #|(s) => { try { const u = new URL(s, globalThis.location && globalThis.location.href ? globalThis.location.href : undefined); if (u.protocol === 'blob:' || u.protocol === 'data:') return ''; return new URL('.', u).href; } catch (e) { return ''; } }
+
+///|
+/// Resolves a glTF URI against a directory base URL; returns "" on failure.
+extern "js" fn js_gltf_resolve_url(uri : String, base_url : String) -> String =
+  #|(u, b) => { try { return b ? new URL(u, b + 'x').href : new URL(u).href; } catch (e) { return ''; } }
+
+///|
+/// Reads a Blob as an ArrayBuffer through the callback bridge.
+extern "js" fn js_gltf_blob_bytes(
+  blob : @js.JsValue,
+  on_ok~ : (Bytes) -> Unit,
+  on_err~ : (String) -> Unit,
+) -> Unit =
+  #|(blob, onOk, onErr) => { blob.arrayBuffer().then((ab) => onOk(new Uint8Array(ab)), (e) => onErr(String(e && e.message !== undefined ? e.message : e))); }
+
+///|
+/// Composites metallic-roughness (RGB) and occlusion (red) ImageBitmaps into
+/// one RGBA bitmap, matching upstream `compositeOrm`.
+extern "js" fn js_gltf_composite_orm(
+  mr : @js.JsValue,
+  occ : @js.JsValue,
+  on_ok~ : (@js.JsValue) -> Unit,
+  on_err~ : (String) -> Unit,
+) -> Unit =
+  #|(mr, occ, onOk, onErr) => {
+  #|  try {
+  #|    const w = mr.width, h = mr.height;
+  #|    const c1 = new OffscreenCanvas(w, h);
+  #|    const x1 = c1.getContext('2d');
+  #|    x1.drawImage(mr, 0, 0, w, h);
+  #|    const d1 = x1.getImageData(0, 0, w, h);
+  #|    const c2 = new OffscreenCanvas(w, h);
+  #|    const x2 = c2.getContext('2d');
+  #|    x2.drawImage(occ, 0, 0, w, h);
+  #|    const d2 = x2.getImageData(0, 0, w, h);
+  #|    for (let j = 0; j < d1.data.length; j += 4) d1.data[j] = d2.data[j];
+  #|    x1.putImageData(d1, 0, 0);
+  #|    createImageBitmap(c1).then((b) => onOk(b), (e) => onErr(String(e && e.message !== undefined ? e.message : e)));
+  #|  } catch (e) { onErr(String(e && e.message !== undefined ? e.message : e)); }
+  #|}
+
+///|
+/// Converts raw RGBA bytes into an `ImageBitmap` via an OffscreenCanvas.
+extern "js" fn js_rgba_to_bitmap(
+  width : Int32,
+  height : Int32,
+  data : @js.JsValue,
+  on_ok~ : (@js.JsValue) -> Unit,
+  on_err~ : (String) -> Unit,
+) -> Unit =
+  #|(w, h, data, onOk, onErr) => {
+  #|  try {
+  #|    const u8 = data instanceof Uint8Array ? data : new Uint8Array(data.buffer, data.byteOffset || 0, data.byteLength);
+  #|    const c = new OffscreenCanvas(w, h);
+  #|    const x = c.getContext('2d');
+  #|    x.putImageData(new ImageData(new Uint8ClampedArray(u8.buffer, u8.byteOffset, u8.byteLength), w, h), 0, 0);
+  #|    createImageBitmap(c).then((b) => onOk(b), (e) => onErr(String(e && e.message !== undefined ? e.message : e)));
+  #|  } catch (e) { onErr(String(e && e.message !== undefined ? e.message : e)); }
+  #|}

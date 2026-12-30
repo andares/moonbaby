@@ -1,0 +1,12 @@
+name = "andares/moonbaby-demo-gltf-viewer"
+
+version = "0.1.0"
+
+preferred_target = "js"
+
+supported_targets = "js"
+
+import {
+  "andares/moonbaby@0.1.0",
+  "andares/moonkit@0.1.0",
+}

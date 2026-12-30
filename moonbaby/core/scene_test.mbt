@@ -140,6 +140,8 @@ test "remove_from_scene releases meshes and detaches hierarchies" {
   @core.remove_from_scene(scene, @core.SceneEntity::Mesh(mesh))
   assert_eq(scene.meshes.length(), 0)
   assert_eq(mesh.disposed, true)
+  assert_false(mock.log().contains("buffer_destroy|"))
+  @core.flush_gpu_retirements(engine)
   assert_true(mock.log().contains("buffer_destroy|"))
   @core.remove_from_scene(
     scene,

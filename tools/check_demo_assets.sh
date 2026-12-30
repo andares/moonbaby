@@ -8,6 +8,7 @@ cd "$root"
 
 cat <<'EOF' | sha256sum -c -
 e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45  demo/assets/environment/studio_small_09_1k.hdr
+f8b918445ebdd006768232205a62f5182d2208ca57f84c6ccc084943c0bc8f15  demo/assets/gltf/boombox.glb
 bcd33ad2570e025699910ae2b9d957d446075788c2fbfdc80f9b197a38348be1  demo/assets/ktx2-decoder/babylon.ktx2Decoder.js
 b8906bae7e55606aba070642eb3bce790a2b5aea774874e120e9fd41f7c7d60b  demo/assets/ktx2-decoder/msc_basis_transcoder.js
 29becbf0eef2ce9f6d72109ad217704ec3799c432da0c26e3893b793ecab6bdc  demo/assets/ktx2-decoder/msc_basis_transcoder.wasm

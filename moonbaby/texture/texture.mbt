@@ -111,6 +111,8 @@ pub fn create_texture_2d_from_pixels(
     v_offset: None,
     u_ang: None,
     invert_y: None,
+    _has_tx: None,
+    _tex_coord: None,
   }
   acquire_texture(tex)
   tex
@@ -216,6 +218,8 @@ pub fn create_texture_2d_from_external_source(
     v_offset: None,
     u_ang: None,
     invert_y: None,
+    _has_tx: None,
+    _tex_coord: None,
   }
   acquire_texture(tex)
   tex
@@ -282,11 +286,17 @@ pub fn clone_texture_2d(
   u_offset? : Double,
   v_offset? : Double,
   u_ang? : Double,
+  sampler? : @gpu.Sampler,
+  has_tx? : Bool,
+  tex_coord? : Int32,
 ) -> Texture2D {
   Texture2D::{
     texture: base.texture,
     view: base.view,
-    sampler: base.sampler,
+    sampler: match sampler {
+      Some(s) => s
+      None => base.sampler
+    },
     width: base.width,
     height: base.height,
     u_scale: match u_scale {
@@ -310,5 +320,37 @@ pub fn clone_texture_2d(
       None => base.u_ang
     },
     invert_y: base.invert_y,
+    _has_tx: match has_tx {
+      Some(v) => Some(v)
+      None => base._has_tx
+    },
+    _tex_coord: match tex_coord {
+      Some(v) => Some(v)
+      None => base._tex_coord
+    },
+  }
+}
+
+///|
+/// Drops a creation-time ownership claim without destroying the GPU texture.
+/// Used by loaders that hand ownership directly to material wrappers/renderables
+/// (matching upstream textures being owned by their first renderable consumer).
+pub fn disown_texture(texture : Texture2D) -> Bool {
+  let mut index = -1
+  for i in 0..<texture_refcounts.length() {
+    if physical_equal(texture_refcounts[i].texture, texture.texture) {
+      index = i
+    }
+  }
+  if index < 0 {
+    return true
+  }
+  let entry = texture_refcounts[index]
+  if entry.count.val <= 1 {
+    let _ = texture_refcounts.remove(index)
+    true
+  } else {
+    entry.count.val = entry.count.val - 1
+    false
   }
 }

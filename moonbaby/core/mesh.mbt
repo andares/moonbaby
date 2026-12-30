@@ -2,15 +2,64 @@
 // src/mesh/mesh-factories.ts.
 
 ///|
-/// GPU buffers owned by a mesh.
-pub struct MeshGpu {
+/// Per-attribute stride/offset override for interleaved glTF vertex buffers.
+pub(all) struct AttributePacking {
+  stride : Int64
+  offset : Int64
+}
+
+///|
+/// Raw strided attribute source (a bufferView slice uploaded once and bound at
+/// offset 0; the attribute offset/stride live in the pipeline layout).
+pub(all) struct InterleavedAttributeSource {
+  buffer_view_id : Int32
+  data : Bytes
+  stride : Int64
+  offset : Int64
+}
+
+///|
+/// Description of geometry buffers uploaded for one mesh/primitive.
+pub(all) struct MeshGeometrySpec {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]
+  tangents : FixedArray[Double]?
+  uvs : FixedArray[Double]
+  uvs2 : FixedArray[Double]?
+  colors : FixedArray[Double]?
+  indices : FixedArray[Int32]
+  index_format : @gpu.IndexFormat
+  interleave_position : InterleavedAttributeSource?
+  interleave_normal : InterleavedAttributeSource?
+  interleave_uv : InterleavedAttributeSource?
+}
+
+///|
+/// GPU buffers owned by a mesh (possibly shared by repeated glTF primitives).
+pub(all) struct MeshGpu {
   positions : @gpu.Buffer
   normals : @gpu.Buffer
   uvs : @gpu.Buffer
   has_uvs : Bool
+  tangents : @gpu.Buffer?
+  uvs2 : @gpu.Buffer?
+  colors : @gpu.Buffer?
   indices : @gpu.Buffer
+  index_format : @gpu.IndexFormat
   vertex_count : Int32
   index_count : Int32
+  position_packing : AttributePacking?
+  normal_packing : AttributePacking?
+  uv_packing : AttributePacking?
+  mut ref_count : Int32
+}
+
+///|
+/// Immutable geometry build result; multiple Mesh objects may share one.
+pub(all) struct MeshGeometry {
+  gpu : MeshGpu
+  bound_min : @math.Vec3Tuple?
+  bound_max : @math.Vec3Tuple?
 }
 
 ///|
@@ -24,6 +73,13 @@ pub struct Mesh {
   mut bound_max : @math.Vec3Tuple?
   gpu : MeshGpu
   mut disposed : Bool
+  mut thin_instances : ThinInstanceData?
+  mut has_vertex_alpha_flag : Bool
+  flat_normal : Bool
+  topology : Int32
+  mut mirrored : Bool
+  mut expand_thin_world_bounds : Bool
+  scene_ids : Array[Int32]
 }
 
 ///|
@@ -47,6 +103,18 @@ fn u32_bytes(values : FixedArray[Int32]) -> Bytes {
 }
 
 ///|
+/// Packs `values` as little-endian u16 bytes.
+fn u16_bytes(values : FixedArray[Int32]) -> Bytes {
+  let out = FixedArray::make(values.length() * 2, b'\x00')
+  for i, value in values {
+    let v = value & 0xffff
+    out[i * 2] = (v & 0xff).to_byte()
+    out[i * 2 + 1] = ((v >> 8) & 0xff).to_byte()
+  }
+  Bytes::from_array(out)
+}
+
+///|
 fn create_vertex_buffer(
   device : @gpu.Device,
   queue : @gpu.Queue,
@@ -65,65 +133,112 @@ fn create_vertex_buffer(
 }
 
 ///|
-fn create_index_buffer(
+fn create_raw_vertex_buffer(
   device : @gpu.Device,
   queue : @gpu.Queue,
-  values : FixedArray[Int32],
+  data : Bytes,
   label : String,
 ) -> @gpu.Buffer {
   let buffer = device.create_buffer(
     @gpu.BufferDescriptor::new(
-      (values.length() * 4).to_int64(),
-      @gpu.BUFFER_USAGE_INDEX | @gpu.BUFFER_USAGE_COPY_DST,
+      data.length().to_int64(),
+      @gpu.BUFFER_USAGE_VERTEX | @gpu.BUFFER_USAGE_COPY_DST,
       label~,
     ),
   )
-  queue.write_buffer(buffer, 0L, u32_bytes(values))
+  queue.write_buffer(buffer, 0L, data)
   buffer
 }
 
 ///|
-/// Uploads geometry to GPU buffers and returns a Mesh. The caller must assign
-/// a material before the mesh is rendered. When `uvs` is non-empty it is
-/// uploaded as an extra `float32x2` vertex buffer at `@location(2)` for
-/// texture sampling.
-pub fn create_mesh_from_data(
+fn create_index_buffer_bytes(
+  device : @gpu.Device,
+  queue : @gpu.Queue,
+  values : FixedArray[Int32],
+  format : @gpu.IndexFormat,
+  label : String,
+) -> @gpu.Buffer {
+  let data = if format == @gpu.IndexFormat::Uint16 {
+    u16_bytes(values)
+  } else {
+    u32_bytes(values)
+  }
+  let buffer = device.create_buffer(
+    @gpu.BufferDescriptor::new(
+      data.length().to_int64(),
+      @gpu.BUFFER_USAGE_INDEX | @gpu.BUFFER_USAGE_COPY_DST,
+      label~,
+    ),
+  )
+  queue.write_buffer(buffer, 0L, data)
+  buffer
+}
+
+///|
+/// Uploads geometry to GPU buffers and returns a shareable geometry owner.
+pub fn create_mesh_geometry(
   engine : EngineContext,
   name : String,
-  positions : FixedArray[Double],
-  normals : FixedArray[Double],
-  indices : FixedArray[Int32],
-  uvs? : FixedArray[Double],
-) -> Mesh {
+  spec : MeshGeometrySpec,
+) -> MeshGeometry {
   let device = engine.device
   let queue = device.queue()
-  let positions_buffer = create_vertex_buffer(
-    device,
-    queue,
-    positions,
+  let shared : Map[Int32, @gpu.Buffer] = Map([])
+  let upload_attr = fn(
+    interleave : InterleavedAttributeSource?,
+    values : FixedArray[Double]?,
+    label : String,
+  ) {
+    match interleave {
+      Some(src) =>
+        match shared.get(src.buffer_view_id) {
+          Some(buffer) =>
+            (
+              Some(buffer),
+              Some(AttributePacking::{ stride: src.stride, offset: src.offset, }),
+            )
+          None => {
+            let buffer = create_raw_vertex_buffer(
+              device,
+              queue,
+              src.data,
+              label,
+            )
+            shared.set(src.buffer_view_id, buffer)
+            (
+              Some(buffer),
+              Some(AttributePacking::{ stride: src.stride, offset: src.offset, }),
+            )
+          }
+        }
+      None =>
+        match values {
+          Some(vals) =>
+            (Some(create_vertex_buffer(device, queue, vals, label)), None)
+          None => (None, None)
+        }
+    }
+  }
+  let (pos_buf, pos_pack) = upload_attr(
+    spec.interleave_position,
+    Some(spec.positions),
     name + "-positions",
   )
-  let normals_buffer = create_vertex_buffer(
-    device,
-    queue,
-    normals,
+  let (norm_buf, norm_pack) = upload_attr(
+    spec.interleave_normal,
+    Some(spec.normals),
     name + "-normals",
   )
-  let vertex_count = positions.length() / 3
-  let provided_uvs = match uvs {
-    Some(values) =>
-      if values.length() > 0 {
-        Some(create_vertex_buffer(device, queue, values, name + "-uvs"))
-      } else {
-        None
-      }
-    None => None
-  }
-  let has_uvs = provided_uvs is Some(_)
-  // Upstream always creates a UV buffer; meshes without real UVs get a
-  // zero-filled float32x2 buffer so textured shaders can bind it safely.
-  let uvs_buffer = match provided_uvs {
-    Some(buffer) => buffer
+  let uv_values = if spec.uvs.length() > 0 { Some(spec.uvs) } else { None }
+  let (uv_buf_opt, uv_pack) = upload_attr(
+    spec.interleave_uv,
+    uv_values,
+    name + "-uvs",
+  )
+  let vertex_count = spec.positions.length() / 3
+  let has_uvs = spec.uvs.length() > 0 || spec.interleave_uv is Some(_)
+  let uvs_buffer = match uv_buf_opt {
+    Some(b) => b
     None =>
       device.create_buffer(
         @gpu.BufferDescriptor::new(
@@ -133,32 +248,113 @@ pub fn create_mesh_from_data(
         ),
       )
   }
-  let indices_buffer = create_index_buffer(
+  let tangents = match spec.tangents {
+    Some(vals) if vals.length() > 0 =>
+      Some(create_vertex_buffer(device, queue, vals, name + "-tangents"))
+    _ => None
+  }
+  let uvs2 = match spec.uvs2 {
+    Some(vals) if vals.length() > 0 =>
+      Some(create_vertex_buffer(device, queue, vals, name + "-uvs2"))
+    _ => None
+  }
+  let colors = match spec.colors {
+    Some(vals) if vals.length() > 0 =>
+      Some(create_vertex_buffer(device, queue, vals, name + "-colors"))
+    _ => None
+  }
+  let indices_buffer = create_index_buffer_bytes(
     device,
     queue,
-    indices,
+    spec.indices,
+    spec.index_format,
     name + "-indices",
   )
-  let (min, max) = @math.compute_aabb(positions)
+  let (min, max) = @math.compute_aabb(spec.positions)
   let bound_min = if min.0.is_finite() { Some(min) } else { None }
   let bound_max = if min.0.is_finite() { Some(max) } else { None }
+  {
+    gpu: MeshGpu::{
+      positions: pos_buf.unwrap(),
+      normals: norm_buf.unwrap(),
+      uvs: uvs_buffer,
+      has_uvs,
+      tangents,
+      uvs2,
+      colors,
+      indices: indices_buffer,
+      index_format: spec.index_format,
+      vertex_count,
+      index_count: spec.indices.length(),
+      position_packing: pos_pack,
+      normal_packing: norm_pack,
+      uv_packing: uv_pack,
+      ref_count: 0,
+    },
+    bound_min,
+    bound_max,
+  }
+}
+
+///|
+/// Creates a Mesh that owns one reference to `geometry`. Multiple calls share
+/// the same GPU buffers; the last owner releases them.
+pub fn create_mesh_with_geometry(
+  name : String,
+  geometry : MeshGeometry,
+  flat_normal? : Bool,
+  topology? : Int32,
+  mirrored? : Bool,
+) -> Mesh {
+  geometry.gpu.ref_count = geometry.gpu.ref_count + 1
   {
     state: NodeState::new(name),
     id: next_entity_id(),
     material: None,
-    bound_min,
-    bound_max,
-    gpu: MeshGpu::{
-      positions: positions_buffer,
-      normals: normals_buffer,
-      uvs: uvs_buffer,
-      has_uvs,
-      indices: indices_buffer,
-      vertex_count,
-      index_count: indices.length(),
-    },
+    bound_min: geometry.bound_min,
+    bound_max: geometry.bound_max,
+    gpu: geometry.gpu,
     disposed: false,
+    thin_instances: None,
+    has_vertex_alpha_flag: false,
+    flat_normal: flat_normal.unwrap_or(false),
+    topology: topology.unwrap_or(0),
+    mirrored: mirrored.unwrap_or(false),
+    expand_thin_world_bounds: false,
+    scene_ids: [],
   }
+}
+
+///|
+/// Uploads geometry to GPU buffers and returns a Mesh. The caller must assign
+/// a material before the mesh is rendered. `uvs` / `uvs2` / `tangents` /
+/// `colors` map to upstream's optional typed-array parameters.
+pub fn create_mesh_from_data(
+  engine : EngineContext,
+  name : String,
+  positions : FixedArray[Double],
+  normals : FixedArray[Double],
+  indices : FixedArray[Int32],
+  uvs? : FixedArray[Double],
+  uvs2? : FixedArray[Double],
+  tangents? : FixedArray[Double],
+  colors? : FixedArray[Double],
+) -> Mesh {
+  let spec = MeshGeometrySpec::{
+    positions,
+    normals,
+    tangents,
+    uvs: uvs.unwrap_or([]),
+    uvs2,
+    colors,
+    indices,
+    index_format: @gpu.IndexFormat::Uint32,
+    interleave_position: None,
+    interleave_normal: None,
+    interleave_uv: None,
+  }
+  let geometry = create_mesh_geometry(engine, name, spec)
+  create_mesh_with_geometry(name, geometry)
 }
 
 ///|
@@ -265,15 +461,86 @@ pub fn Mesh::set_material(self : Mesh, material : @material.Material) -> Unit {
 }
 
 ///|
-/// Releases the mesh's GPU buffers and retires it for good: a disposed mesh
-/// can no longer be added to a scene.
-fn Mesh::release_gpu(self : Mesh) -> Unit {
-  if !self.disposed {
-    self.disposed = true
-    self.gpu.positions.destroy()
-    self.gpu.normals.destroy()
-    self.gpu.uvs.destroy()
-    self.gpu.indices.destroy()
+/// Assigns whether vertex/instance alpha participates in Standard transparency.
+pub fn Mesh::set_has_vertex_alpha(self : Mesh, value : Bool) -> Unit {
+  self.has_vertex_alpha_flag = value
+}
+
+///|
+/// Reads the vertex-alpha flag (upstream `mesh.hasVertexAlpha`).
+pub fn Mesh::has_vertex_alpha(self : Mesh) -> Bool {
+  self.has_vertex_alpha_flag
+}
+
+///|
+/// Marks whether this mesh's triangles need reversed winding.
+pub fn Mesh::set_mirrored(self : Mesh, value : Bool) -> Unit {
+  self.mirrored = value
+}
+
+///|
+/// Returns whether this mesh carries reversed winding.
+pub fn Mesh::is_mirrored(self : Mesh) -> Bool {
+  self.mirrored
+}
+
+///|
+/// Primitive topology index (0 triangle-list, 1 point-list, 2 line-list,
+/// 3 line-strip, 4 triangle-strip).
+pub fn Mesh::topology_mode(self : Mesh) -> Int32 {
+  self.topology
+}
+
+///|
+/// Releases this mesh's shared geometry/tin-instance claim. Destruction is
+/// deferred until the next submission fence when `engine` is live.
+fn Mesh::release_gpu(self : Mesh, engine : EngineContext) -> Unit {
+  if self.disposed {
+    return
+  }
+  self.disposed = true
+  let gpu = self.gpu
+  if gpu.ref_count > 0 {
+    gpu.ref_count = gpu.ref_count - 1
+  }
+  if gpu.ref_count == 0 {
+    let buffers : Array[@gpu.Buffer] = [
+      gpu.positions,
+      gpu.normals,
+      gpu.uvs,
+      gpu.indices,
+    ]
+    match gpu.tangents {
+      Some(b) => buffers.push(b)
+      None => ()
+    }
+    match gpu.uvs2 {
+      Some(b) => buffers.push(b)
+      None => ()
+    }
+    match gpu.colors {
+      Some(b) => buffers.push(b)
+      None => ()
+    }
+    retire_gpu_resource(engine, fn() {
+      let destroyed : Array[@gpu.Buffer] = []
+      for buffer in buffers {
+        let mut seen = false
+        for prior in destroyed {
+          if physical_equal(prior, buffer) {
+            seen = true
+          }
+        }
+        if !seen {
+          destroyed.push(buffer)
+          buffer.destroy()
+        }
+      }
+    })
+  }
+  match self.thin_instances {
+    Some(ti) => ti.release_gpu(engine)
+    None => ()
   }
 }
 

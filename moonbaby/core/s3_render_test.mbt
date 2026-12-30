@@ -275,6 +275,8 @@ test "core mesh factories build ground, plane and torus with uv buffers" {
   @core.add_to_scene(scene, @core.SceneEntity::Mesh(small_torus))
   let before = count_of(mock.log(), "buffer_destroy")
   @core.remove_from_scene(scene, @core.SceneEntity::Mesh(small_torus))
+  assert_eq(count_of(mock.log(), "buffer_destroy"), before)
+  @core.flush_gpu_retirements(engine)
   assert_eq(count_of(mock.log(), "buffer_destroy"), before + 4)
   // A non-UV mesh has no uv buffer and only destroys three buffers.
   let plain = @core.create_mesh_from_data(
@@ -288,6 +290,8 @@ test "core mesh factories build ground, plane and torus with uv buffers" {
   @core.add_to_scene(scene, @core.SceneEntity::Mesh(plain))
   let before_plain = count_of(mock.log(), "buffer_destroy")
   @core.remove_from_scene(scene, @core.SceneEntity::Mesh(plain))
+  assert_eq(count_of(mock.log(), "buffer_destroy"), before_plain)
+  @core.flush_gpu_retirements(engine)
   assert_eq(count_of(mock.log(), "buffer_destroy"), before_plain + 4)
 }
 

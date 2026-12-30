@@ -184,6 +184,7 @@ pub fn compose_standard_shader(
   features : Int32,
   fragments? : Array[@shader.ShaderFragment],
   max_lights? : Int32,
+  mesh_features? : Int32,
 ) -> @shader.ComposedShader {
   let diffuse = (features & STD_HAS_DIFFUSE_TEXTURE) != 0
   let needs_uv = (features & STD_NEEDS_UV) != 0
@@ -195,6 +196,10 @@ pub fn compose_standard_shader(
   let frags = match fragments {
     Some(f) => f.copy()
     None => []
+  }
+  let mf = mesh_features.unwrap_or(0)
+  if (mf & MSH_HAS_THIN_INSTANCES) != 0 {
+    frags.push(pbr_thin_instance_fragment((mf & MSH_HAS_INSTANCE_COLOR) != 0))
   }
   if (features & STD_HAS_CUBE_REFLECTION) != 0 {
     frags.push(standard_cube_reflection_fragment())

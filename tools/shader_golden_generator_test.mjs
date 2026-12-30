@@ -87,10 +87,10 @@ test('generate produces the expected upstream cases without writing', async () =
   assert.deepEqual(first.errorCaseIds, ['error_duplicate_id', 'error_missing_dependency', 'error_cycle']);
 
   const material = first.shaderGoldens.filter((g) => !g.id.startsWith('generic_'));
-  assert.equal(material.filter((g) => g.id.startsWith('std_')).length, 15);
+  assert.equal(material.filter((g) => g.id.startsWith('std_')).length, 17);
   assert.equal(material.filter((g) => g.id.startsWith('std_cube_')).length, 5);
-  assert.equal(material.filter((g) => g.id.startsWith('pbr_')).length, 39);
-  assert.equal(assertUniqueGoldenIds(material), 54);
+  assert.equal(material.filter((g) => g.id.startsWith('pbr_')).length, 50);
+  assert.equal(assertUniqueGoldenIds(material), 67);
 
   const s5Ids = material
     .filter((g) => g.id.startsWith('std_cube_') || g.id.startsWith('pbr_ibl_') || g.id.startsWith('pbr_tonemap_'))
@@ -111,6 +111,41 @@ test('generate produces the expected upstream cases without writing', async () =
   assert.ok(tonemapOnly.fragment_wgsl.includes('color=1.0-exp2(-1.590579*color);'));
   const stdCube = first.shaderGoldens.find((g) => g.id === 'std_cube_only');
   assert.ok(stdCube.fragment_wgsl.includes('textureSample(cRT,cRS,reflect(v,normalW)).rgb*mat.rLvl'));
+
+  const s6Ids = material
+    .filter((g) => g.id.includes('s6_') || g.id === 'std_thin_matrix' || g.id === 'std_thin_color')
+    .map((g) => g.id)
+    .sort();
+  assert.deepEqual(s6Ids, [
+    'pbr_s6_flat_normal', 'pbr_s6_occl_split', 'pbr_s6_specular_aa', 'pbr_s6_tangent_normal',
+    'pbr_s6_thin_color', 'pbr_s6_thin_matrix', 'pbr_s6_unlit', 'pbr_s6_unlit_ibl',
+    'pbr_s6_uv2_basecolor_color', 'pbr_s6_uv2_occlusion', 'pbr_s6_vertex_color',
+    'std_thin_color', 'std_thin_matrix',
+  ]);
+  const thinColor = first.shaderGoldens.find((g) => g.id === 'pbr_s6_thin_color');
+  assert.ok(thinColor.fragment_wgsl.includes('input.vInstanceColor'));
+  const stdThinColor = first.shaderGoldens.find((g) => g.id === 'std_thin_color');
+  assert.equal(stdThinColor.fragment_key, 'thin-instance');
+  assert.ok(stdThinColor.fragment_wgsl.includes('input.vInstanceColor'));
+  const unlit = first.shaderGoldens.find((g) => g.id === 'pbr_s6_unlit');
+  assert.ok(unlit.fragment_key.includes('unlit'));
+  assert.ok(unlit.fragment_wgsl.includes('baseColor*material.unlitColor'));
+  assert.ok(unlit.fragment_wgsl.includes('color=baseColor*material.unlitColor'));
+  const tangent = first.shaderGoldens.find((g) => g.id === 'pbr_s6_tangent_normal');
+  assert.ok(tangent.fragment_wgsl.includes('TBN*normalMapNorm'));
+  const flat = first.shaderGoldens.find((g) => g.id === 'pbr_s6_flat_normal');
+  assert.ok(flat.fragment_wgsl.includes('cross(dpdx(input.worldPos),dpdy(input.worldPos))'));
+  const specAa = first.shaderGoldens.find((g) => g.id === 'pbr_s6_specular_aa');
+  assert.ok(specAa.fragment_wgsl.includes('AA_factor_x=pow(saturate(slopeSquare_AA),0.333)'));
+  const uv2Occl = first.shaderGoldens.find((g) => g.id === 'pbr_s6_uv2_occlusion');
+  assert.ok(uv2Occl.fragment_wgsl.includes('textureSample(occlusionTexture, occlusionSampler_, input.uv2)'));
+  const uv2Color = first.shaderGoldens.find((g) => g.id === 'pbr_s6_uv2_basecolor_color');
+  assert.ok(uv2Color.fragment_wgsl.includes('textureSample(baseColorTexture,baseColorSampler,input.uv2)'));
+  assert.ok(uv2Color.fragment_wgsl.includes('input.vColor'));
+  const occlSplit = first.shaderGoldens.find((g) => g.id === 'pbr_s6_occl_split');
+  assert.ok(occlSplit.fragment_wgsl.includes('material.occlUVm'));
+  const vertexColor = first.shaderGoldens.find((g) => g.id === 'pbr_s6_vertex_color');
+  assert.ok(vertexColor.fragment_wgsl.includes('baseColor*=input.vColor.rgb'));
 
   const minimal = first.shaderGoldens.find((g) => g.id === 'generic_minimal');
   assert.ok(minimal.fragment_key === '');

@@ -8,9 +8,33 @@ import {
 }
 
 // Values
+pub const MSH_FLAT_NORMAL : Int32 = 1024
+
+pub const MSH_HAS_INSTANCE_COLOR : Int32 = 32
+
+pub const MSH_HAS_TANGENTS : Int32 = 1
+
+pub const MSH_HAS_THIN_INSTANCES : Int32 = 16
+
+pub const MSH_HAS_UV2 : Int32 = 128
+
+pub const MSH_HAS_VERTEX_COLOR : Int32 = 64
+
+pub const MSH_INDEX_U32 : Int32 = 32768
+
+pub const MSH_REVERSE_WINDING : Int32 = 2048
+
+pub const MSH_TOPOLOGY_SHIFT : Int32 = 12
+
 pub const PBR2_HAS_BASE_COLOR_FACTOR : Int32 = 4096
 
+pub const PBR2_HAS_UNLIT : Int32 = 256
+
+pub const PBR2_HAS_UV2 : Int32 = 2048
+
 pub const PBR2_HAS_UV_TRANSFORM : Int32 = 512
+
+pub const PBR2_OCCL_UV_SPLIT : Int32 = 268435456
 
 pub const PBR_HAS_ALPHA_BLEND : Int32 = 64
 
@@ -27,6 +51,8 @@ pub const PBR_HAS_ENV : Int32 = 4
 pub const PBR_HAS_NORMAL_MAP : Int32 = 1
 
 pub const PBR_HAS_OCCLUSION : Int32 = 32768
+
+pub const PBR_HAS_SPECULAR_AA : Int32 = 131072
 
 pub const PBR_HAS_TONEMAP : Int32 = 16
 
@@ -48,9 +74,9 @@ pub fn as_pbr_material(Material) -> PbrMaterialProps?
 
 pub fn as_standard_material(Material) -> StandardMaterialProps?
 
-pub fn compose_pbr_shader(Int32, Int32, Int32, String, max_lights? : Int32, scene_features? : Int32) -> @shader.ComposedShader
+pub fn compose_pbr_shader(Int32, Int32, Int32, String, mesh_features? : Int32, uv2_mask? : Int32, max_lights? : Int32, scene_features? : Int32) -> @shader.ComposedShader
 
-pub fn compose_standard_shader(Int32, fragments? : Array[@shader.ShaderFragment], max_lights? : Int32) -> @shader.ComposedShader
+pub fn compose_standard_shader(Int32, fragments? : Array[@shader.ShaderFragment], max_lights? : Int32, mesh_features? : Int32) -> @shader.ComposedShader
 
 pub fn create_pbr_material(props? : PbrMaterialProps) -> PbrMaterialProps
 
@@ -102,6 +128,8 @@ pub let pbr_display_output_wgsl : String
 
 pub let pbr_exposure_wgsl : String
 
+pub let pbr_flat_normal_wgsl : String
+
 pub fn pbr_ibl_fragment(Bool) -> @shader.ShaderFragment
 
 pub fn pbr_material_features(PbrMaterialProps) -> MaterialRenderFeatures
@@ -110,9 +138,17 @@ pub fn pbr_replace_all(String, String, String) -> String
 
 pub let pbr_roughness_wgsl : String
 
+pub let pbr_specular_aa_wgsl : String
+
+pub fn pbr_thin_instance_fragment(Bool) -> @shader.ShaderFragment
+
+pub fn pbr_uv2_mask(PbrMaterialProps) -> Int32
+
 pub fn set_pbr_alpha_cutoff(PbrMaterialProps, Double) -> Unit
 
 pub fn set_pbr_emissive(PbrMaterialProps, @math.Color3) -> Unit
+
+pub fn set_pbr_unlit(PbrMaterialProps, unlit_color? : @math.Color3) -> Unit
 
 pub fn set_standard_reflection_cube_texture(StandardMaterialProps, cube? : @texture.CubeTexture) -> Unit
 
@@ -156,6 +192,14 @@ pub(all) struct PbrMaterialProps {
   mut normal_texture : @texture.Texture2D?
   mut normal_texture_scale : Double
   mut orm_texture : @texture.Texture2D?
+  mut occlusion_texture : @texture.Texture2D?
+  mut occlusion_strength : Double
+  mut occlusion_tex_coord : Int32
+  mut enable_specular_aa : Bool
+  mut name : String?
+  mut _uv2_mask : Int32?
+  mut _unlit : Bool
+  mut _unlit_color : @math.Color3?
   mut emissive_texture : @texture.Texture2D?
   mut double_sided : Bool
   mut alpha : Double
@@ -172,7 +216,7 @@ pub(all) struct PbrMaterialProps {
   mut _ubo_version : Int32
   mut _render_features : MaterialRenderFeatures?
 }
-pub fn PbrMaterialProps::new(base_color_texture? : @texture.Texture2D, base_color_factor? : @math.Color4, normal_texture? : @texture.Texture2D, normal_texture_scale? : Double, orm_texture? : @texture.Texture2D, emissive_texture? : @texture.Texture2D, double_sided? : Bool, alpha? : Double, alpha_blend? : Bool, environment_intensity? : Double, direct_intensity? : Double, use_physical_light_falloff? : Bool, reflectance? : Double, metallic_factor? : Double, roughness_factor? : Double) -> Self
+pub fn PbrMaterialProps::new(base_color_texture? : @texture.Texture2D, base_color_factor? : @math.Color4, normal_texture? : @texture.Texture2D, normal_texture_scale? : Double, orm_texture? : @texture.Texture2D, occlusion_texture? : @texture.Texture2D, occlusion_strength? : Double, occlusion_tex_coord? : Int32, enable_specular_aa? : Bool, name? : String, emissive_texture? : @texture.Texture2D, double_sided? : Bool, alpha? : Double, alpha_blend? : Bool, environment_intensity? : Double, direct_intensity? : Double, use_physical_light_falloff? : Bool, reflectance? : Double, metallic_factor? : Double, roughness_factor? : Double) -> Self
 
 pub(all) struct StandardMaterialProps {
   mut diffuse_color : @math.Color3

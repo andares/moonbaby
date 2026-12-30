@@ -25,6 +25,8 @@ pub fn load_cube_texture(@core.EngineContext, String, ext? : String, on_done~ : 
 
 pub fn load_environment(@core.SceneContext, String, options? : EnvironmentLoadOptions, on_done~ : (@texture.EnvironmentTextures) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
 
+pub fn load_gltf(@core.EngineContext, GltfSource, on_done~ : (@core.AssetContainer) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
+
 pub fn load_hdr_environment(@core.SceneContext, String, options? : HdrLoadOptions, on_done~ : (@texture.EnvironmentTextures) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
 
 pub fn load_ktx2_texture_2d(@core.EngineContext, String, srgb? : Bool, on_done~ : (@texture.Texture2D) -> Unit, on_error~ : (@core.MoonbabyError) -> Unit) -> Unit
@@ -82,6 +84,12 @@ pub(all) struct EnvironmentLoadOptions {
   brdf_url : String?
 }
 pub fn EnvironmentLoadOptions::new(ground_texture_url? : String, skip_skybox? : Bool, skip_ground? : Bool, skybox_url? : String, skybox_size? : Double, brdf_url? : String) -> Self
+
+pub(all) enum GltfSource {
+  Url(String)
+  Bytes(Bytes)
+  Blob(@js.JsValue)
+}
 
 pub(all) struct HdrLoadOptions {
   face_size : Int32?

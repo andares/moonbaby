@@ -49,6 +49,45 @@ pub const PBR2_HAS_UV_TRANSFORM : Int32 = 512
 pub const PBR2_HAS_BASE_COLOR_FACTOR : Int32 = 4096
 
 ///|
+pub const PBR2_HAS_UV2 : Int32 = 2048
+
+///|
+pub const PBR2_HAS_UNLIT : Int32 = 256
+
+///|
+pub const PBR2_OCCL_UV_SPLIT : Int32 = 268435456
+
+///|
+pub const PBR_HAS_SPECULAR_AA : Int32 = 131072
+
+///|
+pub const MSH_HAS_TANGENTS : Int32 = 1
+
+///|
+pub const MSH_HAS_THIN_INSTANCES : Int32 = 16
+
+///|
+pub const MSH_HAS_INSTANCE_COLOR : Int32 = 32
+
+///|
+pub const MSH_HAS_VERTEX_COLOR : Int32 = 64
+
+///|
+pub const MSH_HAS_UV2 : Int32 = 128
+
+///|
+pub const MSH_FLAT_NORMAL : Int32 = 1024
+
+///|
+pub const MSH_REVERSE_WINDING : Int32 = 2048
+
+///|
+pub const MSH_TOPOLOGY_SHIFT : Int32 = 12
+
+///|
+pub const MSH_INDEX_U32 : Int32 = 32768
+
+///|
 /// Material-owned computed feature bits (features + features2).
 pub(all) struct MaterialRenderFeatures {
   features : Int32

@@ -21,6 +21,13 @@ pub struct DirtyFlag {
 }
 
 ///|
+/// Raw local-matrix override for glTF matrix nodes.
+pub struct LocalOverride {
+  mut matrix : @math.Mat4?
+  mut locked : Bool
+}
+
+///|
 /// Transform and hierarchy state shared by every scene node: TRS observables,
 /// parent/children links and the lazily recomputed world matrix.
 pub struct NodeState {
@@ -37,25 +44,30 @@ pub struct NodeState {
   mut parent_version : Int32
   mut visible : Bool
   scratch : @math.Mat4
+  local_override : LocalOverride
 }
 
 ///|
 /// Creates node state with the identity transform.
 pub fn NodeState::new(name : String) -> NodeState {
   let dirty = DirtyFlag::{ dirty: true, }
+  let local_override = LocalOverride::{ matrix: None, locked: false, }
+  let mark_dirty = fn() {
+    if local_override.locked {
+      return
+    }
+    local_override.matrix = None
+    dirty.dirty = true
+  }
   {
     name,
     children: [],
     parent: None,
-    position: @math.ObservableVec3::new(0.0, 0.0, 0.0, fn() {
-      dirty.dirty = true
-    }),
-    rotation_quaternion: @math.ObservableQuat::new(0.0, 0.0, 0.0, 1.0, fn() {
-      dirty.dirty = true
-    }),
-    scaling: @math.ObservableVec3::new(1.0, 1.0, 1.0, fn() {
-      dirty.dirty = true
-    }),
+    position: @math.ObservableVec3::new(0.0, 0.0, 0.0, mark_dirty),
+    rotation_quaternion: @math.ObservableQuat::new(
+      0.0, 0.0, 0.0, 1.0, mark_dirty,
+    ),
+    scaling: @math.ObservableVec3::new(1.0, 1.0, 1.0, mark_dirty),
     dirty,
     world_matrix: @math.create_identity_mat4(),
     world_matrix_version: 0,
@@ -63,6 +75,7 @@ pub fn NodeState::new(name : String) -> NodeState {
     parent_version: 0,
     visible: true,
     scratch: @math.create_identity_mat4(),
+    local_override,
   }
 }
 
@@ -146,11 +159,17 @@ pub fn NodeState::world_matrix_version(self : NodeState) -> Int32 {
 
 ///|
 fn NodeState::recompute(self : NodeState, parent_version : Int32) -> Unit {
-  let p = self.position.to_vec3()
-  let q = self.rotation_quaternion.to_quat()
-  let s = self.scaling.to_vec3()
-  match self.parent {
-    Some(parent) => {
+  let local_m = match self.local_override.matrix {
+    Some(m) => {
+      for i in 0..<16 {
+        self.scratch[i] = m[i]
+      }
+      self.scratch
+    }
+    None => {
+      let p = self.position.to_vec3()
+      let q = self.rotation_quaternion.to_quat()
+      let s = self.scaling.to_vec3()
       @math.compose_mat4_into_buffer(
         self.scratch,
         0,
@@ -165,30 +184,23 @@ fn NodeState::recompute(self : NodeState, parent_version : Int32) -> Unit {
         s.y,
         s.z,
       )
+      self.scratch
+    }
+  }
+  match self.parent {
+    Some(parent) =>
       @math.multiply_mat4_into_buffer(
         self.world_matrix,
         0,
         parent.world_matrix(),
         0,
-        self.scratch,
+        local_m,
         0,
       )
-    }
     None =>
-      @math.compose_mat4_into_buffer(
-        self.world_matrix,
-        0,
-        p.x,
-        p.y,
-        p.z,
-        q.x,
-        q.y,
-        q.z,
-        q.w,
-        s.x,
-        s.y,
-        s.z,
-      )
+      for i in 0..<16 {
+        self.world_matrix[i] = local_m[i]
+      }
   }
   self.dirty.dirty = false
   self.cached = true
@@ -316,6 +328,41 @@ pub fn create_transform_node(
   )
   state.scaling.set(sx.unwrap_or(1.0), sy.unwrap_or(1.0), sz.unwrap_or(1.0))
   { state, }
+}
+
+///|
+/// Creates a transform node whose local basis is a raw column-major matrix
+/// (glTF `node.matrix`). Optional TRS values populate the observable
+/// properties; omitted translation locks the matrix until re-parented by a
+/// future `setParent` conversion.
+pub fn create_scene_node_from_matrix(
+  name : String,
+  matrix : @math.Mat4,
+  translation? : @math.Vec3,
+  rotation? : @math.Quat,
+  scale? : @math.Vec3,
+) -> TransformNode {
+  let node = create_transform_node(
+    name,
+    px=translation.map(fn(v) { v.x }).unwrap_or(0.0),
+    py=translation.map(fn(v) { v.y }).unwrap_or(0.0),
+    pz=translation.map(fn(v) { v.z }).unwrap_or(0.0),
+    qx=rotation.map(fn(v) { v.x }).unwrap_or(0.0),
+    qy=rotation.map(fn(v) { v.y }).unwrap_or(0.0),
+    qz=rotation.map(fn(v) { v.z }).unwrap_or(0.0),
+    qw=rotation.map(fn(v) { v.w }).unwrap_or(1.0),
+    sx=scale.map(fn(v) { v.x }).unwrap_or(1.0),
+    sy=scale.map(fn(v) { v.y }).unwrap_or(1.0),
+    sz=scale.map(fn(v) { v.z }).unwrap_or(1.0),
+  )
+  let copy = @math.create_identity_mat4()
+  for i in 0..<16 {
+    copy[i] = matrix[i]
+  }
+  node.state.local_override.matrix = Some(copy)
+  node.state.local_override.locked = translation is None
+  node.state.cached = false
+  node
 }
 
 ///|

@@ -19,17 +19,18 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 135 |
-| partial | 99 |
+| ported | 144 |
+| partial | 107 |
 | skipped | 0 |
-| deferred | 2028 |
+| deferred | 2011 |
 
-Divergences registered: 119 (`docs/divergences.md`)
+Divergences registered: 133 (`docs/divergences.md`)
 
-Library packages scanned: 8
+Library packages scanned: 9
 
 - `andares/moonbaby/web`
 - `andares/moonbaby/core`
+- `andares/moonbaby/gltf`
 - `andares/moonbaby/math`
 - `andares/moonbaby/mesh`
 - `andares/moonbaby/shader`
@@ -86,7 +87,7 @@ Library packages scanned: 8
 | addTaskBefore | function | @andares/moonbaby/core.add_task_before | partial | andares/moonbaby/core | docs/divergences.md#DIV-054 |
 | addTextRenderableToScene | function | — | deferred:S3+ | — | — |
 | addTextRendererLayer | function | — | deferred:S3+ | — | — |
-| addThinInstance | function | — | deferred:S3+ | — | — |
+| addThinInstance | function | @andares/moonbaby/core.add_thin_instance | ported | andares/moonbaby/core | moonbaby/core/s6_thin_wbtest.mbt |
 | addToScene | function | @andares/moonbaby/core.add_to_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-032 |
 | addVec3 | function | @andares/moonbaby/math.add_vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | addVec3InPlace | function | @andares/moonbaby/math.add_vec3_in_place | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
@@ -132,7 +133,7 @@ Library packages scanned: 8
 | ArcRotatePointerMappings | interface | @andares/moonbaby/web.ArcRotatePointerMappings | partial | andares/moonbaby/web | docs/divergences.md#DIV-085 |
 | armComputeOneShot | function | — | deferred:S3+ | — | — |
 | ArrayLayerUploadOptions | interface | — | deferred:S3+ | — | — |
-| AssetContainer | interface | — | deferred:S3+ | — | — |
+| AssetContainer | interface | @andares/moonbaby/core.AssetContainer | partial | andares/moonbaby/core | docs/divergences.md#DIV-127 |
 | attachAxisDragGizmoToNode | function | — | deferred:S3+ | — | — |
 | attachAxisScaleGizmoToNode | function | — | deferred:S3+ | — | — |
 | attachBoundingBoxGizmoToNode | function | — | deferred:S3+ | — | — |
@@ -489,7 +490,7 @@ Library packages scanned: 8
 | createMeshesFromCsg2 | function | — | deferred:S3+ | — | — |
 | createMeshFromCsg | function | — | deferred:S3+ | — | — |
 | createMeshFromCsg2 | function | — | deferred:S3+ | — | — |
-| createMeshFromData | function | @andares/moonbaby/core.create_mesh_from_data | partial | andares/moonbaby/core | docs/divergences.md#DIV-045 |
+| createMeshFromData | function | @andares/moonbaby/core.create_mesh_from_data | partial | andares/moonbaby/core | docs/divergences.md#DIV-045, DIV-129 |
 | createMeshFromStorageBuffer | function | — | deferred:S3+ | — | — |
 | createMeshLoDInstance | function | — | deferred:S3+ | — | — |
 | createMicrophoneSoundSourceAsync | function | — | deferred:S3+ | — | — |
@@ -554,7 +555,7 @@ Library packages scanned: 8
 | createSceneAccessibility | function | — | deferred:S3+ | — | — |
 | createSceneContext | function | @andares/moonbaby/core.create_scene_context | ported | andares/moonbaby/core | moonbaby/core/scene_test.mbt |
 | createSceneHtmlTwin | function | — | deferred:S3+ | — | — |
-| createSceneNodeFromMatrix | function | — | deferred:S3+ | — | — |
+| createSceneNodeFromMatrix | function | @andares/moonbaby/core.create_scene_node_from_matrix | partial | andares/moonbaby/core | docs/divergences.md#DIV-128 |
 | createSceneSsaoPipeline | function | — | deferred:S3+ | — | — |
 | createScreenSpaceAmbientOcclusionPostProcessTask | function | — | deferred:S3+ | — | — |
 | createScreenSpaceContactShadowsPostProcessTask | function | — | deferred:S3+ | — | — |
@@ -840,9 +841,9 @@ Library packages scanned: 8
 | enableStandardVertexColors | function | — | deferred:S3+ | — | — |
 | enableStereo | function | — | deferred:S3+ | — | — |
 | enableSurfaceResizeObserver | function | — | deferred:S3+ | — | — |
-| enableThinInstanceDynamicDrawCount | function | — | deferred:S3+ | — | — |
+| enableThinInstanceDynamicDrawCount | function | @andares/moonbaby/core.enable_thin_instance_dynamic_draw_count | ported | andares/moonbaby/core | moonbaby/core/s6_thin_wbtest.mbt |
 | enableThinInstanceGpuCulling | function | — | deferred:S3+ | — | — |
-| enableThinInstanceWorldBounds | function | — | deferred:S3+ | — | — |
+| enableThinInstanceWorldBounds | function | @andares/moonbaby/core.enable_thin_instance_world_bounds | ported | andares/moonbaby/core | moonbaby/core/s6_thin_wbtest.mbt |
 | enableUnsupportedGltfMaterialExtension | function | — | deferred:S3+ | — | — |
 | enableVolumetricFog | function | — | deferred:S3+ | — | — |
 | enableVolumetricFogClusteredLights | function | — | deferred:S3+ | — | — |
@@ -927,7 +928,7 @@ Library packages scanned: 8
 | flowGraphBus | function | — | deferred:S3+ | — | — |
 | flowGraphRuntimes | function | — | deferred:S3+ | — | — |
 | flushFgEvents | function | — | deferred:S3+ | — | — |
-| flushThinInstances | function | — | deferred:S3+ | — | — |
+| flushThinInstances | function | @andares/moonbaby/core.flush_thin_instances | ported | andares/moonbaby/core | moonbaby/core/s6_thin_wbtest.mbt |
 | flyGeospatialCameraToAsync | function | — | deferred:S3+ | — | — |
 | FogConfig | interface | — | deferred:S3+ | — | — |
 | FogVolume | interface | — | deferred:S3+ | — | — |
@@ -985,7 +986,7 @@ Library packages scanned: 8
 | getCameraPosition | function | @andares/moonbaby/core.get_camera_position | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | getClosestPoint | function | — | deferred:S3+ | — | — |
 | getComputeUniformSlotOffset | function | — | deferred:S3+ | — | — |
-| getContainerMeshes | function | — | deferred:S3+ | — | — |
+| getContainerMeshes | function | @andares/moonbaby/core.get_container_meshes | ported | andares/moonbaby/core | moonbaby/core/s6_asset_container_test.mbt |
 | getCsmReceiverTexture | function | — | deferred:S3+ | — | — |
 | getDataValue | function | — | deferred:S3+ | — | — |
 | getEffectiveAspectRatio | function | — | deferred:S3+ | — | — |
@@ -1206,7 +1207,7 @@ Library packages scanned: 8
 | loadFont | function | — | deferred:S3+ | — | — |
 | loadFontWeightOffset | function | — | deferred:S3+ | — | — |
 | loadGaussianSplatStream | function | — | deferred:S3+ | — | — |
-| loadGltf | function | — | deferred:S3+ | — | — |
+| loadGltf | function | @andares/moonbaby/web.load_gltf | partial | andares/moonbaby/web | docs/divergences.md#DIV-125, DIV-126, DIV-138 |
 | loadHdrEnvironment | function | @andares/moonbaby/web.load_hdr_environment | partial | andares/moonbaby/web | docs/divergences.md#DIV-102, DIV-103, DIV-104, DIV-124 |
 | loadImageToArrayLayer | function | — | deferred:S3+ | — | — |
 | loadKtx2Texture2D | function | @andares/moonbaby/web.load_ktx2_texture_2d | partial | andares/moonbaby/web | docs/divergences.md#DIV-111, DIV-112 |
@@ -1688,7 +1689,7 @@ Library packages scanned: 8
 | removeTask | function | — | deferred:S3+ | — | — |
 | removeTextRenderableFromScene | function | — | deferred:S3+ | — | — |
 | removeTextRendererLayer | function | — | deferred:S3+ | — | — |
-| removeThinInstance | function | — | deferred:S3+ | — | — |
+| removeThinInstance | function | @andares/moonbaby/core.remove_thin_instance | ported | andares/moonbaby/core | moonbaby/core/s6_thin_wbtest.mbt |
 | Renderable | interface | — | deferred:S3+ | — | — |
 | renderAudioVisualizerFrame | function | — | deferred:S3+ | — | — |
 | RenderBindingSet | interface | — | deferred:S3+ | — | — |
@@ -1873,7 +1874,7 @@ Library packages scanned: 8
 | setPbrSoftTransparentShadow | function | — | deferred:S3+ | — | — |
 | setPbrSubsurface | function | — | deferred:S3+ | — | — |
 | setPbrTransmission | function | — | deferred:S3+ | — | — |
-| setPbrUnlit | function | — | deferred:S3+ | — | — |
+| setPbrUnlit | function | @andares/moonbaby/material.set_pbr_unlit | partial | andares/moonbaby/material | docs/divergences.md#DIV-130 |
 | setPhysicsBodyAngularDamping | function | — | deferred:S3+ | — | — |
 | setPhysicsBodyAngularVelocity | function | — | deferred:S3+ | — | — |
 | setPhysicsBodyCollisionEventsEnabled | function | — | deferred:S3+ | — | — |
@@ -1951,14 +1952,14 @@ Library packages scanned: 8
 | setSurfaceSize | function | — | deferred:S3+ | — | — |
 | setTextLayerPosition | function | — | deferred:S3+ | — | — |
 | setTextureTransform | function | — | deferred:S3+ | — | — |
-| setThinInstanceColor | function | — | deferred:S3+ | — | — |
-| setThinInstanceColors | function | — | deferred:S3+ | — | — |
-| setThinInstanceCount | function | — | deferred:S3+ | — | — |
+| setThinInstanceColor | function | @andares/moonbaby/core.set_thin_instance_color | ported | andares/moonbaby/core | moonbaby/core/s6_thin_wbtest.mbt |
+| setThinInstanceColors | function | @andares/moonbaby/core.set_thin_instance_colors | partial | andares/moonbaby/core | docs/divergences.md#DIV-133 |
+| setThinInstanceCount | function | @andares/moonbaby/core.set_thin_instance_count | ported | andares/moonbaby/core | moonbaby/core/s6_thin_wbtest.mbt |
 | setThinInstanceCullBoundsPad | function | — | deferred:S3+ | — | — |
-| setThinInstanceDrawCount | function | — | deferred:S3+ | — | — |
+| setThinInstanceDrawCount | function | @andares/moonbaby/core.set_thin_instance_draw_count | partial | andares/moonbaby/core | docs/divergences.md#DIV-134 |
 | setThinInstanceLodPartner | function | — | deferred:S3+ | — | — |
-| setThinInstanceMatrix | function | — | deferred:S3+ | — | — |
-| setThinInstances | function | — | deferred:S3+ | — | — |
+| setThinInstanceMatrix | function | @andares/moonbaby/core.set_thin_instance_matrix | ported | andares/moonbaby/core | moonbaby/core/s6_thin_wbtest.mbt |
+| setThinInstances | function | @andares/moonbaby/core.set_thin_instances | partial | andares/moonbaby/core | docs/divergences.md#DIV-132 |
 | setUniformEffectUniforms | function | — | deferred:S3+ | — | — |
 | setUnmuteUIEnabled | function | — | deferred:S3+ | — | — |
 | setVatInstanceStorage | function | — | deferred:S3+ | — | — |
@@ -2139,7 +2140,7 @@ Library packages scanned: 8
 | TextureSamplerMetadata | interface | — | deferred:S3+ | — | — |
 | TextureTransform | interface | — | deferred:S3+ | — | — |
 | ThicknessProps | interface | — | deferred:S3+ | — | — |
-| ThinInstanceData | interface | — | deferred:S3+ | — | — |
+| ThinInstanceData | interface | @andares/moonbaby/core.ThinInstanceData | partial | andares/moonbaby/core | docs/divergences.md#DIV-131 |
 | ThinInstanceLodPartnerOptions | interface | — | deferred:S3+ | — | — |
 | thinWalledScatterWeightConstants | function | — | deferred:S3+ | — | — |
 | tickFlowGraph | function | — | deferred:S3+ | — | — |

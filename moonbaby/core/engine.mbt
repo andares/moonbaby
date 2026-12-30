@@ -84,6 +84,9 @@ pub struct EngineContext {
   mut next_handler_id : Int32
   mut disposed : Bool
   disposables : Array[() -> Unit]
+  priv retirements : Array[() -> Unit]
+  priv retiring : Array[(Int32, Array[() -> Unit])]
+  priv mut next_retirement_id : Int32
 }
 
 ///|
@@ -233,6 +236,9 @@ pub fn create_engine_with(
                     next_handler_id: 0,
                     disposed: false,
                     disposables: [],
+                    retirements: [],
+                    retiring: [],
+                    next_retirement_id: 0,
                   }
                   device.on_uncaptured_error(fn(err) {
                     for entry in engine.gpu_error_handlers {
@@ -337,6 +343,7 @@ pub fn dispose_engine(engine : EngineContext) -> Unit {
   for cleanup in cleanups {
     cleanup()
   }
+  drain_gpu_retirements(engine)
   @texture.clear_sampler_cache(engine.device)
   engine.device.destroy()
   engine.gpu_error_handlers.clear()

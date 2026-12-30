@@ -1,0 +1,33 @@
+import {
+  "andares/moonbaby/math",
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/texture",
+  "andares/moonbaby/material",
+  "andares/moonbaby/core",
+  "moonbitlang/core/json",
+  "moonbitlang/core/float",
+  "moonbitlang/core/math" @cmath,
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/gpu/mock",
+  "andares/moonbaby/texture",
+  "andares/moonbaby/material",
+  "andares/moonbaby/core",
+  "moonbitlang/core/encoding/utf8",
+} for "test"
+
+import {
+  "andares/moonbaby/math",
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/gpu/mock",
+  "andares/moonbaby/texture",
+  "andares/moonbaby/material",
+  "andares/moonbaby/core",
+  "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/float",
+} for "wbtest"

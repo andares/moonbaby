@@ -20,6 +20,7 @@ pure_packages=(
   moonbaby/texture
   moonbaby/core
   moonbaby/environment
+  moonbaby/gltf
 )
 
 token_patterns=(

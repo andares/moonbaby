@@ -1,5 +1,6 @@
 import {
   "andares/moonbaby/core",
+  "andares/moonbaby/gltf",
   "andares/moonbaby/environment",
   "andares/moonbaby/gpu",
   "andares/moonbaby/gpu/js" @gpu_js,
@@ -11,12 +12,22 @@ import {
 
 import {
   "andares/moonbaby/core",
+  "andares/moonbaby/gltf",
   "andares/moonbaby/gpu/mock",
   "andares/moonbaby/material",
   "andares/moonbaby/texture",
   "andares/moonkit/js",
+  "moonbitlang/core/encoding/utf8",
 } for "test"
 
 supported_targets = "js"
 
 max_concurrent_tests = 1
+
+import {
+  "andares/moonbaby/core",
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/gpu/mock",
+  "andares/moonbaby/gltf",
+  "andares/moonbaby/texture",
+} for "wbtest"

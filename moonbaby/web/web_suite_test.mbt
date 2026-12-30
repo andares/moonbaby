@@ -724,3 +724,18 @@ test "external image upload failures reach on_error" {
   fake_set_mode("ok")
   @core.dispose_engine(engine)
 }
+
+///|
+extern "js" fn set_sync_microtasks(v : Bool) -> Unit =
+  #|(v) => { globalThis.__moonbabySyncMicrotasks = !!v; }
+
+///|
+test "stop_engine flushes retired resources via the microtask hook" {
+  setup()
+  let canvas = fake_make_canvas("gpu", 64, 64)
+  let engine = make_web_engine(canvas)
+  set_sync_microtasks(true)
+  @web.stop_engine(engine)
+  set_sync_microtasks(false)
+  @core.dispose_engine(engine)
+}

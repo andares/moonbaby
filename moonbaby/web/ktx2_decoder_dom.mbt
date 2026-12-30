@@ -119,6 +119,39 @@ fn load_ktx2_decoder_cached(
 }
 
 ///|
+fn ktx2_validation_error(msg : String) -> @core.MoonbabyError {
+  @core.MoonbabyError::gpu(
+    @gpu.GpuError::new(@gpu.GpuErrorKind::Validation, msg),
+  )
+}
+
+///|
+fn with_ktx2_decoder(
+  on_decoder : (@js.JsValue) -> Unit,
+  on_error : (@core.MoonbabyError) -> Unit,
+) -> Unit {
+  load_ktx2_decoder_cached(on_decoder, fn(msg) {
+    on_error(ktx2_validation_error(msg))
+  })
+}
+
+///|
+fn ktx2_decode_raw(
+  decoder : @js.JsValue,
+  bytes : Bytes,
+  caps_obj : @js.JsValue,
+  has_opts : Bool,
+  on_decoded : (@js.JsValue) -> Unit,
+  on_error : (@core.MoonbabyError) -> Unit,
+) -> Unit {
+  js_ktx2_decode_cb(decoder, bytes, caps_obj, has_opts, on_decoded~, on_err=fn(
+    msg,
+  ) {
+    on_error(ktx2_validation_error(msg))
+  })
+}
+
+///|
 extern "js" fn js_load_ktx2_decoder_cb(
   script_url : String,
   wasm_urls : @js.JsValue,
@@ -302,6 +335,61 @@ fn ktx2_upload_moonbaby_error(
 }
 
 ///|
+/// Decodes KTX2 bytes to RGBA and converts the base mip to an ImageBitmap
+/// (used by glTF ORM compositing when either source is KTX2).
+fn decode_ktx2_rgba_bitmap(
+  bytes : Bytes,
+  on_done : (@js.JsValue) -> Unit,
+  on_error : (@core.MoonbabyError) -> Unit,
+) -> Unit {
+  with_ktx2_decoder(
+    fn(decoder) {
+      let caps = caps_js_object({
+        astc: false,
+        bptc: false,
+        s3tc: false,
+        pvrtc: false,
+        etc2: false,
+        etc1: false,
+      })
+      ktx2_decode_raw(
+        decoder,
+        bytes,
+        caps,
+        true,
+        fn(d) {
+          let errs = js_get(d, "errors")
+          if !errs.is_nullish() && errs.as_string() != "" {
+            on_error(@core.MoonbabyError::lite(1035, args=[errs.as_string()]))
+            return
+          }
+          let mips = js_get(d, "mipmaps")
+          if mips.is_nullish() || js_array_len(mips) == 0 {
+            on_error(@core.MoonbabyError::lite(1036))
+            return
+          }
+          let m = js_array_at(mips, 0)
+          let data = js_get(m, "data")
+          if data.is_nullish() {
+            on_error(@core.MoonbabyError::lite(1037, args=["0"]))
+            return
+          }
+          let w = js_prop_int(m, "width")
+          let h = js_prop_int(m, "height")
+          js_rgba_to_bitmap(w, h, data, on_ok=fn(bmp) { on_done(bmp) }, on_err=fn(
+            msg,
+          ) {
+            on_error(ktx2_validation_error(msg))
+          })
+        },
+        on_error,
+      )
+    },
+    on_error,
+  )
+}
+
+///|
 /// Decodes KTX2 `bytes` using either device compression caps (default path) or
 /// `RGBA_CAPS` + `{ forceRGBA: true }` (upstream forceRGBA internal path), then
 /// uploads via `texture.upload_ktx2_decoded`.
@@ -314,7 +402,7 @@ fn decode_ktx2_bytes_upload(
   on_done : (@texture.Texture2D) -> Unit,
   on_error : (@core.MoonbabyError) -> Unit,
 ) -> Unit {
-  load_ktx2_decoder_cached(
+  with_ktx2_decoder(
     fn(decoder) {
       let (caps_obj, has_opts) = if force_rgba {
         (
@@ -334,12 +422,12 @@ fn decode_ktx2_bytes_upload(
           None => (caps_js_object(@texture.device_ktx2_caps(device)), false)
         }
       }
-      js_ktx2_decode_cb(
+      ktx2_decode_raw(
         decoder,
         bytes,
         caps_obj,
         has_opts,
-        on_decoded=fn(d) {
+        fn(d) {
           let data_res : Result[@texture.Ktx2DecodedData, @core.MoonbabyError] = Ok(
             build_ktx2_decoded_data(d),
           ) catch {
@@ -370,22 +458,10 @@ fn decode_ktx2_bytes_upload(
             }
           }
         },
-        on_err=fn(msg) {
-          on_error(
-            @core.MoonbabyError::gpu(
-              @gpu.GpuError::new(@gpu.GpuErrorKind::Validation, msg),
-            ),
-          )
-        },
+        on_error,
       )
     },
-    fn(msg) {
-      on_error(
-        @core.MoonbabyError::gpu(
-          @gpu.GpuError::new(@gpu.GpuErrorKind::Validation, msg),
-        ),
-      )
-    },
+    on_error,
   )
 }
 

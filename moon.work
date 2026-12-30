@@ -6,4 +6,5 @@ members = [
   "demo/02-lit-sphere",
   "demo/03-pbr-sphere",
   "demo/04-environment",
+  "demo/05-gltf-viewer",
 ]

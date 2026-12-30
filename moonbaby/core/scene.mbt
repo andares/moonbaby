@@ -8,6 +8,7 @@ pub(all) enum SceneEntity {
   Mesh(Mesh)
   Light(Light)
   Camera(ArcRotateCamera)
+  Container(AssetContainer)
 }
 
 ///|
@@ -192,24 +193,25 @@ pub impl TaskTarget for SceneContext with fn target_frame_graph(self) -> FrameGr
 }
 
 ///|
-fn entity_parent_provider(entity : SceneEntity) -> &IWorldMatrixProvider {
+fn entity_parent_provider(entity : SceneEntity) -> &IWorldMatrixProvider? {
   match entity {
     SceneEntity::Transform(node) => {
       let p : &IWorldMatrixProvider = node
-      p
+      Some(p)
     }
     SceneEntity::Mesh(mesh) => {
       let p : &IWorldMatrixProvider = mesh
-      p
+      Some(p)
     }
     SceneEntity::Light(light) => {
       let p : &IWorldMatrixProvider = light.as_node()
-      p
+      Some(p)
     }
     SceneEntity::Camera(camera) => {
       let p : &IWorldMatrixProvider = camera
-      p
+      Some(p)
     }
+    SceneEntity::Container(_) => None
   }
 }
 
@@ -220,6 +222,7 @@ fn entity_children(entity : SceneEntity) -> Array[&SceneNode] {
     SceneEntity::Mesh(mesh) => mesh.children()
     SceneEntity::Light(light) => light.as_node().children()
     SceneEntity::Camera(camera) => camera.children
+    SceneEntity::Container(_) => []
   }
 }
 
@@ -233,20 +236,38 @@ pub fn add_to_scene(
   entity : SceneEntity,
 ) -> Unit raise MoonbabyError {
   match entity {
+    SceneEntity::Container(container) =>
+      for child in container.entities {
+        add_to_scene(scene, child)
+      }
     SceneEntity::Mesh(mesh) => {
       if mesh.disposed {
         raise MoonbabyError::lite(916, args=[mesh.name()])
       }
-      scene.meshes.push(mesh)
+      if !mesh.scene_ids.contains(scene.id) {
+        mesh.scene_ids.push(scene.id)
+      }
+      let mut present = false
+      for existing in scene.meshes {
+        if existing.id == mesh.id {
+          present = true
+        }
+      }
+      if !present {
+        scene.meshes.push(mesh)
+      }
     }
     SceneEntity::Light(light) => scene.lights.push(light)
     SceneEntity::Camera(camera) => scene.camera = Some(camera)
     SceneEntity::Transform(_) => ()
   }
-  let parent_provider = entity_parent_provider(entity)
-  for child in entity_children(entity) {
-    child.set_parent(Some(parent_provider))
-    add_to_scene(scene, child.as_entity())
+  match entity_parent_provider(entity) {
+    Some(parent_provider) =>
+      for child in entity_children(entity) {
+        child.set_parent(Some(parent_provider))
+        add_to_scene(scene, child.as_entity())
+      }
+    None => ()
   }
 }
 
@@ -256,6 +277,10 @@ pub fn add_to_scene(
 /// re-adding it raises upstream error 916.
 pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
   match entity {
+    SceneEntity::Container(container) =>
+      for child in container.entities {
+        remove_from_scene(scene, child)
+      }
     SceneEntity::Mesh(mesh) => {
       let mut index = -1
       for i in 0..<scene.meshes.length() {
@@ -266,7 +291,21 @@ pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
       if index >= 0 {
         let _ = scene.meshes.remove(index)
       }
-      mesh.release_gpu()
+      let old_len = mesh.scene_ids.length()
+      let kept : Array[Int32] = []
+      for sid in mesh.scene_ids {
+        if sid != scene.id {
+          kept.push(sid)
+        }
+      }
+      mesh.scene_ids.clear()
+      for sid in kept {
+        mesh.scene_ids.push(sid)
+      }
+      let was_owned = old_len != kept.length()
+      if (was_owned && kept.length() == 0) || old_len == 0 {
+        mesh.release_gpu(scene.surface.engine)
+      }
     }
     SceneEntity::Light(light) => {
       let mut index = -1
@@ -291,6 +330,7 @@ pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
     SceneEntity::Mesh(mesh) => mesh.set_parent(None)
     SceneEntity::Light(light) => light.as_node().set_parent(None)
     SceneEntity::Camera(camera) => camera.set_parent(None)
+    SceneEntity::Container(_) => ()
   }
   let children = entity_children(entity).copy()
   for child in children {
@@ -419,8 +459,21 @@ pub fn dispose_scene(scene : SceneContext) -> Unit {
     }
   }
   scene.dispose_frame_graph()
-  for mesh in scene.meshes {
-    mesh.release_gpu()
+  for mesh in scene.meshes.copy() {
+    let kept : Array[Int32] = []
+    for sid in mesh.scene_ids {
+      if sid != scene.id {
+        kept.push(sid)
+      }
+    }
+    let was_owned = kept.length() != mesh.scene_ids.length()
+    mesh.scene_ids.clear()
+    for sid in kept {
+      mesh.scene_ids.push(sid)
+    }
+    if was_owned && kept.length() == 0 {
+      mesh.release_gpu(scene.surface.engine)
+    }
   }
   for f in scene.env_disposables {
     f()
@@ -440,68 +493,30 @@ pub fn dispose_scene(scene : SceneContext) -> Unit {
 /// Creates an ArcRotateCamera framed to fit all visible meshes and assigns it
 /// to the scene.
 pub fn create_default_camera(scene : SceneContext) -> ArcRotateCamera {
-  let mut min_x = @double.infinity
-  let mut min_y = @double.infinity
-  let mut min_z = @double.infinity
-  let mut max_x = @double.neg_infinity
-  let mut max_y = @double.neg_infinity
-  let mut max_z = @double.neg_infinity
+  let mut min_t : @math.Vec3Tuple = (
+    @double.infinity, @double.infinity, @double.infinity,
+  )
+  let mut max_t : @math.Vec3Tuple = (
+    @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
+  )
   for mesh in scene.meshes {
     if !mesh.visible() {
       continue
     }
-    match (mesh.bound_min, mesh.bound_max) {
-      (Some(bmin), Some(bmax)) => {
-        let world = mesh.world_matrix()
-        let center = [
-          (bmin.0 + bmax.0) * 0.5,
-          (bmin.1 + bmax.1) * 0.5,
-          (bmin.2 + bmax.2) * 0.5,
-        ]
-        let extent = [
-          (bmax.0 - bmin.0) * 0.5,
-          (bmax.1 - bmin.1) * 0.5,
-          (bmax.2 - bmin.2) * 0.5,
-        ]
-        for row in 0..<3 {
-          let mut transformed_center = world[12 + row]
-          let mut transformed_radius = 0.0
-          for column in 0..<3 {
-            let coefficient = world[column * 4 + row]
-            transformed_center = transformed_center +
-              coefficient * center[column]
-            transformed_radius = transformed_radius +
-              coefficient.abs() * extent[column]
-          }
-          let low = transformed_center - transformed_radius
-          let high = transformed_center + transformed_radius
-          if row == 0 {
-            if low < min_x {
-              min_x = low
-            }
-            if high > max_x {
-              max_x = high
-            }
-          } else if row == 1 {
-            if low < min_y {
-              min_y = low
-            }
-            if high > max_y {
-              max_y = high
-            }
-          } else {
-            if low < min_z {
-              min_z = low
-            }
-            if high > max_z {
-              max_z = high
-            }
-          }
-        }
+    match expand_mesh_world_bounds(mesh, min_t, max_t) {
+      Some(bounds) => {
+        min_t = bounds.0
+        max_t = bounds.1
       }
-      _ => ()
+      None => ()
     }
   }
+  let min_x = min_t.0
+  let min_y = min_t.1
+  let min_z = min_t.2
+  let max_x = max_t.0
+  let max_y = max_t.1
+  let max_z = max_t.2
   let sx = max_x - min_x
   let sy = max_y - min_y
   let sz = max_z - min_z

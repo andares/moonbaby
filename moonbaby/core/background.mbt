@@ -440,63 +440,27 @@ pub fn compute_scene_environment_size(
   scene : SceneContext,
   user_skybox_size? : Double,
 ) -> (Double, Double, @math.Vec3) {
-  let mut min_x = @double.infinity
-  let mut min_y = @double.infinity
-  let mut min_z = @double.infinity
-  let mut max_x = @double.neg_infinity
-  let mut max_y = @double.neg_infinity
-  let mut max_z = @double.neg_infinity
+  let mut min_t : @math.Vec3Tuple = (
+    @double.infinity, @double.infinity, @double.infinity,
+  )
+  let mut max_t : @math.Vec3Tuple = (
+    @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
+  )
   for m in scene.meshes {
-    match (m.bound_min, m.bound_max) {
-      (Some(bmin), Some(bmax)) => {
-        let world = m.world_matrix()
-        let center = [
-          (bmin.0 + bmax.0) * 0.5,
-          (bmin.1 + bmax.1) * 0.5,
-          (bmin.2 + bmax.2) * 0.5,
-        ]
-        let extent = [
-          (bmax.0 - bmin.0) * 0.5,
-          (bmax.1 - bmin.1) * 0.5,
-          (bmax.2 - bmin.2) * 0.5,
-        ]
-        for row in 0..<3 {
-          let mut tc = world[12 + row]
-          let mut tr = 0.0
-          for col in 0..<3 {
-            let coeff = world[col * 4 + row]
-            tc += coeff * center[col]
-            tr += coeff.abs() * extent[col]
-          }
-          let lo = tc - tr
-          let hi = tc + tr
-          if row == 0 {
-            if lo < min_x {
-              min_x = lo
-            }
-            if hi > max_x {
-              max_x = hi
-            }
-          } else if row == 1 {
-            if lo < min_y {
-              min_y = lo
-            }
-            if hi > max_y {
-              max_y = hi
-            }
-          } else {
-            if lo < min_z {
-              min_z = lo
-            }
-            if hi > max_z {
-              max_z = hi
-            }
-          }
-        }
+    match expand_mesh_world_bounds(m, min_t, max_t) {
+      Some(bounds) => {
+        min_t = bounds.0
+        max_t = bounds.1
       }
-      _ => ()
+      None => ()
     }
   }
+  let min_x = min_t.0
+  let min_y = min_t.1
+  let min_z = min_t.2
+  let max_x = max_t.0
+  let max_y = max_t.1
+  let max_z = max_t.2
   let sky_default = user_skybox_size.unwrap_or(20.0)
   if !min_x.is_finite() {
     return (15.0, sky_default, { x: 0.0, y: 0.0, z: 0.0, })

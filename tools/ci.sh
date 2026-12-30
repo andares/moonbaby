@@ -18,13 +18,19 @@ echo "== pure layers (no JS/DOM leakage)"
 tools/check_pure_layers.sh
 
 echo "== moon check --deny-warn --target wasm-gc (pure packages)"
-moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment
+moon check --deny-warn --target wasm-gc moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment moonbaby/gltf
 
 echo "== moon test --target wasm-gc --deny-warn (pure packages)"
-moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment
+moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment moonbaby/gltf
 
 echo "== coverage (100% branch, library packages)"
 tools/check_coverage.sh
+
+echo "== S6 glTF fixtures/goldens up to date"
+node --test tools/gltf_golden_generator_test.mjs
+node tools/gen_gltf_fixtures.mjs
+node tools/gen_gltf_goldens.mjs
+git diff --exit-code -- moonbaby/gltf/generated_gltf_fixtures.mbt moonbaby/gltf/generated_gltf_goldens.mbt demo/assets/gltf
 
 echo "== lists (docs/toolkit.md, docs/demos.md in sync)"
 for mbti in moonkit/*/pkg.generated.mbti; do

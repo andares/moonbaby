@@ -280,6 +280,7 @@ pub(all) struct ComposedShader {
   mesh_bgl_descriptor : @gpu.BindGroupLayoutDescriptor
   shadow_bgl_descriptor : @gpu.BindGroupLayoutDescriptor?
   vertex_buffer_layouts : Array[@gpu.VertexBufferLayout]
+  vertex_buffer_attributes : Array[Array[String]]
   mesh_ubo_spec : UboSpec
   material_ubo_spec : UboSpec?
   fragment_key : String
@@ -298,6 +299,7 @@ pub fn ComposedShader::with_fragment_wgsl(
     mesh_bgl_descriptor: self.mesh_bgl_descriptor,
     shadow_bgl_descriptor: self.shadow_bgl_descriptor,
     vertex_buffer_layouts: self.vertex_buffer_layouts,
+    vertex_buffer_attributes: self.vertex_buffer_attributes,
     mesh_ubo_spec: self.mesh_ubo_spec,
     material_ubo_spec: self.material_ubo_spec,
     fragment_key: self.fragment_key,

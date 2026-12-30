@@ -265,5 +265,17 @@ pub fn write_pbr_material_data(
   write_texture_uv_transform(data, offsets, "normal", props.normal_texture)
   write_texture_uv_transform(data, offsets, "orm", props.orm_texture)
   write_texture_uv_transform(data, offsets, "emissive", props.emissive_texture)
+  write_texture_uv_transform(data, offsets, "occl", props.occlusion_texture)
+  match offsets.get("unlitColor") {
+    Some(offset) =>
+      if props._unlit {
+        let index = offset / 4
+        let color = props._unlit_color.unwrap_or({ r: 1.0, g: 1.0, b: 1.0, })
+        data[index] = color.r
+        data[index + 1] = color.g
+        data[index + 2] = color.b
+      }
+    None => ()
+  }
   data
 }

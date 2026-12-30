@@ -256,6 +256,8 @@ pub fn upload_ktx2_decoded(
         v_offset: None,
         u_ang: None,
         invert_y: Some(true),
+        _has_tx: None,
+        _tex_coord: None,
       }
       acquire_texture(tex)
       return tex
@@ -320,6 +322,8 @@ pub fn upload_ktx2_decoded(
         v_offset: None,
         u_ang: None,
         invert_y: Some(true),
+        _has_tx: None,
+        _tex_coord: None,
       }
       acquire_texture(tex)
       tex

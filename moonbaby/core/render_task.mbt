@@ -42,6 +42,7 @@ priv struct MeshDraw {
   variant_key : String
   features : Int32
   features2 : Int32
+  mesh_features : Int32
   transparent : Bool
   double_sided : Bool
   generation : Int32
@@ -277,6 +278,54 @@ fn RenderTask::effective_renderables(self : RenderTask) -> Array[Renderable] {
 }
 
 ///|
+fn with_mesh_packing(
+  composed : @shader.ComposedShader,
+  mesh : Mesh,
+) -> @shader.ComposedShader {
+  let layouts : Array[@gpu.VertexBufferLayout] = []
+  for i, layout in composed.vertex_buffer_layouts {
+    let first = composed.vertex_buffer_attributes[i][0]
+    let packing = match first {
+      "position" => mesh.gpu.position_packing
+      "normal" => mesh.gpu.normal_packing
+      "uv" => mesh.gpu.uv_packing
+      _ => None
+    }
+    match packing {
+      Some(p) => {
+        let attrs : Array[@gpu.VertexAttribute] = []
+        for attr in layout.attributes {
+          attrs.push(attr)
+        }
+        attrs[0] = @gpu.VertexAttribute::{
+          format: attrs[0].format,
+          offset: p.offset,
+          shader_location: attrs[0].shader_location,
+        }
+        layouts.push(@gpu.VertexBufferLayout::{
+          array_stride: p.stride,
+          step_mode: layout.step_mode,
+          attributes: attrs,
+        })
+      }
+      None => layouts.push(layout)
+    }
+  }
+  @shader.ComposedShader::{
+    vertex_wgsl: composed.vertex_wgsl,
+    fragment_wgsl: composed.fragment_wgsl,
+    mesh_bgl_descriptor: composed.mesh_bgl_descriptor,
+    shadow_bgl_descriptor: composed.shadow_bgl_descriptor,
+    vertex_buffer_layouts: layouts,
+    vertex_buffer_attributes: composed.vertex_buffer_attributes,
+    mesh_ubo_spec: composed.mesh_ubo_spec,
+    material_ubo_spec: composed.material_ubo_spec,
+    fragment_key: composed.fragment_key,
+    prim: composed.prim,
+  }
+}
+
+///|
 fn RenderTask::ensure_variant(
   self : RenderTask,
   gpu : TaskGpu,
@@ -290,6 +339,9 @@ fn RenderTask::ensure_variant(
     renderable.kind,
     renderable.features,
     renderable.features2,
+    renderable.mesh_features,
+    renderable.uv2_mask,
+    packing_key(renderable.mesh),
     light_mode,
     single_light_type,
     max,
@@ -306,6 +358,8 @@ fn RenderTask::ensure_variant(
       renderable.features2,
       light_mode,
       single_light_type,
+      mesh_features=renderable.mesh_features,
+      uv2_mask=renderable.uv2_mask,
       scene_features~,
     )
   } else {
@@ -315,8 +369,13 @@ fn RenderTask::ensure_variant(
     } else {
       []
     }
-    @material.compose_standard_shader(renderable.features, fragments~)
+    @material.compose_standard_shader(
+      renderable.features,
+      fragments~,
+      mesh_features=renderable.mesh_features,
+    )
   }
+  let composed = with_mesh_packing(composed, renderable.mesh)
   let device = self.engine.device
   let group1_layout = device.create_bind_group_layout(
     composed.mesh_bgl_descriptor,
@@ -355,6 +414,7 @@ fn RenderTask::pipeline_for(
   samples : Int32,
   transparent : Bool,
   double_sided : Bool,
+  mesh_features : Int32,
 ) -> @gpu.RenderPipeline {
   let target_key = format.to_string() +
     ":" +
@@ -362,7 +422,40 @@ fn RenderTask::pipeline_for(
     ":" +
     (if transparent { "blend" } else { "opaque" }) +
     ":" +
-    (if double_sided { "double" } else { "cull" })
+    (if double_sided { "double" } else { "cull" }) +
+    ":" +
+    mesh_features.to_string()
+  let topo_index = (mesh_features >> @material.MSH_TOPOLOGY_SHIFT) & 7
+  let topology = match topo_index {
+    1 => @gpu.PrimitiveTopology::PointList
+    2 => @gpu.PrimitiveTopology::LineList
+    3 => @gpu.PrimitiveTopology::LineStrip
+    4 => @gpu.PrimitiveTopology::TriangleStrip
+    _ => @gpu.PrimitiveTopology::TriangleList
+  }
+  let strip_format = if topo_index == 3 || topo_index == 4 {
+    Some(
+      if (mesh_features & @material.MSH_INDEX_U32) != 0 {
+        @gpu.IndexFormat::Uint32
+      } else {
+        @gpu.IndexFormat::Uint16
+      },
+    )
+  } else {
+    None
+  }
+  let cull_mode = if topo_index == 1 || topo_index == 2 {
+    @gpu.CullMode::None
+  } else if double_sided {
+    @gpu.CullMode::None
+  } else {
+    @gpu.CullMode::Back
+  }
+  let front_face = if (mesh_features & @material.MSH_REVERSE_WINDING) != 0 {
+    @gpu.FrontFace::Cw
+  } else {
+    @gpu.FrontFace::Ccw
+  }
   for entry in variant.pipelines {
     if entry.0 == target_key {
       return entry.1
@@ -408,14 +501,10 @@ fn RenderTask::pipeline_for(
       constants: [],
     },
     primitive: @gpu.PrimitiveState::{
-      topology: @gpu.PrimitiveTopology::TriangleList,
-      strip_index_format: None,
-      front_face: @gpu.FrontFace::Ccw,
-      cull_mode: if double_sided {
-        @gpu.CullMode::None
-      } else {
-        @gpu.CullMode::Back
-      },
+      topology,
+      strip_index_format: strip_format,
+      front_face,
+      cull_mode,
       unclipped_depth: false,
     },
     depth_stencil: Some(
@@ -518,6 +607,7 @@ fn RenderTask::create_draw(
     samples,
     renderable.transparent,
     double_sided,
+    renderable.mesh_features,
   )
   let mesh_name = renderable.mesh.name()
   let world_ubo = uniform_buffer(
@@ -574,6 +664,7 @@ fn RenderTask::create_draw(
         props.orm_texture,
         props.normal_texture,
         props.emissive_texture,
+        props.occlusion_texture,
       ]
       for item in collect {
         match item {
@@ -651,6 +742,23 @@ fn RenderTask::create_draw(
       resource: @gpu.BindingResource::Sampler(orm_sampler),
     })
     binding += 1
+    if (renderable.mesh_features & @material.MSH_HAS_UV2) != 0 &&
+      (renderable.uv2_mask & 32) != 0 {
+      let (view, sampler) = texture_pair(
+        props.occlusion_texture,
+        gpu.white_texture,
+      )
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::TextureView(view),
+      })
+      binding += 1
+      entries.push(@gpu.BindGroupEntry::{
+        binding,
+        resource: @gpu.BindingResource::Sampler(sampler),
+      })
+      binding += 1
+    }
     if (renderable.features & @material.PBR_HAS_EMISSIVE) != 0 {
       let (view, sampler) = texture_pair(
         props.emissive_texture,
@@ -779,6 +887,7 @@ fn RenderTask::create_draw(
     variant_key: variant.key,
     features: renderable.features,
     features2: renderable.features2,
+    mesh_features: renderable.mesh_features,
     transparent: renderable.transparent,
     double_sided,
     generation: renderable.generation,
@@ -824,6 +933,9 @@ fn RenderTask::sync_draws(self : RenderTask, gpu : TaskGpu) -> Unit {
             renderable.kind,
             renderable.features,
             renderable.features2,
+            renderable.mesh_features,
+            renderable.uv2_mask,
+            packing_key(renderable.mesh),
             light_mode,
             single_type,
             max,
@@ -1017,16 +1129,59 @@ fn RenderTask::execute_frame(self : RenderTask) -> Int32 {
             samples,
             draw.transparent,
             draw.double_sided,
+            draw.mesh_features,
           )
           pass.set_pipeline(pipeline)
           pass.set_bind_group(1, Some(draw.bind_group))
-          pass.set_vertex_buffer(0, Some(mesh.gpu.positions))
-          pass.set_vertex_buffer(1, Some(mesh.gpu.normals))
-          if draw.variant.composed.vertex_buffer_layouts.length() > 2 {
-            pass.set_vertex_buffer(2, Some(mesh.gpu.uvs))
+          let has_instance_color = (
+              draw.mesh_features & @material.MSH_HAS_INSTANCE_COLOR
+            ) !=
+            0
+          let draw_args = match mesh.thin_instances {
+            Some(ti) =>
+              sync_thin_instance_for_draw(
+                self.engine,
+                ti,
+                has_instance_color,
+                mesh,
+              )
+            None => None
           }
-          pass.set_index_buffer(mesh.gpu.indices, @gpu.IndexFormat::Uint32)
-          pass.draw_indexed(mesh.gpu.index_count)
+          for slot, names in draw.variant.composed.vertex_buffer_attributes {
+            let first = names[0]
+            if first == "position" {
+              pass.set_vertex_buffer(slot, Some(mesh.gpu.positions))
+            } else if first == "normal" {
+              pass.set_vertex_buffer(slot, Some(mesh.gpu.normals))
+            } else if first == "uv" {
+              pass.set_vertex_buffer(slot, Some(mesh.gpu.uvs))
+            } else if first == "tangent" {
+              pass.set_vertex_buffer(slot, Some(mesh.gpu.tangents.unwrap()))
+            } else if first == "uv2" {
+              pass.set_vertex_buffer(slot, Some(mesh.gpu.uvs2.unwrap()))
+            } else if first == "color" {
+              pass.set_vertex_buffer(slot, Some(mesh.gpu.colors.unwrap()))
+            } else if first == "world0" {
+              let ti = mesh.thin_instances.unwrap()
+              pass.set_vertex_buffer(slot, Some(ti.gpu_buffer.unwrap()))
+            } else if first == "instanceColor" {
+              let ti = mesh.thin_instances.unwrap()
+              pass.set_vertex_buffer(slot, Some(ti.color_gpu_buffer.unwrap()))
+            }
+          }
+          pass.set_index_buffer(mesh.gpu.indices, mesh.gpu.index_format)
+          match mesh.thin_instances {
+            Some(ti) =>
+              match draw_args {
+                Some(args) => pass.draw_indexed_indirect(args, 0L)
+                None =>
+                  pass.draw_indexed(
+                    mesh.gpu.index_count,
+                    instance_count=ti.count,
+                  )
+              }
+            None => pass.draw_indexed(mesh.gpu.index_count)
+          }
           draws += 1
         }
       }

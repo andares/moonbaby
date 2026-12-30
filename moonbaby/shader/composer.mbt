@@ -403,7 +403,9 @@ pub fn compose_shader(
   )
   let input_lines : Array[String] = []
   let vertex_buffer_layouts : Array[@gpu.VertexBufferLayout] = []
+  let vertex_buffer_attributes : Array[Array[String]] = []
   let groups : Map[String, @gpu.VertexBufferLayout] = Map([])
+  let group_names : Map[String, Array[String]] = Map([])
   let group_order : Array[String] = []
   for i, a in all_attrs {
     input_lines.push(
@@ -420,6 +422,8 @@ pub fn compose_shader(
               attributes: [],
             }
             groups.set(group, created)
+            let names : Array[String] = []
+            group_names.set(group, names)
             group_order.push(group)
             created
           }
@@ -431,8 +435,13 @@ pub fn compose_shader(
           attributes: [],
         }
         vertex_buffer_layouts.push(created)
+        vertex_buffer_attributes.push([a.name])
         created
       }
+    }
+    match a.buffer_group {
+      Some(group) => group_names.get(group).unwrap().push(a.name)
+      None => ()
     }
     layout.attributes.push(@gpu.VertexAttribute::{
       format: a.gpu_format,
@@ -442,6 +451,7 @@ pub fn compose_shader(
   }
   for group in group_order {
     vertex_buffer_layouts.push(groups.get(group).unwrap())
+    vertex_buffer_attributes.push(group_names.get(group).unwrap())
   }
   let mut next_loc = all_attrs.length()
   for f in sorted {
@@ -450,6 +460,11 @@ pub fn compose_shader(
         let (buffers, next) = callback(next_loc)
         for buffer in buffers {
           vertex_buffer_layouts.push(buffer)
+          let names : Array[String] = []
+          for attr in buffer.attributes {
+            names.push("ext_" + attr.shader_location.to_string())
+          }
+          vertex_buffer_attributes.push(names)
         }
         next_loc = next
       }
@@ -644,6 +659,7 @@ pub fn compose_shader(
       None
     },
     vertex_buffer_layouts,
+    vertex_buffer_attributes,
     mesh_ubo_spec,
     material_ubo_spec,
     fragment_key,

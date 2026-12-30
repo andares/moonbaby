@@ -63,6 +63,7 @@ pub fn render_frame(
   }
   if context_count == 0 {
     engine.draw_call_count = 0
+    flush_gpu_retirements(engine)
     return
   }
   let encoder = engine.device.create_command_encoder()
@@ -83,6 +84,7 @@ pub fn render_frame(
   engine.current_encoder = None
   let command_buffer = encoder.finish()
   engine.device.queue().submit([command_buffer])
+  flush_gpu_retirements(engine)
   command_buffer.release()
   encoder.release()
   engine.draw_call_count = draws

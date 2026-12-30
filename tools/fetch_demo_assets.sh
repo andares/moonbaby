@@ -22,11 +22,21 @@ verify_sha() {
   echo "$expected  $file" | sha256sum -c - >/dev/null
 }
 
-mkdir -p "$root/demo/assets/environment" "$root/demo/assets/ktx2-decoder"
+mkdir -p "$root/demo/assets/environment" "$root/demo/assets/ktx2-decoder" "$root/demo/assets/gltf"
 
 curl -fsSL -A "moonbaby-dev-setup/1.0 (https://github.com/andares/moonbaby)" "$hdr_url" -o "$tmp/studio_small_09_1k.hdr"
 verify_sha "$tmp/studio_small_09_1k.hdr" "$hdr_sha"
 cp "$tmp/studio_small_09_1k.hdr" "$root/demo/assets/environment/studio_small_09_1k.hdr"
+
+boombox_commit="6927e3f720516e33929f0361d564a2c075f4b3d2"
+boombox_url="https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/$boombox_commit/Models/BoomBox/glTF-Binary/BoomBox.glb"
+boombox_sha="f8b918445ebdd006768232205a62f5182d2208ca57f84c6ccc084943c0bc8f15"
+curl -fsSL -A "moonbaby-dev-setup/1.0 (https://github.com/andares/moonbaby)" "$boombox_url" -o "$tmp/BoomBox.glb"
+verify_sha "$tmp/BoomBox.glb" "$boombox_sha"
+cp "$tmp/BoomBox.glb" "$root/demo/assets/gltf/boombox.glb"
+
+curl -fsSL -A "moonbaby-dev-setup/1.0 (https://github.com/andares/moonbaby)" "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/$boombox_commit/Models/BoomBox/LICENSE.md" -o "$tmp/boombox-LICENSE.md"
+cp "$tmp/boombox-LICENSE.md" "$root/demo/assets/gltf/LICENSE.boombox.md"
 
 curl -fsSL "$decoder_tarball_url" -o "$tmp/ktx2decoder.tgz"
 actual_integrity="$(node -e 'const fs=require("fs"),c=require("crypto");process.stdout.write(c.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"))' "$tmp/ktx2decoder.tgz")"

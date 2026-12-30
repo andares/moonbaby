@@ -46,6 +46,8 @@ pub(all) struct Texture2D {
   mut v_offset : Double?
   mut u_ang : Double?
   mut invert_y : Bool?
+  mut _has_tx : Bool?
+  mut _tex_coord : Int32?
 }
 
 ///|
