@@ -453,7 +453,7 @@ test "build_gltf_material full PBR assembly branches" {
     wbm_mat_doc(
       "{\"name\":\"M\",\"doubleSided\":true,\"alphaMode\":\"BLEND\"," +
       "\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0,\"texCoord\":1,\"extensions\":{\"KHR_texture_transform\":{\"scale\":[2,1]}}}," +
-      "\"baseColorFactor\":[0.5,0.25,0.125,0.75],\"metallicRoughnessTexture\":{\"index\":1,\"texCoord\":1}," +
+      "\"baseColorFactor\":[0.5,0.25,0.125,0.75],\"metallicRoughnessTexture\":{\"index\":1,\"texCoord\":1,\"extensions\":{\"KHR_texture_transform\":{\"scale\":[3,1],\"offset\":[0.25,0.5],\"rotation\":0.1}}}," +
       "\"metallicFactor\":0.3,\"roughnessFactor\":0.7}," +
       "\"normalTexture\":{\"index\":2,\"scale\":0.5,\"texCoord\":1}," +
       "\"emissiveTexture\":{\"index\":3,\"texCoord\":1},\"emissiveFactor\":[0.2,0.4,0.6]," +
@@ -480,7 +480,21 @@ test "build_gltf_material full PBR assembly branches" {
       assert_eq(p._uv2_mask, Some(1 | 2 | 4 | 8 | 32))
       assert_true(p._has_uv_tx)
       assert_true(p._emissive_color is Some(_))
-      assert_true(p.occlusion_texture is None)
+      assert_true(p.occlusion_texture is Some(_))
+      let orm = p.orm_texture.unwrap()
+      assert_eq(orm.u_scale, Some(3.0))
+      assert_eq(orm.v_scale, Some(1.0))
+      assert_eq(orm.u_offset, Some(0.25))
+      assert_eq(orm.v_offset, Some(0.5))
+      assert_eq(orm.u_ang, Some(0.1))
+      assert_eq(orm._has_tx, Some(true))
+      assert_eq(orm._tex_coord, Some(1))
+      assert_true(
+        physical_equal(
+          orm.sampler,
+          gltf_sampler_for_texture(engine, wbm_mat_doc("{}"), 0),
+        ),
+      )
     }
     _ => assert_true(false)
   }
@@ -623,7 +637,42 @@ test "build_gltf_material full PBR assembly branches" {
       assert_true(p.orm_texture is Some(_) && p.occlusion_texture is None)
     _ => assert_true(false)
   }
-  let _ = default_material(engine)
+  // Occlusion-only transform must enable the UV-transform path even when MR
+  // itself has no transform.
+  let mat11 = build_gltf_material(
+    engine,
+    wbm_mat_doc(
+      "{\"pbrMetallicRoughness\":{\"metallicRoughnessTexture\":{\"index\":0}},\"occlusionTexture\":{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{\"scale\":[2,2]}}}}",
+    ),
+    0,
+    textures,
+    Map([]),
+  )
+  match mat11 {
+    @material.Material::Pbr(p) => {
+      assert_true(p._has_uv_tx)
+      assert_true(p.occlusion_texture is Some(_))
+    }
+    _ => assert_true(false)
+  }
+  let mat12 = build_gltf_material(
+    engine,
+    wbm_mat_doc(
+      "{\"pbrMetallicRoughness\":{\"metallicRoughnessTexture\":{\"index\":0}},\"occlusionTexture\":{\"index\":1,\"extensions\":{\"KHR_texture_transform\":{\"scale\":[4,1]}}}}",
+    ),
+    0,
+    textures,
+    comps,
+  )
+  match mat12 {
+    @material.Material::Pbr(p) => {
+      let occ = p.occlusion_texture.unwrap()
+      assert_eq(occ.u_scale, Some(4.0))
+      assert_true(physical_equal(occ.texture, comps.get(0).unwrap().texture))
+    }
+    _ => assert_true(false)
+  }
+  let _ = default_material(engine, Map([]))
 
   // Material definition error branches.
   assert_true(

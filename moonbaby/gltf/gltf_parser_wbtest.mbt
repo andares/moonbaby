@@ -87,6 +87,52 @@ fn wb_glb(json_text : String, bin : Bytes) -> GltfDocument {
 }
 
 ///|
+fn wb_json_only_glb(json_text : String) -> Bytes {
+  let jb = @utf8.encode(json_text)
+  let json_pad = (jb.length() + 3) & -4
+  let out = FixedArray::make(20 + json_pad, b' ')
+  for i in 0..<jb.length() {
+    out[20 + i] = jb[i]
+  }
+  let put = fn(off : Int32, v : UInt32) {
+    out[off] = (v & 0xFFU).reinterpret_as_int().to_byte()
+    out[off + 1] = ((v >> 8) & 0xFFU).reinterpret_as_int().to_byte()
+    out[off + 2] = ((v >> 16) & 0xFFU).reinterpret_as_int().to_byte()
+    out[off + 3] = ((v >> 24) & 0xFFU).reinterpret_as_int().to_byte()
+  }
+  put(0, 0x46546c67U)
+  put(4, 2U)
+  put(8, out.length().reinterpret_as_uint())
+  put(12, json_pad.reinterpret_as_uint())
+  put(16, 0x4e4f534aU)
+  Bytes::from_array(out)
+}
+
+///|
+fn wb_replace_byte(bytes : Bytes, index : Int32, value : Byte) -> Bytes {
+  let out = FixedArray::make(bytes.length(), b'\x00')
+  for i in 0..<bytes.length() {
+    out[i] = bytes[i]
+  }
+  out[index] = value
+  Bytes::from_array(out)
+}
+
+///|
+fn wb_with_total_length(bytes : Bytes, total : Int32) -> Bytes {
+  let out = FixedArray::make(bytes.length(), b'\x00')
+  for i in 0..<bytes.length() {
+    out[i] = bytes[i]
+  }
+  let v = total.reinterpret_as_uint()
+  out[8] = (v & 0xFFU).reinterpret_as_int().to_byte()
+  out[9] = ((v >> 8) & 0xFFU).reinterpret_as_int().to_byte()
+  out[10] = ((v >> 16) & 0xFFU).reinterpret_as_int().to_byte()
+  out[11] = ((v >> 24) & 0xFFU).reinterpret_as_int().to_byte()
+  Bytes::from_array(out)
+}
+
+///|
 test "json helper error branches" {
   let one = Json::number(1.0)
   assert_true(
@@ -353,12 +399,9 @@ test "GLB/JSON container parse error branches and buffer resolution" {
     0,
     0,
   )
-  assert_true(
-    wb_expect_err(
-      fn() -> Unit raise GltfError { let _ = parse_gltf_bytes(bad_btype) },
-      "Second GLB chunk is not BIN",
-    ),
-  )
+  // Unknown chunks are ignored as required by GLB 2.0.
+  let unknown_chunk = parse_gltf_bytes(bad_btype)
+  assert_eq(unknown_chunk.bin.length(), 0)
   let bad_blen = wb_make_glb(
     "{\"asset\":{\"version\":\"2.0\"}}",
     Bytes::make(0, b'\x00'),
@@ -375,6 +418,108 @@ test "GLB/JSON container parse error branches and buffer resolution" {
       "BIN chunk out of bounds",
     ),
   )
+
+  let non_bin_oob = wb_make_glb(
+    "{\"asset\":{\"version\":\"2.0\"}}",
+    Bytes::make(0, b'\x00'),
+    0x4e4f534aU,
+    0xdeadbeefU,
+    2U,
+    0,
+    999999,
+    0,
+  )
+  assert_true(
+    wb_expect_err(
+      fn() -> Unit raise GltfError { let _ = parse_gltf_bytes(non_bin_oob) },
+      "GLB chunk out of bounds",
+    ),
+  )
+
+  // JSON-only GLB is valid; declared length is authoritative.
+  let json_only = wb_json_only_glb("{\"asset\":{\"version\":\"2.0\"}}")
+  let parsed_json_only = parse_gltf_bytes(json_only)
+  assert_eq(parsed_json_only.bin.length(), 0)
+  assert_true(parsed_json_only.resolved_buffers)
+  assert_true(
+    wb_expect_err(
+      fn() -> Unit raise GltfError {
+        let _ = parse_gltf_bytes(
+          wb_with_total_length(json_only, json_only.length() - 4),
+        )
+      },
+      "Invalid GLB length",
+    ),
+  )
+  let trailing = FixedArray::make(json_only.length() + 4, b' ')
+  for i in 0..<json_only.length() {
+    trailing[i] = json_only[i]
+  }
+  let short_chunk_header = wb_with_total_length(
+    Bytes::from_array(trailing),
+    trailing.length(),
+  )
+  assert_true(
+    wb_expect_err(
+      fn() -> Unit raise GltfError {
+        let _ = parse_gltf_bytes(short_chunk_header)
+      },
+      "chunk header out of bounds",
+    ),
+  )
+
+  // Invalid UTF-8 is rejected even when it appears inside a JSON string.
+  let bad_utf8_json = wb_replace_byte(
+    @utf8.encode("{\"name\":\"ok\"}"),
+    9,
+    b'\xff',
+  )
+  assert_true(
+    wb_expect_err(
+      fn() -> Unit raise GltfError { let _ = parse_gltf_bytes(bad_utf8_json) },
+      "Invalid glTF UTF-8",
+    ),
+  )
+  let bad_utf8_glb = wb_replace_byte(
+    wb_make_glb(
+      "{\"asset\":{\"version\":\"2.0\"}}",
+      Bytes::make(0, b'\x00'),
+      0x4e4f534aU,
+      0x004e4942U,
+      2U,
+      0,
+      0,
+      0,
+    ),
+    24,
+    b'\xff',
+  )
+  assert_true(
+    wb_expect_err(
+      fn() -> Unit raise GltfError { let _ = parse_gltf_bytes(bad_utf8_glb) },
+      "Invalid GLB UTF-8",
+    ),
+  )
+
+  // A GLB's embedded buffer participates in the same ordered multi-buffer
+  // resolution as external JSON glTF buffers.
+  let glb_external = wb_make_glb(
+    "{\"buffers\":[{\"byteLength\":4},{\"uri\":\"b.bin\",\"byteLength\":3}]}", b"\x01\x02\x03\x04",
+    0x4e4f534aU, 0x004e4942U, 2U, 0, 0, 0,
+  )
+  let unresolved_glb = parse_gltf_bytes(glb_external)
+  assert_false(unresolved_glb.resolved_buffers)
+  let glb_reqs = external_buffer_requests(unresolved_glb)
+  assert_eq(glb_reqs.length(), 1)
+  assert_eq(glb_reqs[0].0, 1)
+  let resolved_glb = resolve_gltf_buffers(
+    unresolved_glb,
+    Map([(1, b"\x05\x06\x07")]),
+  )
+  assert_eq(resolved_glb.buffer_starts, [0, 4])
+  assert_eq(resolved_glb.bin.length(), 8)
+  assert_eq(resolved_glb.bin[0], b'\x01')
+  assert_eq(resolved_glb.bin[4], b'\x05')
 
   // Data URI errors.
   assert_true(

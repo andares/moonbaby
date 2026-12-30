@@ -97,6 +97,7 @@ priv struct AssetBuildState {
   geometries : Map[String, @core.MeshGeometry]
   node_map : Map[Int32, @core.TransformNode]
   node_meshes : Map[Int32, Array[@core.Mesh]]
+  created_meshes : Array[@core.Mesh]
 }
 
 ///|
@@ -120,7 +121,7 @@ fn AssetBuildState::material_for(
             self.textures,
             self.orm_composites,
           )
-        None => default_material(self.engine)
+        None => default_material(self.engine, self.textures)
       }
       self.materials.set(key, mat)
       mat
@@ -242,6 +243,7 @@ fn AssetBuildState::build_node(
           topology=p.topology,
           mirrored=determinant3(self.worlds[node_idx]) > 0.0,
         )
+        self.created_meshes.push(mesh_obj)
         let mat = self.material_for(p.material_index)
         mesh_obj.set_material(mat)
         let mesh_node : &@core.SceneNode = mesh_obj
@@ -553,6 +555,77 @@ fn build_punctual_lights(
 }
 
 ///|
+fn used_material_texture(
+  used : Array[@gpu.Texture],
+  candidate : @gpu.Texture,
+) -> Bool {
+  for tex in used {
+    if physical_equal(tex, candidate) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn collect_used_material_textures(
+  materials : Map[Int32, @material.Material],
+) -> Array[@gpu.Texture] {
+  let used : Array[@gpu.Texture] = []
+  for _, material in materials {
+    let props = @material.as_pbr_material(material).unwrap()
+    let slots = [
+      props.base_color_texture,
+      props.orm_texture,
+      props.normal_texture,
+      props.emissive_texture,
+      props.occlusion_texture,
+    ]
+    for slot in slots {
+      match slot {
+        Some(tex) => used.push(tex.texture)
+        None => ()
+      }
+    }
+  }
+  used
+}
+
+///|
+fn prune_unused_image_textures(
+  textures : Map[String, @texture.Texture2D],
+  used : Array[@gpu.Texture],
+) -> Unit {
+  let unused : Array[(String, @texture.Texture2D)] = []
+  for key, tex in textures {
+    if !used_material_texture(used, tex.texture) {
+      unused.push((key, tex))
+    }
+  }
+  for entry in unused {
+    let _ = @texture.release_texture(entry.1)
+    let _ = textures.remove(entry.0)
+  }
+}
+
+///|
+fn prune_unused_composites(
+  composites : Map[Int32, @texture.Texture2D],
+  used : Array[@gpu.Texture],
+) -> Unit {
+  let unused : Array[(Int32, @texture.Texture2D)] = []
+  for key, tex in composites {
+    if !used_material_texture(used, tex.texture) {
+      unused.push((key, tex))
+    }
+  }
+  for entry in unused {
+    let _ = @texture.release_texture(entry.1)
+    let _ = composites.remove(entry.0)
+  }
+}
+
+///|
 /// Builds a moonbaby `AssetContainer` from a resolved document and uploaded
 /// textures. `textures` is keyed by the keys in `GltfImageRequest.key`;
 /// `orm_composites` is keyed by material index.
@@ -577,7 +650,11 @@ pub fn build_gltf_asset(
     geometries: Map([]),
     node_map: Map([]),
     node_meshes: Map([]),
+    created_meshes: [],
   }
+  errdefer (for mesh in state.created_meshes {
+    @core.release_mesh_gpu_for_loader(mesh, engine)
+  })
   let root = @core.create_transform_node("__root__", sx=-1.0)
   for root_idx in default_scene_roots(doc) {
     let child = AssetBuildState::build_node(state, root_idx)
@@ -590,5 +667,8 @@ pub fn build_gltf_asset(
   for light_entity in build_punctual_lights(state) {
     entities.push(light_entity)
   }
+  let used = collect_used_material_textures(state.materials)
+  prune_unused_image_textures(textures, used)
+  prune_unused_composites(orm_composites, used)
   @core.AssetContainer::{ entities, }
 }

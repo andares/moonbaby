@@ -272,9 +272,9 @@ pub fn add_to_scene(
 }
 
 ///|
-/// Removes an entity from the scene. Removing a mesh releases its GPU buffers
-/// and retires it for good — S2 has no cross-scene reference counting, so
-/// re-adding it raises upstream error 916.
+/// Removes an entity from the scene. Mesh scene ownership is reference
+/// counted across scenes; the last removal retires its shared geometry after
+/// a submission fence, and re-adding that retired mesh raises error 916.
 pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
   match entity {
     SceneEntity::Container(container) =>

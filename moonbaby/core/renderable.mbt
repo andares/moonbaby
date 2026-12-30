@@ -171,7 +171,15 @@ fn sync_renderable_list(
         }
         match found {
           Some(entry) => {
-            if !@material.materials_equal(entry.material, material) {
+            let next_mesh_features = mesh_features_of(mesh)
+            let (_, next_transparent) = renderable_kind_and_transparent(
+              entry,
+              material,
+              entry.features,
+            )
+            if !@material.materials_equal(entry.material, material) ||
+              entry.mesh_features != next_mesh_features ||
+              entry.transparent != next_transparent {
               apply_material_to_renderable(entry, material)
             }
             result.push(entry)

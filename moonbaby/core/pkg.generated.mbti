@@ -138,6 +138,8 @@ pub fn register_frame_graph_context_async(FrameGraphContext, on_done~ : () -> Un
 
 pub fn register_scene(SceneContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 
+pub fn release_mesh_gpu_for_loader(Mesh, EngineContext) -> Unit
+
 pub fn remove_from_scene(SceneContext, SceneEntity) -> Unit
 
 pub fn remove_thin_instance(Mesh, Int32) -> Unit

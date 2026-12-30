@@ -135,6 +135,39 @@ test "sync_renderable_list skips disposed and duplicate meshes" {
   let out2 = sync_renderable_list(out, [live], seq)
   assert_eq(out2.length(), 1)
   assert_eq(seq.val, 1)
+
+  // Late thin/color/alpha changes must invalidate mesh features and the
+  // Standard transparency decision even when the material is unchanged.
+  let matrices = FixedArray::make(16, 0.0)
+  let identity = @math.create_identity_mat4()
+  for i in 0..<16 {
+    matrices[i] = identity[i]
+  }
+  set_thin_instances(live, matrices, 1)
+  let out3 = sync_renderable_list(out2, [live], seq)
+  assert_true((out3[0].mesh_features & @material.MSH_HAS_THIN_INSTANCES) != 0)
+  set_thin_instance_colors(live, [1.0, 1.0, 1.0, 0.5])
+  live.set_has_vertex_alpha(true)
+  let out4 = sync_renderable_list(out3, [live], seq)
+  assert_true((out4[0].mesh_features & @material.MSH_HAS_INSTANCE_COLOR) != 0)
+  assert_true(out4[0].transparent)
+  live.set_has_vertex_alpha(false)
+  let out5 = sync_renderable_list(out4, [live], seq)
+  assert_false(out5[0].transparent)
+  live.set_mirrored(true)
+  let out6 = sync_renderable_list(out5, [live], seq)
+  assert_true((out6[0].mesh_features & @material.MSH_REVERSE_WINDING) != 0)
+  assert_eq(seq.val, 1)
+}
+
+///|
+test "line strip and other non-triangle-line topologies disable culling" {
+  assert_eq(topology_cull_mode(1, false), @gpu.CullMode::None)
+  assert_eq(topology_cull_mode(2, false), @gpu.CullMode::None)
+  assert_eq(topology_cull_mode(3, false), @gpu.CullMode::None)
+  assert_eq(topology_cull_mode(3, true), @gpu.CullMode::None)
+  assert_eq(topology_cull_mode(4, false), @gpu.CullMode::Back)
+  assert_eq(topology_cull_mode(4, true), @gpu.CullMode::None)
 }
 
 ///|

@@ -2,8 +2,7 @@
 // (node hierarchy/cache, instancing combinations, visibility and lights).
 
 ///|
-fn wba_engine() -> @core.EngineContext {
-  let mock = @mock.MockBackend::new()
+fn wba_engine_with_mock(mock : @mock.MockBackend) -> @core.EngineContext {
   let res : Ref[@core.EngineContext?] = { val: None, }
   @core.create_engine_with(
     mock.gpu(),
@@ -12,6 +11,11 @@ fn wba_engine() -> @core.EngineContext {
     on_error=fn(_) { abort("wba engine failed") },
   )
   res.val.unwrap()
+}
+
+///|
+fn wba_engine() -> @core.EngineContext {
+  wba_engine_with_mock(@mock.MockBackend::new())
 }
 
 ///|
@@ -418,4 +422,67 @@ test "build_gltf_asset punctual lights branches and errors" {
   let big_container = try! build_gltf_asset(engine, big, Map([]), Map([]))
   assert_eq(big_container.entities.length(), 18)
   let _ = @core.set_max_lights(16) catch { _ => () }
+}
+
+///|
+test "asset build prunes unreachable ORM inputs and rolls back partial GPU resources" {
+  let mock = @mock.MockBackend::new()
+  let engine = wba_engine_with_mock(mock)
+  for occ_coord in [0, 1] {
+    let textures : Map[String, @texture.Texture2D] = Map([
+      ("0:0:0", wbm_tex(engine)),
+      ("1:0:0", wbm_tex(engine)),
+    ])
+    let composites : Map[Int32, @texture.Texture2D] = Map([
+      (0, wbm_tex(engine)),
+      (99, wbm_tex(engine)), // no material references this composite
+    ])
+    let doc = wb_glb(
+      "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}]," +
+      "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0}]}]," +
+      "\"materials\":[{\"pbrMetallicRoughness\":{\"metallicRoughnessTexture\":{\"index\":0}},\"occlusionTexture\":{\"index\":1,\"texCoord\":" +
+      occ_coord.to_string() +
+      "}}],\"textures\":[{\"source\":0},{\"source\":1}],\"images\":[{\"bufferView\":0},{\"bufferView\":0}]," +
+      "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}],\"bufferViews\":[{\"byteLength\":36}]}",
+      Bytes::make(36, b'\x00'),
+    )
+    let container = try! build_gltf_asset(engine, doc, textures, composites)
+    assert_eq(@core.get_container_meshes(container).length(), 1)
+    assert_eq(composites.length(), 1)
+    // The factor baseColor texture remains; only unused source images are pruned.
+    assert_eq(textures.length(), 1 + occ_coord)
+    if occ_coord == 1 {
+      assert_true(textures.get("1:0:0") is Some(_))
+    }
+  }
+
+  // The light error happens after geometry and factor textures were created.
+  let failure_textures : Map[String, @texture.Texture2D] = Map([])
+  let bad = wb_glb(
+    "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[0]}]," +
+    "\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[{\"type\":\"area\"}]}}," +
+    "\"nodes\":[{\"mesh\":0,\"extensions\":{\"KHR_lights_punctual\":{\"light\":0}}}]," +
+    "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]," +
+    "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}],\"bufferViews\":[{\"byteLength\":36}]}",
+    Bytes::make(36, b'\x00'),
+  )
+  assert_true(
+    wb_expect_err(
+      fn() -> Unit raise GltfError {
+        let _ = build_gltf_asset(engine, bad, failure_textures, Map([]))
+      },
+      "invalid light type",
+    ),
+  )
+  // Factor textures join the input ownership map so the web failure path can
+  // release them together with ordinary image uploads.
+  assert_true(failure_textures.length() >= 2)
+  for _, tex in failure_textures {
+    let _ = @texture.release_texture(tex)
+  }
+  failure_textures.clear()
+  @core.drain_gpu_retirements(engine)
+  let log = mock.log()
+  assert_true(log.contains("buffer_destroy|"))
+  assert_true(log.contains("texture_destroy|"))
 }

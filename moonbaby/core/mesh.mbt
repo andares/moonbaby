@@ -545,6 +545,14 @@ fn Mesh::release_gpu(self : Mesh, engine : EngineContext) -> Unit {
 }
 
 ///|
+/// Releases a partially assembled loader mesh that never joined a scene.
+/// This is an internal rollback bridge for `andares/moonbaby/gltf`; normal
+/// callers should use `remove_from_scene` / `dispose_scene` instead.
+pub fn release_mesh_gpu_for_loader(mesh : Mesh, engine : EngineContext) -> Unit {
+  mesh.release_gpu(engine)
+}
+
+///|
 pub impl IWorldMatrixProvider for Mesh with fn world_matrix(self) -> @math.Mat4 {
   self.state.world_matrix()
 }

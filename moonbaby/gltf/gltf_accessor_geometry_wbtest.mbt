@@ -273,6 +273,23 @@ test "accessor component types, sparse and error branches" {
       "indices.componentType is required",
     ),
   )
+  for bad_idx_type in [5120, 5122, 5126] {
+    assert_true(
+      wb_expect_err(
+        fn() -> Unit raise GltfError {
+          let _ = resolve_accessor(
+            sp_doc(
+              "{\"count\":1,\"indices\":{\"bufferView\":0,\"componentType\":" +
+              bad_idx_type.to_string() +
+              "},\"values\":{\"bufferView\":0}}",
+            ),
+            0,
+          )
+        },
+        "must be unsigned integer",
+      ),
+    )
+  }
   assert_true(
     wb_expect_err(
       fn() -> Unit raise GltfError {

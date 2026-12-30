@@ -599,6 +599,40 @@ fn orm_factor_texture(
 }
 
 ///|
+fn factor_texture_key(material_index : Int32, slot : String) -> String {
+  "$factor:" + material_index.to_string() + ":" + slot
+}
+
+///|
+fn register_factor_texture(
+  textures : Map[String, @texture.Texture2D],
+  material_index : Int32,
+  slot : String,
+  tex : @texture.Texture2D,
+) -> @texture.Texture2D {
+  textures.set(factor_texture_key(material_index, slot), tex)
+  tex
+}
+
+///|
+fn composite_channel_texture(
+  composite : @texture.Texture2D,
+  channel : @texture.Texture2D,
+) -> @texture.Texture2D {
+  @texture.clone_texture_2d(
+    composite,
+    u_scale=channel.u_scale.unwrap_or(1.0),
+    v_scale=channel.v_scale.unwrap_or(1.0),
+    u_offset=channel.u_offset.unwrap_or(0.0),
+    v_offset=channel.v_offset.unwrap_or(0.0),
+    u_ang=channel.u_ang.unwrap_or(0.0),
+    sampler=channel.sampler,
+    has_tx=channel._has_tx.unwrap_or(false),
+    tex_coord=channel._tex_coord.unwrap_or(0),
+  )
+}
+
+///|
 fn build_gltf_material(
   engine : @core.EngineContext,
   doc : GltfDocument,
@@ -693,7 +727,12 @@ fn build_gltf_material(
     }
     None =>
       props.base_color_texture = Some(
-        base_color_factor_texture(engine, base_factor),
+        register_factor_texture(
+          textures,
+          material_index,
+          "baseColor",
+          base_color_factor_texture(engine, base_factor),
+        ),
       )
   }
   match normal_ch {
@@ -740,7 +779,7 @@ fn build_gltf_material(
   match mr_ch {
     Some(ch) => {
       let orm_tex = match composite {
-        Some(comp) => comp
+        Some(comp) => composite_channel_texture(comp, ch.texture)
         None => ch.texture
       }
       props.orm_texture = Some(orm_tex)
@@ -754,7 +793,12 @@ fn build_gltf_material(
     None =>
       if occlusion_on_uv2 {
         props.orm_texture = Some(
-          orm_factor_texture(engine, roughness_factor, metallic_factor),
+          register_factor_texture(
+            textures,
+            material_index,
+            "orm",
+            orm_factor_texture(engine, roughness_factor, metallic_factor),
+          ),
         )
       } else {
         match occ_ch {
@@ -764,7 +808,12 @@ fn build_gltf_material(
           }
           None =>
             props.orm_texture = Some(
-              orm_factor_texture(engine, roughness_factor, metallic_factor),
+              register_factor_texture(
+                textures,
+                material_index,
+                "orm",
+                orm_factor_texture(engine, roughness_factor, metallic_factor),
+              ),
             )
         }
       }
@@ -773,15 +822,18 @@ fn build_gltf_material(
     Some(ch) => {
       props.occlusion_strength = 1.0
       props.occlusion_tex_coord = ch.tex_coord
-      if occlusion_on_uv2 {
+      has_tx = has_tx || ch.has_tx
+      if ch.tex_coord == 1 {
         uv2_mask = uv2_mask | 32
         occlusion_texture = Some(ch.texture)
-      } else if ch.tex_coord == 1 {
-        uv2_mask = uv2_mask | 32
-      } else if composite is None &&
-        mr_ch is Some(_) &&
-        (ch.has_tx || mr_tex_idx != occ_tex_idx) {
-        occlusion_texture = Some(ch.texture)
+      } else if mr_ch is Some(_) &&
+        (ch.has_tx || (composite is None && mr_tex_idx != occ_tex_idx)) {
+        occlusion_texture = Some(
+          match composite {
+            Some(comp) => composite_channel_texture(comp, ch.texture)
+            None => ch.texture
+          },
+        )
       }
     }
     None => {
@@ -844,14 +896,29 @@ fn build_gltf_material(
 }
 
 ///|
-fn default_material(engine : @core.EngineContext) -> @material.Material {
+fn default_material(
+  engine : @core.EngineContext,
+  textures : Map[String, @texture.Texture2D],
+) -> @material.Material {
   let props = @material.create_pbr_material()
   props.name = None
   props.enable_specular_aa = true
   props.occlusion_strength = 0.0
   props.base_color_texture = Some(
-    base_color_factor_texture(engine, { r: 1.0, g: 1.0, b: 1.0, a: 1.0, }),
+    register_factor_texture(
+      textures,
+      -1,
+      "baseColor",
+      base_color_factor_texture(engine, { r: 1.0, g: 1.0, b: 1.0, a: 1.0, }),
+    ),
   )
-  props.orm_texture = Some(orm_factor_texture(engine, 1.0, 1.0))
+  props.orm_texture = Some(
+    register_factor_texture(
+      textures,
+      -1,
+      "orm",
+      orm_factor_texture(engine, 1.0, 1.0),
+    ),
+  )
   @material.Material::Pbr(props)
 }

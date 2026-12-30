@@ -67,9 +67,9 @@ test "thin API guards, add growth, remove and colors" {
       "requires mesh.thinInstances",
     ),
   )
-  assert_true(
-    s6_raises(() => set_thin_instance_draw_count(mesh, 1), "capacity 0"),
-  )
+  // Upstream is a no-op when the mesh has no thin-instance pool.
+  set_thin_instance_draw_count(mesh, 1)
+  assert_true(mesh.thin_instances is None)
 
   // add_thin_instance without prior state allocates capacity 16.
   assert_eq(add_thin_instance(mesh, s6_mat(0.0, 0.0, 0.0)), 0)

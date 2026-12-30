@@ -57,41 +57,52 @@ fn parse_glb_container(
     raise gltf_fail("Not a valid GLB file")
   }
   let version = glb_u32(bytes, 4)
-  let total_length = glb_u32(bytes, 8)
+  let total_length = glb_u32(bytes, 8).to_int64()
   if version != 2U {
     raise gltf_fail("Unsupported GLB version: " + version.to_string())
   }
-  if total_length.to_int64() > bytes.length().to_int64() ||
-    total_length.to_int64() < 20L {
+  if total_length != bytes.length().to_int64() || total_length < 20L {
     raise gltf_fail("Invalid GLB length")
   }
-  let json_length = glb_u32(bytes, 12).reinterpret_as_int()
+  let json_length = glb_u32(bytes, 12).to_int64()
   let json_type = glb_u32(bytes, 16)
   if json_type != 0x4e4f534aU {
     raise gltf_fail("First GLB chunk is not JSON")
   }
-  if json_length < 0 || 20 + json_length + 8 > bytes.length() {
+  let json_end = 20L + json_length
+  if json_end > total_length {
     raise gltf_fail("GLB JSON chunk out of bounds")
   }
-  let json_str = @utf8.decode_lossy(
-    bytes.exact_view(start=20, end=20 + json_length),
-  )
+  let json_str = @utf8.decode(bytes.exact_view(start=20, end=json_end.to_int())) catch {
+    _ => raise gltf_fail("Invalid GLB UTF-8")
+  }
   let json_value = @json.parse(json_str) catch {
     _ => raise gltf_fail("Invalid GLB JSON")
   }
   let json = as_object(json_value, "GLB JSON")
-  let bin_header = 20 + json_length
-  let bin_length = glb_u32(bytes, bin_header).reinterpret_as_int()
-  let bin_type = glb_u32(bytes, bin_header + 4)
-  if bin_type != 0x004e4942U {
-    raise gltf_fail("Second GLB chunk is not BIN")
+  let mut offset = json_end
+  let mut bin = Bytes::make(0, b'\x00')
+  while offset < total_length {
+    if offset + 8L > total_length {
+      raise gltf_fail("GLB chunk header out of bounds")
+    }
+    let chunk_length = glb_u32(bytes, offset.to_int()).to_int64()
+    let chunk_type = glb_u32(bytes, offset.to_int() + 4)
+    let data_start = offset + 8L
+    let data_end = data_start + chunk_length
+    if data_end > total_length {
+      if chunk_type == 0x004e4942U {
+        raise gltf_fail("GLB BIN chunk out of bounds")
+      }
+      raise gltf_fail("GLB chunk out of bounds")
+    }
+    if chunk_type == 0x004e4942U {
+      bin = bytes
+        .exact_view(start=data_start.to_int(), end=data_end.to_int())
+        .to_owned()
+    }
+    offset = data_end
   }
-  if bin_length < 0 || bin_header + 8 + bin_length > bytes.length() {
-    raise gltf_fail("GLB BIN chunk out of bounds")
-  }
-  let bin = bytes
-    .exact_view(start=bin_header + 8, end=bin_header + 8 + bin_length)
-    .to_owned()
   (json, bin)
 }
 
@@ -101,9 +112,28 @@ fn parse_glb_container(
 pub fn parse_gltf_bytes(bytes : Bytes) -> GltfDocument raise GltfError {
   if bytes.length() >= 4 && glb_u32(bytes, 0) == 0x46546c67U {
     let (json, bin) = parse_glb_container(bytes)
-    { json, bin, buffer_starts: [0], resolved_buffers: true, }
+    let provisional = GltfDocument::{
+      json,
+      bin,
+      buffer_starts: [0],
+      resolved_buffers: true,
+    }
+    let uris = json_buffer_uris(provisional)
+    let mut needs_resolution = false
+    for uri in uris {
+      if uri is Some(_) {
+        needs_resolution = true
+      }
+    }
+    if needs_resolution {
+      { json, bin, buffer_starts: [0], resolved_buffers: false, }
+    } else {
+      provisional
+    }
   } else {
-    let text = @utf8.decode_lossy(bytes)
+    let text = @utf8.decode(bytes) catch {
+      _ => raise gltf_fail("Invalid glTF UTF-8")
+    }
     let json_value = @json.parse(text) catch {
       _ => raise gltf_fail("Invalid glTF JSON")
     }
@@ -197,7 +227,12 @@ pub fn resolve_gltf_buffers(
             None =>
               raise GltfError::Resource("glTF: missing external buffer " + s)
           }
-        _ => Bytes::make(0, b'\x00')
+        _ =>
+          if doc.buffer_starts.length() > 0 && i == 0 {
+            doc.bin
+          } else {
+            Bytes::make(0, b'\x00')
+          }
       }
       starts.push(cursor)
       payloads.push(payload)

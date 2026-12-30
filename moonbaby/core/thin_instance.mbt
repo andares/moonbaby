@@ -105,12 +105,7 @@ pub fn set_thin_instance_draw_count(
 ) -> Unit raise MoonbabyError {
   let ti = match mesh.thin_instances {
     Some(t) => t
-    None =>
-      raise thin_range_error(
-        "Thin instance draw count " +
-        count.to_string() +
-        " must be an integer between 0 and capacity 0",
-      )
+    None => return
   }
   if count < 0 || count > ti.capacity {
     raise thin_range_error(

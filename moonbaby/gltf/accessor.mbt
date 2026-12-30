@@ -161,6 +161,11 @@ pub fn resolve_accessor(
       let val_bv_idx = required_index(values_obj, "bufferView")
       let (val_slice, _, _, _) = buffer_view_bytes(doc, val_bv_idx)
       let val_offset = field_int_opt(values_obj, "byteOffset").unwrap_or(0)
+      if idx_type != 5121 && idx_type != 5123 && idx_type != 5125 {
+        raise gltf_fail(
+          "glTF sparse: indices.componentType must be unsigned integer",
+        )
+      }
       let idx_bytes = component_size(idx_type)
       for e in 0..<sparse_count {
         let target_d = read_component_checked(

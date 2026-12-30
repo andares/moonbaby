@@ -407,6 +407,15 @@ fn RenderTask::ensure_variant(
 }
 
 ///|
+fn topology_cull_mode(topo_index : Int32, double_sided : Bool) -> @gpu.CullMode {
+  if topo_index == 1 || topo_index == 2 || topo_index == 3 || double_sided {
+    @gpu.CullMode::None
+  } else {
+    @gpu.CullMode::Back
+  }
+}
+
+///|
 fn RenderTask::pipeline_for(
   self : RenderTask,
   variant : VariantGpu,
@@ -444,13 +453,7 @@ fn RenderTask::pipeline_for(
   } else {
     None
   }
-  let cull_mode = if topo_index == 1 || topo_index == 2 {
-    @gpu.CullMode::None
-  } else if double_sided {
-    @gpu.CullMode::None
-  } else {
-    @gpu.CullMode::Back
-  }
+  let cull_mode = topology_cull_mode(topo_index, double_sided)
   let front_face = if (mesh_features & @material.MSH_REVERSE_WINDING) != 0 {
     @gpu.FrontFace::Cw
   } else {

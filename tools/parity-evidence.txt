@@ -113,10 +113,10 @@ SceneContextOptions|interface|andares/moonbaby/core|SceneContextOptions|moonbaby
 SceneEntity|type|andares/moonbaby/core|SceneEntity|moonbaby/core/engine_test.mbt
 createSceneContext|function|andares/moonbaby/core|create_scene_context|moonbaby/core/scene_test.mbt
 addToScene|function|andares/moonbaby/core|add_to_scene|moonbaby/core/scene_test.mbt
-removeFromScene|function|andares/moonbaby/core|remove_from_scene|moonbaby/core/scene_test.mbt
+removeFromScene|function|andares/moonbaby/core|remove_from_scene|moonbaby/core/s6_asset_container_test.mbt
 registerScene|function|andares/moonbaby/core|register_scene|moonbaby/core/scene_test.mbt
 onBeforeRender|function|andares/moonbaby/core|on_before_render|moonbaby/core/scene_test.mbt
-disposeScene|function|andares/moonbaby/core|dispose_scene|moonbaby/core/scene_test.mbt
+disposeScene|function|andares/moonbaby/core|dispose_scene|moonbaby/core/s6_asset_container_test.mbt
 SceneNode|interface|andares/moonbaby/core|SceneNode|moonbaby/core/engine_test.mbt
 TransformNode|type|andares/moonbaby/core|TransformNode|moonbaby/core/engine_test.mbt
 createTransformNode|function|andares/moonbaby/core|create_transform_node|moonbaby/core/engine_test.mbt
@@ -132,7 +132,7 @@ HemisphericLight|interface|andares/moonbaby/core|HemisphericLight|moonbaby/core/
 createHemisphericLight|function|andares/moonbaby/core|create_hemispheric_light|moonbaby/core/engine_test.mbt
 DirectionalLight|interface|andares/moonbaby/core|DirectionalLight|moonbaby/core/engine_test.mbt
 createDirectionalLight|function|andares/moonbaby/core|create_directional_light|moonbaby/core/engine_test.mbt
-Mesh|interface|andares/moonbaby/core|Mesh|moonbaby/core/engine_test.mbt
+Mesh|interface|andares/moonbaby/core|Mesh|moonbaby/core/s6_core_extra_wbtest.mbt
 createBox|function|andares/moonbaby/core|create_box|moonbaby/core/engine_test.mbt
 createSphere|function|andares/moonbaby/core|create_sphere|moonbaby/core/engine_test.mbt
 RenderTask|interface|andares/moonbaby/core|RenderTask|moonbaby/core/engine_test.mbt
@@ -179,7 +179,7 @@ createTexture2DFromExternalImage|function|andares/moonbaby/web|create_texture_2d
 clearSamplerCache|function|andares/moonbaby/texture|clear_sampler_cache|moonbaby/core/engine_test.mbt
 acquireTexture|function|andares/moonbaby/texture|acquire_texture|moonbaby/texture/texture_test.mbt
 releaseTexture|function|andares/moonbaby/texture|release_texture|moonbaby/texture/texture_test.mbt
-cloneTexture2D|function|andares/moonbaby/texture|clone_texture_2d|moonbaby/texture/texture_test.mbt
+cloneTexture2D|function|andares/moonbaby/texture|clone_texture_2d|moonbaby/gltf/gltf_material_wbtest.mbt
 createGround|function|andares/moonbaby/core|create_ground|moonbaby/core/s3_render_test.mbt
 createPlane|function|andares/moonbaby/core|create_plane|moonbaby/core/s3_render_test.mbt
 createTorus|function|andares/moonbaby/core|create_torus|moonbaby/core/s3_render_test.mbt
@@ -193,7 +193,7 @@ ArcRotateCameraLimits|interface|andares/moonbaby/core|ArcRotateCameraLimits|moon
 ArcRotatePointerMappings|interface|andares/moonbaby/web|ArcRotatePointerMappings|moonbaby/web/web_suite_test.mbt
 ArcRotatePointerAction|type|andares/moonbaby/web|ArcRotatePointerAction|moonbaby/web/web_suite_test.mbt
 AttachControlOptions|interface|andares/moonbaby/web|AttachControlOptions|moonbaby/web/web_suite_test.mbt
-PbrMaterialProps|interface|andares/moonbaby/material|PbrMaterialProps|moonbaby/material/s4_material_test.mbt
+PbrMaterialProps|interface|andares/moonbaby/material|PbrMaterialProps|moonbaby/material/s6_extra_test.mbt
 createPbrMaterial|function|andares/moonbaby/material|create_pbr_material|moonbaby/material/s4_material_test.mbt
 setPbrEmissive|function|andares/moonbaby/material|set_pbr_emissive|moonbaby/material/s4_material_test.mbt
 setPbrAlphaCutoff|function|andares/moonbaby/material|set_pbr_alpha_cutoff|moonbaby/material/s4_material_test.mbt
@@ -236,7 +236,7 @@ loadGltf|function|andares/moonbaby/web|load_gltf|moonbaby/web/gltf_loader_test.m
 AssetContainer|interface|andares/moonbaby/core|AssetContainer|moonbaby/core/s6_asset_container_test.mbt
 getContainerMeshes|function|andares/moonbaby/core|get_container_meshes|moonbaby/core/s6_asset_container_test.mbt
 createSceneNodeFromMatrix|function|andares/moonbaby/core|create_scene_node_from_matrix|moonbaby/core/s6_asset_container_test.mbt
-createMeshFromData|function|andares/moonbaby/core|create_mesh_from_data|moonbaby/core/mesh_test.mbt
+createMeshFromData|function|andares/moonbaby/core|create_mesh_from_data|moonbaby/core/s6_render_test.mbt
 setPbrUnlit|function|andares/moonbaby/material|set_pbr_unlit|moonbaby/material/s6_extra_test.mbt
 ThinInstanceData|interface|andares/moonbaby/core|ThinInstanceData|moonbaby/core/s6_thin_wbtest.mbt
 setThinInstances|function|andares/moonbaby/core|set_thin_instances|moonbaby/core/s6_thin_wbtest.mbt

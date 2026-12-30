@@ -19,12 +19,12 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 144 |
-| partial | 107 |
+| ported | 146 |
+| partial | 105 |
 | skipped | 0 |
 | deferred | 2011 |
 
-Divergences registered: 133 (`docs/divergences.md`)
+Divergences registered: 131 (`docs/divergences.md`)
 
 Library packages scanned: 9
 
@@ -731,7 +731,7 @@ Library packages scanned: 9
 | disposeRenderTargetTexture | function | — | deferred:S3+ | — | — |
 | disposeRotationGizmo | function | — | deferred:S3+ | — | — |
 | disposeScaleGizmo | function | — | deferred:S3+ | — | — |
-| disposeScene | function | @andares/moonbaby/core.dispose_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-036 |
+| disposeScene | function | @andares/moonbaby/core.dispose_scene | ported | andares/moonbaby/core | moonbaby/core/s6_asset_container_test.mbt |
 | disposeSceneAccessibility | function | — | deferred:S3+ | — | — |
 | disposeSceneHtmlTwin | function | — | deferred:S3+ | — | — |
 | disposeSceneSsaoPipeline | function | — | deferred:S3+ | — | — |
@@ -1672,7 +1672,7 @@ Library packages scanned: 9
 | removeBillboardSystemFromScene | function | — | deferred:S3+ | — | — |
 | removeComputeDispatch | function | — | deferred:S3+ | — | — |
 | removeDepthHostedSpriteLayerFromScene | function | — | deferred:S3+ | — | — |
-| removeFromScene | function | @andares/moonbaby/core.remove_from_scene | partial | andares/moonbaby/core | docs/divergences.md#DIV-033 |
+| removeFromScene | function | @andares/moonbaby/core.remove_from_scene | ported | andares/moonbaby/core | moonbaby/core/s6_asset_container_test.mbt |
 | removeHierarchyInstance | function | — | deferred:S3+ | — | — |
 | removeMeshesFromTask | function | — | deferred:S3+ | — | — |
 | removeMeshFromTask | function | — | deferred:S3+ | — | — |
