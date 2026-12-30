@@ -34,6 +34,7 @@ const EXPECTED_FIXTURE_FILES = [
   'node-visibility.glb',
   'texture-transform-uv2.glb',
   'normal-scale.glb',
+  'interleaved-attributes.glb',
   'bad-light.glb',
 ];
 

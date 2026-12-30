@@ -515,9 +515,9 @@ function composePbrWithTemplateOverrides(upstream, input, templateOverrides) {
       _hasGammaAlbedo: false,
       _hasBaseColorFactor: (features2 & (1 << 12)) !== 0,
       _hasMorph: false,
-      _hasOcclusion: (features & (1 << 15)) !== 0,
+      _hasOcclusion: (features & (1 << 15)) !== 0 && (features2 & (1 << 10)) === 0,
       _hasEmissiveColor: (features & (1 << 21)) !== 0,
-      _hasReflectanceExt: false,
+      _hasReflectanceExt: (features2 & (1 << 10)) !== 0,
       _hasIbl: (sceneFeatures & (1 << 2)) !== 0,
       _ext: ext,
       _noColorOutput: false,
@@ -542,6 +542,27 @@ function composePbrWithTemplateOverrides(upstream, input, templateOverrides) {
       if (regExt.frag) {
         const fr = regExt.frag(fragCtx);
         if (fr) frags.push(fr);
+      }
+    }
+    if (input.reflectanceUv0Split) {
+      for (let i = 0; i < frags.length; i++) {
+        if (frags[i]._id === 'reflectance') frags[i] = s6ReflectanceUv0SplitFragment(upstream);
+      }
+    }
+    if (input.reflectanceUv0NoTx) {
+      for (const f of frags) {
+        if (f._id === 'reflectance') {
+          const replaced = s6ReflectanceUv0SplitFragment(upstream, false);
+          replaced._fragmentSlots = { ...replaced._fragmentSlots, AT: replaced._fragmentSlots.AT.replace('occlUV', 'input.uv') };
+          Object.assign(f, replaced);
+        }
+      }
+    }
+    if (input.reflectanceUv2Tx) {
+      for (const f of frags) {
+        if (f._id === 'reflectance') {
+          f._fragmentSlots = { ...f._fragmentSlots, AT: f._fragmentSlots.AT.replace('input.uv2', 'occlUV') };
+        }
       }
     }
     if (meshFeatures & (1 << 4)) frags.push(thinInstance.createThinInstanceFragment((meshFeatures & (1 << 5)) !== 0));
@@ -574,6 +595,60 @@ function s6Uv2OcclusionTxExt(upstream) {
     extraMaterialUboFields: [...base.extraMaterialUboFields, ...occlFields],
     fragmentPrelude: base.fragmentPrelude + occlDecl,
     occlusionOverride: base.occlusionOverride.replace('input.uv2', 'occlUV'),
+  };
+}
+
+function s6OcclusionBindings(upstream) {
+  const uv2 = upstream.pbrTemplateExt.createPbrTemplateExt({
+    _hasUvTransform: false, _hasVertexColor: false, _hasUv2: true, _uv2Mask: 32,
+    _features2: 0, _hasAnyNormal: false, _hasEmissiveTexture: false, _hasSpecGloss: false,
+  });
+  return uv2.extraBindings;
+}
+
+function s6Uv0OcclusionSplitExt(upstream) {
+  const base = upstream.pbrTemplateExt.createPbrTemplateExt({
+    _hasUvTransform: true, _hasVertexColor: false, _hasUv2: false, _uv2Mask: 0,
+    _features2: (1 << 28), _hasAnyNormal: false, _hasEmissiveTexture: false, _hasSpecGloss: false,
+  });
+  return {
+    ...base,
+    extraBindings: [...base.extraBindings, ...s6OcclusionBindings(upstream)],
+    occlusionOverride: base.occlusionOverride.replace(
+      'textureSample(ormTexture, ormSampler, occlUV)',
+      'textureSample(occlusionTexture, occlusionSampler_, occlUV)',
+    ),
+  };
+}
+
+function s6Uv0MrUv2Ext(upstream) {
+  const base = upstream.pbrTemplateExt.createPbrTemplateExt({
+    _hasUvTransform: false, _hasVertexColor: false, _hasUv2: true, _uv2Mask: 2,
+    _features2: (1 << 28), _hasAnyNormal: false, _hasEmissiveTexture: false, _hasSpecGloss: false,
+  });
+  const uv2 = upstream.pbrTemplateExt.createPbrTemplateExt({
+    _hasUvTransform: false, _hasVertexColor: false, _hasUv2: true, _uv2Mask: 32,
+    _features2: 0, _hasAnyNormal: false, _hasEmissiveTexture: false, _hasSpecGloss: false,
+  });
+  return {
+    ...base,
+    extraBindings: [...base.extraBindings, ...s6OcclusionBindings(upstream)],
+    occlusionOverride: uv2.occlusionOverride.replace('input.uv2', 'input.uv'),
+  };
+}
+
+function s6ReflectanceUv0SplitFragment(upstream, includeBindings = true) {
+  const f = upstream.reflectance.createReflectanceFragment(false, false, false, false, false, true, false);
+  return {
+    ...f,
+    _bindings: includeBindings ? [...f._bindings, ...s6OcclusionBindings(upstream)] : f._bindings,
+    _fragmentSlots: {
+      ...f._fragmentSlots,
+      AT: f._fragmentSlots.AT.replace(
+        'textureSample(ormTexture,ormSampler,occlUV)',
+        'textureSample(occlusionTexture, occlusionSampler_, occlUV)',
+      ),
+    },
   };
 }
 
@@ -618,10 +693,25 @@ export function s6PbrCaseSpecs() {
     },
     {
       id: 'pbr_s6_occl_split',
+      custom: (upstream, spec) => {
+        const input = { ...spec.build(), extOverride: s6Uv0OcclusionSplitExt(upstream) };
+        return composePbrWithTemplateOverrides(upstream, input, {});
+      },
       build: () => ({
         mat: { ...defaultPbrMat(), baseColorTexture: {}, occlusionTexture: {} },
         uvTransform: true,
         lightMode: 2,
+      }),
+    },
+    {
+      id: 'pbr_s6_occlusion_uv0_mr_uv2',
+      custom: (upstream, spec) => {
+        const input = { ...spec.build(), extOverride: s6Uv0MrUv2Ext(upstream) };
+        return composePbrWithTemplateOverrides(upstream, input, {});
+      },
+      build: () => ({
+        mat: { ...defaultPbrMat(), occlusionTexture: {}, _uv2Mask: 2, occlusionTexCoord: 0 },
+        lightMode: 2, meshFeatures: MSH_UV2, uv2Mask: 2,
       }),
     },
     { id: 'pbr_s6_specular_aa', build: () => ({ mat: { ...defaultPbrMat(), enableSpecularAA: true }, lightMode: 2 }) },
@@ -659,9 +749,24 @@ export function s6PbrCaseSpecs() {
     },
     {
       id: 'pbr_s6_occlusion_strength_split',
+      custom: (upstream, spec) => {
+        const input = { ...spec.build(), reflectanceUv0Split: true };
+        return composePbrWithTemplateOverrides(upstream, input, {});
+      },
       build: () => ({
         mat: { ...defaultPbrMat(), baseColorTexture: {}, occlusionTexture: {}, occlusionStrength: 0.6, _occlStrengthMix: true },
         uvTransform: true, lightMode: 2,
+      }),
+    },
+    {
+      id: 'pbr_s6_occlusion_strength_uv0_mr_uv2',
+      custom: (upstream, spec) => {
+        const input = { ...spec.build(), extOverride: s6Uv0MrUv2Ext(upstream), reflectanceUv0NoTx: true };
+        return composePbrWithTemplateOverrides(upstream, input, {});
+      },
+      build: () => ({
+        mat: { ...defaultPbrMat(), occlusionTexture: {}, occlusionStrength: 0.6, _occlStrengthMix: true, _uv2Mask: 2, occlusionTexCoord: 0 },
+        lightMode: 2, meshFeatures: MSH_UV2, uv2Mask: 2,
       }),
     },
     {
@@ -669,6 +774,19 @@ export function s6PbrCaseSpecs() {
       build: () => ({
         mat: { ...defaultPbrMat(), occlusionStrength: 0.5, _occlStrengthMix: true, _uv2Mask: 32, occlusionTexCoord: 1 },
         lightMode: 2, meshFeatures: MSH_UV2, uv2Mask: 32,
+      }),
+    },
+    {
+      id: 'pbr_s6_occlusion_strength_uv2_tx',
+      custom: (upstream, spec) => {
+        const input = spec.build();
+        input.extOverride = s6Uv2OcclusionTxExt(upstream);
+        input.reflectanceUv2Tx = true;
+        return composePbrWithTemplateOverrides(upstream, input, {});
+      },
+      build: () => ({
+        mat: { ...defaultPbrMat(), occlusionStrength: 0.55, _occlStrengthMix: true, _uv2Mask: 32, occlusionTexCoord: 1 },
+        uvTransform: true, lightMode: 2, meshFeatures: MSH_UV2, uv2Mask: 32,
       }),
     },
     {

@@ -430,13 +430,6 @@ function basisuGlb() {
 // bytes so generation never needs Python or network access.
 export const WEBP_TEXTURE_BASE64 =
   'UklGRjQAAABXRUJQVlA4TCcAAAAvA8AAAIVAgNjRJNuSCYEAcaJIswRNAgFiQpYmD477HwSRZft+GA4A';
-const WEBP_QUADRANT_PIXELS = [
-  [230, 40, 60, 255],
-  [30, 210, 80, 255],
-  [40, 90, 235, 255],
-  [240, 210, 30, 255],
-];
-
 export function webpTextureBytes() {
   const b = Buffer.from(WEBP_TEXTURE_BASE64, 'base64');
   if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WEBP' ||
@@ -444,17 +437,6 @@ export function webpTextureBytes() {
     throw new Error('embedded WebP fixture is not a valid RIFF/WEBP VP8L container');
   }
   return b;
-}
-
-function webpQuadrantRgba() {
-  const out = new Uint8Array(4 * 4 * 4);
-  for (let y = 0; y < 4; y++) {
-    for (let x = 0; x < 4; x++) {
-      const c = WEBP_QUADRANT_PIXELS[(y >> 1) * 2 + (x >> 1)];
-      out.set(c, (y * 4 + x) * 4);
-    }
-  }
-  return out;
 }
 
 function cubeGlb({
@@ -500,7 +482,12 @@ function cubeGlb({
 }
 
 function webpGlb() {
-  const fallbackPng = encodePngRgba(4, 4, webpQuadrantRgba());
+  // Deliberately distinguish the PNG fallback from the WebP source: the
+  // browser assertion requires the WebP-specific 4x4 image, never this 2x2 PNG.
+  const fallbackPng = encodePngRgba(2, 2, new Uint8Array([
+    255, 0, 255, 255, 255, 0, 255, 255,
+    255, 0, 255, 255, 255, 0, 255, 255,
+  ]));
   return cubeGlb({
     parts: [webpTextureBytes(), fallbackPng],
     extensionsUsed: ['EXT_texture_webp'],
@@ -663,13 +650,100 @@ function normalScaleGlb() {
   });
 }
 
+function fullInterleaveGlb() {
+  const g = cubeGeometry();
+  const stride = 72;
+  const values = [];
+  for (let i = 0; i < g.vertexCount; i++) {
+    for (let c = 0; c < 3; c++) values.push(g.pos.readFloatLE(i * 12 + c * 4));
+    for (let c = 0; c < 3; c++) values.push(g.norm.readFloatLE(i * 12 + c * 4));
+    values.push(1, 0, 0, 1); // tangent vec4
+    const u = g.uv.readFloatLE(i * 8);
+    const v = g.uv.readFloatLE(i * 8 + 4);
+    values.push(u, v, v, u); // UV0 then independent UV1
+    values.push(0.85, 0.35 + (i % 4) * 0.05, 0.2 + (i % 3) * 0.1, 1.0);
+  }
+  if (values.length !== g.vertexCount * 18) throw new Error('fullInterleaveGlb: bad vertex scalar count');
+  const vbo = f32Array(values);
+  if (vbo.length !== g.vertexCount * stride) throw new Error('fullInterleaveGlb: bad stride');
+  const basePng = encodePngRgba(2, 2, Uint8Array.from(Array.from({ length: 4 }, () => [230, 220, 210, 255]).flat()));
+  const normalPng = encodePngRgba(2, 2, Uint8Array.from(Array.from({ length: 4 }, () => [128, 128, 255, 255]).flat()));
+  const occPng = encodePngRgba(2, 2, Uint8Array.from(Array.from({ length: 4 }, () => [130, 130, 130, 255]).flat()));
+  const parts = [vbo, g.idx, basePng, normalPng, occPng];
+  const offsets = [];
+  let len = 0;
+  for (const part of parts) { offsets.push(len); len += align4(part.length); }
+  const bin = Buffer.alloc(len);
+  parts.forEach((part, i) => part.copy(bin, offsets[i]));
+  const json = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0, 1] }],
+    nodes: [{ name: 'InterleavedA', mesh: 0 }, { name: 'InterleavedB', mesh: 0 }],
+    meshes: [{
+      name: 'AllAttributeInterleavedMesh',
+      primitives: [{
+        attributes: { POSITION: 0, NORMAL: 1, TANGENT: 2, TEXCOORD_0: 3, TEXCOORD_1: 4, COLOR_0: 5 },
+        indices: 6,
+        material: 0,
+      }],
+    }],
+    materials: [{
+      name: 'AllAttributeInterleavedMat',
+      pbrMetallicRoughness: {
+        baseColorTexture: { index: 0 },
+        metallicFactor: 0.1,
+        roughnessFactor: 0.5,
+      },
+      normalTexture: { index: 1, scale: 0.8 },
+      occlusionTexture: { index: 2, texCoord: 1, strength: 0.6 },
+    }],
+    textures: [{ source: 0 }, { source: 1 }, { source: 2 }],
+    images: [
+      { bufferView: 2, mimeType: 'image/png' },
+      { bufferView: 3, mimeType: 'image/png' },
+      { bufferView: 4, mimeType: 'image/png' },
+    ],
+    accessors: [
+      accessor(0, 5126, g.vertexCount, 'VEC3', { byteOffset: 0 }),
+      accessor(0, 5126, g.vertexCount, 'VEC3', { byteOffset: 12 }),
+      accessor(0, 5126, g.vertexCount, 'VEC4', { byteOffset: 24 }),
+      accessor(0, 5126, g.vertexCount, 'VEC2', { byteOffset: 40 }),
+      accessor(0, 5126, g.vertexCount, 'VEC2', { byteOffset: 48 }),
+      accessor(0, 5126, g.vertexCount, 'VEC4', { byteOffset: 56 }),
+      accessor(1, 5123, g.indexCount, 'SCALAR'),
+    ],
+    bufferViews: [
+      { buffer: 0, byteOffset: offsets[0], byteLength: vbo.length, byteStride: stride },
+      { buffer: 0, byteOffset: offsets[1], byteLength: g.idx.length },
+      { buffer: 0, byteOffset: offsets[2], byteLength: basePng.length },
+      { buffer: 0, byteOffset: offsets[3], byteLength: normalPng.length },
+      { buffer: 0, byteOffset: offsets[4], byteLength: occPng.length },
+    ],
+    buffers: [{ byteLength: bin.length }],
+  };
+  return makeGlb(json, bin);
+}
+
 function badLightGlb() {
+  const basePng = encodePngRgba(2, 2, new Uint8Array([
+    190, 80, 40, 255, 190, 80, 40, 255,
+    190, 80, 40, 255, 190, 80, 40, 255,
+  ]));
   return cubeGlb({
+    parts: [basePng],
     extensionsUsed: ['KHR_lights_punctual'],
     materials: [{
       name: 'RollbackMat',
-      pbrMetallicRoughness: { baseColorFactor: [0.6, 0.3, 0.2, 1.0], metallicFactor: 0.1, roughnessFactor: 0.5 },
+      pbrMetallicRoughness: {
+        baseColorTexture: { index: 0 },
+        baseColorFactor: [0.6, 0.3, 0.2, 1.0],
+        metallicFactor: 0.1,
+        roughnessFactor: 0.5,
+      },
     }],
+    textures: [{ source: 0 }],
+    images: [{ bufferView: 4, mimeType: 'image/png' }],
     nodes: [
       { name: 'ValidMeshBeforeBadLight', mesh: 0, translation: [0, 0, 0] },
       { name: 'InvalidLightNode', translation: [0, 2, 0], extensions: { KHR_lights_punctual: { light: 0 } } },
@@ -701,6 +775,7 @@ export const FIXTURE_SPECS = [
   { key: 'node_visibility', file: 'node-visibility.glb', constName: 'fixture_node_visibility', kind: 'glb', note: 'parent `KHR_node_visibility` `visible:false` with inheriting child mesh plus visible sibling mesh' },
   { key: 'texture_transform_uv2', file: 'texture-transform-uv2.glb', constName: 'fixture_texture_transform_uv2', kind: 'glb', note: '`KHR_texture_transform` `texCoord` override to UV1 on baseColor plus UV1 occlusion transform' },
   { key: 'normal_scale', file: 'normal-scale.glb', constName: 'fixture_normal_scale', kind: 'glb', note: '`normalTexture.scale` 0.35 without UV transform/UV2/vertex color (S6 spec normal scale path)' },
+  { key: 'interleaved_attributes', file: 'interleaved-attributes.glb', constName: 'fixture_interleaved_attributes', kind: 'glb', note: 'all six float32 vertex attributes (position/normal/tangent/UV0/UV1/VEC4 color) in one 72-byte-stride bufferView shared by two glTF nodes' },
   { key: 'bad_light', file: 'bad-light.glb', constName: 'fixture_bad_light', kind: 'glb', note: 'intentional error fixture: valid mesh/material before an invalid punctual light `type:"area"` (rollback test)' },
 ];
 
@@ -730,6 +805,7 @@ export function buildGltfFixtures() {
     node_visibility: nodeVisibilityGlb(),
     texture_transform_uv2: textureTransformUv2Glb(),
     normal_scale: normalScaleGlb(),
+    interleaved_attributes: fullInterleaveGlb(),
     bad_light: badLightGlb(),
   };
 }

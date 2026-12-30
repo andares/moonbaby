@@ -24,7 +24,7 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 | skipped | 0 |
 | deferred | 2011 |
 
-Divergences registered: 134 (`docs/divergences.md`)
+Divergences registered: 135 (`docs/divergences.md`)
 
 Library packages scanned: 9
 
@@ -1493,7 +1493,7 @@ Library packages scanned: 9
 | PbrLocalEnvironmentProbeGridOptions | interface | — | deferred:S3+ | — | — |
 | PbrLocalEnvironmentProbeSet | interface | — | deferred:S3+ | — | — |
 | PbrLocalEnvironmentProbeSetOptions | interface | — | deferred:S3+ | — | — |
-| PbrMaterialProps | interface | @andares/moonbaby/material.PbrMaterialProps | partial | andares/moonbaby/material | docs/divergences.md#DIV-086, DIV-139, DIV-140 |
+| PbrMaterialProps | interface | @andares/moonbaby/material.PbrMaterialProps | partial | andares/moonbaby/material | docs/divergences.md#DIV-086, DIV-139, DIV-140, DIV-142 |
 | PbrShadowOnly | interface | — | deferred:S3+ | — | — |
 | PcfDirectionalShadowGeneratorConfig | interface | — | deferred:S3+ | — | — |
 | PcfPointLightShadowGeneratorConfig | interface | — | deferred:S3+ | — | — |

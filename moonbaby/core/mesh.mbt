@@ -222,8 +222,10 @@ pub fn create_mesh_geometry(
     match interleave {
       Some(src) => {
         let alloc = match pool.get(src.buffer_view_id) {
-          Some(existing) => existing
-          None => {
+          // A zero-ref entry has a retirement callback pending (or already
+          // executed); never resurrect its buffer for a new geometry.
+          Some(existing) if existing.ref_count > 0 => existing
+          _ => {
             let buffer = create_raw_vertex_buffer(
               device,
               queue,
@@ -294,7 +296,11 @@ pub fn create_mesh_geometry(
   let tan_src = extra_for("tangent")
   let (tan_buf_opt, tan_pack) = upload_attr(
     tan_src,
-    spec.tangents,
+    if non_empty(spec.tangents) {
+      spec.tangents
+    } else {
+      None
+    },
     name + "-tangents",
   )
   let tangents = if has_interleave(tan_src) || non_empty(spec.tangents) {
@@ -303,7 +309,15 @@ pub fn create_mesh_geometry(
     None
   }
   let uv2_src = extra_for("uv2")
-  let (uv2_buf_opt, uv2_pack) = upload_attr(uv2_src, spec.uvs2, name + "-uvs2")
+  let (uv2_buf_opt, uv2_pack) = upload_attr(
+    uv2_src,
+    if non_empty(spec.uvs2) {
+      spec.uvs2
+    } else {
+      None
+    },
+    name + "-uvs2",
+  )
   let uvs2 = if has_interleave(uv2_src) || non_empty(spec.uvs2) {
     uv2_buf_opt
   } else {
@@ -312,7 +326,11 @@ pub fn create_mesh_geometry(
   let col_src = extra_for("color")
   let (col_buf_opt, col_pack) = upload_attr(
     col_src,
-    spec.colors,
+    if non_empty(spec.colors) {
+      spec.colors
+    } else {
+      None
+    },
     name + "-colors",
   )
   let colors = if has_interleave(col_src) || non_empty(spec.colors) {

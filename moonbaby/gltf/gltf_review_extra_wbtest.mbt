@@ -135,3 +135,113 @@ test "normal scale without other extensions activates normal scale feature" {
     _ => assert_true(false)
   }
 }
+
+///|
+test "MR-only UV and sampler differences keep occlusion on UV0 with its own sampler" {
+  let mock = @mock.MockBackend::new()
+  let engine = wbm_engine(mock)
+  let base = wbm_tex(engine)
+  let textures : Map[String, @texture.Texture2D] = Map([("0:0:0", base)])
+
+  // Same image: MR samples UV2, occlusion explicitly remains on UV0.
+  let mr_uv2_doc = wgre_mat_doc(
+    "{\"pbrMetallicRoughness\":{\"metallicRoughnessTexture\":{\"index\":0,\"texCoord\":1}},\"occlusionTexture\":{\"index\":0,\"texCoord\":0}}",
+  )
+  let mat = build_gltf_material(engine, mr_uv2_doc, 0, textures, Map([]))
+  match mat {
+    @material.Material::Pbr(p) => {
+      assert_true(p.occlusion_texture is Some(_))
+      assert_eq(p._uv2_mask, Some(2))
+      let feats = @material.pbr_material_features(p)
+      assert_true((feats.features2 & @material.PBR2_OCCL_UV_SPLIT) != 0)
+      let shader = @material.compose_pbr_shader(
+        feats.features,
+        feats.features2,
+        2,
+        "",
+        mesh_features=@material.MSH_HAS_UV2,
+        uv2_mask=2,
+      )
+      assert_true(
+        shader.fragment_wgsl.contains(
+          "textureSample(ormTexture,ormSampler,input.uv2)",
+        ),
+      )
+      assert_true(
+        shader.fragment_wgsl.contains(
+          "textureSample(occlusionTexture, occlusionSampler_, input.uv).r",
+        ),
+      )
+    }
+    _ => assert_true(false)
+  }
+
+  // Composite: only MR has a transform; occlusion's identity UV0 transform is
+  // still emitted independently (occlUV), not silently replaced by MR's transform.
+  let comp = wbm_tex(engine)
+  let comps : Map[Int32, @texture.Texture2D] = Map([(0, comp)])
+  let mr_tx_doc = wgre_mat_doc(
+    "{\"pbrMetallicRoughness\":{\"metallicRoughnessTexture\":{\"index\":0,\"extensions\":{\"KHR_texture_transform\":{\"scale\":[2,1]}}}},\"occlusionTexture\":{\"index\":1}}",
+  )
+  let mat2 = build_gltf_material(engine, mr_tx_doc, 0, Map([]), comps)
+  match mat2 {
+    @material.Material::Pbr(p) => {
+      let occ = p.occlusion_texture.unwrap()
+      assert_eq(occ.u_scale, Some(1.0))
+      assert_eq(p.orm_texture.unwrap().u_scale, Some(2.0))
+      let feats = @material.pbr_material_features(p)
+      assert_true((feats.features2 & @material.PBR2_HAS_UV_TRANSFORM) != 0)
+      assert_true((feats.features2 & @material.PBR2_OCCL_UV_SPLIT) != 0)
+      let shader = @material.compose_pbr_shader(
+        feats.features,
+        feats.features2,
+        2,
+        "",
+      )
+      assert_true(shader.fragment_wgsl.contains("occlUV=txfUV(input.uv"))
+      assert_true(
+        shader.fragment_wgsl.contains(
+          "textureSample(occlusionTexture, occlusionSampler_, occlUV).r",
+        ),
+      )
+    }
+    _ => assert_true(false)
+  }
+
+  // Same image, two glTF texture objects with different samplers: AO binds the
+  // occlusion wrapper's sampler rather than the MR sampler.
+  let sampler_doc = wb_glb(
+    "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}]," +
+    "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0}]}]," +
+    "\"materials\":[{\"pbrMetallicRoughness\":{\"metallicRoughnessTexture\":{\"index\":0}},\"occlusionTexture\":{\"index\":1}}]," +
+    "\"textures\":[{\"source\":0,\"sampler\":0},{\"source\":0,\"sampler\":1}]," +
+    "\"samplers\":[{\"magFilter\":9729},{\"magFilter\":9728}]," +
+    "\"images\":[{\"bufferView\":0}]," +
+    "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}],\"bufferViews\":[{\"byteLength\":36}]}",
+    Bytes::make(36, b'\x00'),
+  )
+  let mat3 = build_gltf_material(engine, sampler_doc, 0, textures, Map([]))
+  match mat3 {
+    @material.Material::Pbr(p) => {
+      assert_false(
+        physical_equal(
+          p.orm_texture.unwrap().sampler,
+          p.occlusion_texture.unwrap().sampler,
+        ),
+      )
+      assert_eq(
+        gltf_sampler_descriptor(sampler_doc, 1).mag_filter,
+        @gpu.FilterMode::Nearest,
+      )
+      let feats = @material.pbr_material_features(p)
+      let shader = @material.compose_pbr_shader(
+        feats.features,
+        feats.features2,
+        2,
+        "",
+      )
+      assert_true(shader.fragment_wgsl.contains("occlusionSampler_"))
+    }
+    _ => assert_true(false)
+  }
+}

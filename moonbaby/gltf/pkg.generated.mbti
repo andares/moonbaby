@@ -44,6 +44,8 @@ pub let fixture_external_png : Bytes
 
 pub let fixture_instancing : Bytes
 
+pub let fixture_interleaved_attributes : Bytes
+
 pub let fixture_interleaved_quad : Bytes
 
 pub let fixture_node_visibility : Bytes

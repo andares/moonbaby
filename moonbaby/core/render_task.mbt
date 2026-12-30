@@ -748,8 +748,12 @@ fn RenderTask::create_draw(
       resource: @gpu.BindingResource::Sampler(orm_sampler),
     })
     binding += 1
-    if (renderable.mesh_features & @material.MSH_HAS_UV2) != 0 &&
-      (renderable.uv2_mask & 32) != 0 {
+    let has_occlusion = (renderable.features & @material.PBR_HAS_OCCLUSION) != 0
+    let occlusion_uv2 = (renderable.mesh_features & @material.MSH_HAS_UV2) != 0 &&
+      (renderable.uv2_mask & 32) != 0
+    let occlusion_split = (renderable.features2 & @material.PBR2_OCCL_UV_SPLIT) !=
+      0
+    if has_occlusion && (occlusion_uv2 || occlusion_split) {
       let (view, sampler) = texture_pair(
         props.occlusion_texture,
         gpu.white_texture,

@@ -24,7 +24,7 @@ fn gwr_doc(material_json : String) -> Bytes {
 test "web loader releases partially uploaded direct textures and composites on failure" {
   // 1. Second direct image fails after the first image was uploaded into `textures`.
   ld_setup()
-  let (e1, _m1) = ld_new_engine(0L)
+  let (e1, m1) = ld_new_engine(0L)
   gltf_install_2d("")
   ld_set_bmp_size(2, 2)
   let bstart = ld_bitmap_count()
@@ -42,13 +42,14 @@ test "web loader releases partially uploaded direct textures and composites on f
   )
   assert_eq(errs1.length(), 1)
   assert_true(errs1[0].contains("bitmap decode failed"))
+  assert_true(m1.log().contains("texture_destroy"))
 
   // 2. BaseColor image + separate MR/occlusion composite complete, then material
   // factor validation fails -> both the composite map and `textures` map are non-empty.
   ld_setup()
   gltf_install_2d("")
   ld_set_bmp_size(2, 2)
-  let (e2, _m2) = ld_new_engine(0L)
+  let (e2, m2) = ld_new_engine(0L)
   let errs2 : Array[String] = []
   @web.load_gltf(
     e2,
@@ -62,13 +63,16 @@ test "web loader releases partially uploaded direct textures and composites on f
   )
   assert_eq(errs2.length(), 1)
   assert_true(errs2[0].contains("4 components"))
+  @core.drain_gpu_retirements(e2)
+  assert_true(m2.log().contains("texture_destroy"))
+  assert_true(m2.log().contains("buffer_destroy"))
 
   // 3. BaseColor image uploads first; ORM composite draw fails -> `textures` map
   // (containing the uploaded baseColor image) is released by the ORM error path.
   ld_setup()
   gltf_install_2d("draw-fail")
   ld_set_bmp_size(2, 2)
-  let (e3, _m3) = ld_new_engine(0L)
+  let (e3, m3) = ld_new_engine(0L)
   let errs3 : Array[String] = []
   @web.load_gltf(
     e3,
@@ -82,13 +86,14 @@ test "web loader releases partially uploaded direct textures and composites on f
   )
   assert_eq(errs3.length(), 1)
   assert_true(errs3[0].contains("draw boom"))
+  assert_true(m3.log().contains("texture_destroy"))
 
   // 4. Composite image request lookup fails inside load_gltf_orm_list (KTX2 MR
   // whose source image has no uri/bufferView) while baseColor `textures` non-empty.
   ld_setup()
   gltf_install_2d("")
   ld_set_bmp_size(2, 2)
-  let (e4, _m4) = ld_new_engine(0L)
+  let (e4, m4) = ld_new_engine(0L)
   let errs4 : Array[String] = []
   let bad_comp_doc = gltf_doc(
     "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}]," +
@@ -112,6 +117,20 @@ test "web loader releases partially uploaded direct textures and composites on f
   )
   assert_eq(errs4.length(), 1)
   assert_true(errs4[0].contains("neither bufferView nor uri"))
+  assert_true(m4.log().contains("texture_destroy"))
+
+  // 5. The actual bad-light fixture now contains a real baseColor texture:
+  // geometry + texture + material exist before light validation fails.
+  ld_setup()
+  gltf_install_2d("")
+  ld_set_bmp_size(2, 2)
+  let (e5, m5) = ld_new_engine(0L)
+  let errs5 : Array[String] = []
+  gltf_load_bytes(e5, @gltf.fixture_bad_light, [], errs5)
+  assert_true(errs5[errs5.length() - 1].contains("invalid light type area"))
+  @core.drain_gpu_retirements(e5)
+  assert_true(m5.log().contains("texture_destroy"))
+  assert_true(m5.log().contains("buffer_destroy"))
 
   defer ld_restore()
 }

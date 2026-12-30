@@ -186,3 +186,67 @@ test "all-attribute interleave shares bufferView across geometries and destroys 
   let _ = plain
   dispose_scene(scene)
 }
+
+///|
+test "empty optional attributes do not allocate orphaned zero-sized buffers" {
+  let mock = @mock.MockBackend::new()
+  let engine = s6_engine(mock)
+  let spec = inter_full_spec([0, 1, 2])
+  let empty = MeshGeometrySpec::{
+    ..spec,
+    tangents: Some([]),
+    uvs2: Some([]),
+    colors: Some([]),
+  }
+  let geom = create_mesh_geometry(engine, "empty-options", empty)
+  assert_true(geom.gpu.tangents is None)
+  assert_true(geom.gpu.uvs2 is None)
+  assert_true(geom.gpu.colors is None)
+  assert_false(mock.log().contains("create_buffer(size=0"))
+}
+
+///|
+test "zero-ref interleaved pool entries are never resurrected" {
+  let mock = @mock.MockBackend::new()
+  let engine = s6_engine(mock)
+  let pool : Map[Int32, InterleavedAllocation] = Map([])
+  let extras : Array[(String, InterleavedAttributeSource)] = [
+    (
+      "tangent",
+      InterleavedAttributeSource::{
+        buffer_view_id: 10,
+        data: Bytes::make(216, b'\x00'),
+        stride: 72L,
+        offset: 24L,
+      },
+    ),
+  ]
+  let ga = create_mesh_geometry(
+    engine,
+    "retire-a",
+    inter_full_spec([0, 1, 2]),
+    extra_interleave=extras,
+    interleave_pool=pool,
+  )
+  let ma = create_mesh_with_geometry("retire-a", ga)
+  let old_buffer = ga.gpu.positions
+  ma.release_gpu(engine)
+  assert_eq(pool.get(10).unwrap().ref_count, 0)
+
+  // Create before the old retirement callback has run: a new allocation must
+  // be uploaded rather than reusing the buffer the callback is about to destroy.
+  let gb = create_mesh_geometry(
+    engine,
+    "retire-b",
+    inter_full_spec([2, 1, 0]),
+    extra_interleave=extras,
+    interleave_pool=pool,
+  )
+  assert_false(physical_equal(old_buffer, gb.gpu.positions))
+  assert_eq(pool.get(10).unwrap().ref_count, 1)
+  drain_gpu_retirements(engine)
+  let mb = create_mesh_with_geometry("retire-b", gb)
+  mb.release_gpu(engine)
+  drain_gpu_retirements(engine)
+  assert_eq(count_inter_str(mock.log(), "create_buffer(size=216"), 2)
+}

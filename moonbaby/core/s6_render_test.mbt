@@ -212,3 +212,48 @@ test "topology, strip index formats, reverse winding and interleaved packing ren
   assert_true(log.contains("create_render_pipeline("))
   assert_true(log.contains("pipeline-standard:"))
 }
+
+///|
+test "zero-strength and independent UV0 occlusion bindings match shader layouts" {
+  let f = fixture()
+  let tex = s6_tex(f.engine)
+  let zero_geom = s6_geometry(f.engine, @gpu.IndexFormat::Uint16, true)
+  let zero = @core.create_mesh_with_geometry("zero-occ", zero_geom)
+  let zp = @material.create_pbr_material()
+  zp.base_color_texture = Some(tex)
+  zp.orm_texture = Some(tex)
+  zp.occlusion_texture = Some(tex)
+  zp.occlusion_strength = 0.0
+  zp.occlusion_tex_coord = 0
+  zp._uv2_mask = Some(32)
+  zero.set_material(@material.Material::Pbr(zp))
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(zero))
+
+  // MR uses UV2 while occlusion has its own UV0 texture/sampler binding.
+  let split_geom = s6_geometry(f.engine, @gpu.IndexFormat::Uint16, true)
+  let split = @core.create_mesh_with_geometry("split-occ", split_geom)
+  let sp = @material.create_pbr_material()
+  sp.base_color_texture = Some(tex)
+  sp.orm_texture = Some(tex)
+  sp.occlusion_texture = Some(tex)
+  sp.occlusion_strength = 1.0
+  sp.occlusion_tex_coord = 0
+  sp._uv2_mask = Some(2)
+  split.set_material(@material.Material::Pbr(sp))
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(split))
+
+  with_camera(f.scene)
+  register_scene_ready(f.scene)
+  @core.render_frame(f.engine, 16.0)
+  assert_eq(f.engine.draw_call_count, 2)
+  let log = f.mock.log()
+  // world+material+baseTexture/Sampler+ormTexture/Sampler = 6, without
+  // zero-strength occlusion entries (previously incorrectly 8).
+  assert_true(
+    log.contains("create_bind_group(label=zero-occ-bind-group,entries=6)"),
+  )
+  // UV0 split adds the independent occlusion texture/sampler pair.
+  assert_true(
+    log.contains("create_bind_group(label=split-occ-bind-group,entries=8)"),
+  )
+}

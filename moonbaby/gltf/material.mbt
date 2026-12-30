@@ -814,6 +814,15 @@ fn build_gltf_material(
         }
       }
   }
+  let occlusion_needs_uv0_split = match (mr_ch, occ_ch) {
+    (Some(mr), Some(occ)) =>
+      occ.has_tx ||
+      mr.has_tx ||
+      mr.tex_coord != occ.tex_coord ||
+      !physical_equal(mr.texture.sampler, occ.texture.sampler) ||
+      (composite is None && mr_tex_idx != occ_tex_idx)
+    _ => false
+  }
   let occlusion_strength = match raw.get("occlusionTexture") {
     Some(Json::Object(info)) =>
       field_num_opt_local(info, "strength").unwrap_or(1.0)
@@ -827,8 +836,7 @@ fn build_gltf_material(
       if ch.tex_coord == 1 {
         uv2_mask = uv2_mask | 32
         occlusion_texture = Some(ch.texture)
-      } else if mr_ch is Some(_) &&
-        (ch.has_tx || (composite is None && mr_tex_idx != occ_tex_idx)) {
+      } else if occlusion_needs_uv0_split {
         occlusion_texture = Some(ch.texture)
       }
     }

@@ -89,8 +89,8 @@ test('generate produces the expected upstream cases without writing', async () =
   const material = first.shaderGoldens.filter((g) => !g.id.startsWith('generic_'));
   assert.equal(material.filter((g) => g.id.startsWith('std_')).length, 17);
   assert.equal(material.filter((g) => g.id.startsWith('std_cube_')).length, 5);
-  assert.equal(material.filter((g) => g.id.startsWith('pbr_')).length, 57);
-  assert.equal(assertUniqueGoldenIds(material), 74);
+  assert.equal(material.filter((g) => g.id.startsWith('pbr_')).length, 60);
+  assert.equal(assertUniqueGoldenIds(material), 77);
 
   const s5Ids = material
     .filter((g) => g.id.startsWith('std_cube_') || g.id.startsWith('pbr_ibl_') || g.id.startsWith('pbr_tonemap_'))
@@ -119,7 +119,9 @@ test('generate produces the expected upstream cases without writing', async () =
   assert.deepEqual(s6Ids, [
     'pbr_s6_flat_normal', 'pbr_s6_normal_scale_only', 'pbr_s6_occl_split',
     'pbr_s6_occlusion_strength', 'pbr_s6_occlusion_strength_ibl',
-    'pbr_s6_occlusion_strength_split', 'pbr_s6_occlusion_strength_uv2',
+    'pbr_s6_occlusion_strength_split', 'pbr_s6_occlusion_strength_uv0_mr_uv2',
+    'pbr_s6_occlusion_strength_uv2', 'pbr_s6_occlusion_strength_uv2_tx',
+    'pbr_s6_occlusion_uv0_mr_uv2',
     'pbr_s6_specular_aa', 'pbr_s6_tangent_normal',
     'pbr_s6_thin_color', 'pbr_s6_thin_matrix', 'pbr_s6_thin_tangent_cotangent',
     'pbr_s6_unlit', 'pbr_s6_unlit_ibl', 'pbr_s6_uv2_basecolor_color',

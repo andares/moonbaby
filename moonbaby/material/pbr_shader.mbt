@@ -173,10 +173,9 @@ fn pbr_template_ext(
     }
   }
   let has_occlusion_uv2 = (uv2_mask & 32) != 0
-  let has_occlusion_split = has_uv_transform &&
-    (features2 & PBR2_OCCL_UV_SPLIT) != 0
-  let has_occlusion_uv_transform = has_occlusion_split ||
-    (has_uv_transform && has_occlusion_uv2)
+  let has_occlusion_split = (features2 & PBR2_OCCL_UV_SPLIT) != 0
+  let has_occlusion_uv_transform = has_uv_transform &&
+    (has_occlusion_split || has_occlusion_uv2)
   let uv_var_name = fn(name : String, bit : Int32) {
     if has_uv_transform {
       name + "UV"
@@ -247,7 +246,7 @@ fn pbr_template_ext(
     vertex_body_extra += "out.vColor = color;\n"
   }
   let extra_bindings : Array[@shader.BindingDecl] = []
-  if has_occlusion_uv2 {
+  if has_occlusion_uv2 || has_occlusion_split {
     extra_bindings.push(@shader.BindingDecl::texture_2d("occlusionTexture", 2))
     extra_bindings.push(@shader.BindingDecl::sampler("occlusionSampler_", 2))
   }
@@ -278,7 +277,12 @@ fn pbr_template_ext(
       ").r;",
     )
   } else if has_occlusion_split {
-    Some("let occlusion = textureSample(ormTexture, ormSampler, occlUV).r;")
+    let occl_uv = if has_occlusion_uv_transform { "occlUV" } else { "input.uv" }
+    Some(
+      "let occlusion = textureSample(occlusionTexture, occlusionSampler_, " +
+      occl_uv +
+      ").r;",
+    )
   } else {
     None
   }
@@ -345,7 +349,10 @@ fn create_pbr_template(
   let has_uv_transform = (features2 & PBR2_HAS_UV_TRANSFORM) != 0
   let has_vertex_color = has_mesh(MSH_HAS_VERTEX_COLOR)
   let has_uv2 = (features2 & PBR2_HAS_UV2) != 0 && has_mesh(MSH_HAS_UV2)
-  let needs_ext = has_uv_transform || has_vertex_color || has_uv2
+  let needs_ext = has_uv_transform ||
+    has_vertex_color ||
+    has_uv2 ||
+    (features2 & PBR2_OCCL_UV_SPLIT) != 0
   let ext = if needs_ext {
     Some(
       pbr_template_ext(
@@ -723,6 +730,7 @@ fn pbr_reflectance_fragment(
   has_occlusion_uv2 : Bool,
   has_occlusion_uv2_transform : Bool,
   has_occlusion_split : Bool,
+  has_uv_transform : Bool,
 ) -> @shader.ShaderFragment {
   let fragment = @shader.ShaderFragment::new("reflectance")
   fragment.ubo_fields = Some([
@@ -737,7 +745,8 @@ fn pbr_reflectance_fragment(
     let uv = if has_occlusion_uv2_transform { "occlUV" } else { "input.uv2" }
     "textureSample(occlusionTexture, occlusionSampler_, " + uv + ").r"
   } else if has_occlusion_split {
-    "textureSample(ormTexture,ormSampler,occlUV).r"
+    let uv = if has_uv_transform { "occlUV" } else { "input.uv" }
+    "textureSample(occlusionTexture, occlusionSampler_, " + uv + ").r"
   } else {
     "orm.r"
   }
@@ -903,7 +912,8 @@ pub fn compose_pbr_shader(
       pbr_reflectance_fragment(
         has_occlusion_uv2,
         has_occlusion_uv2 && has_uv_transform,
-        has_uv_transform && (features2 & PBR2_OCCL_UV_SPLIT) != 0,
+        (features2 & PBR2_OCCL_UV_SPLIT) != 0,
+        has_uv_transform,
       ),
     )
   }

@@ -391,6 +391,19 @@ test "S6 material mesh-feature goldens match upstream byte-for-byte" {
   let _ = @material.enable_material_uv_transform(@material.Material::Pbr(occl))
   s6_pbr_check("pbr_s6_occl_split", occl, 2, 0, 0, 0)
 
+  let occ_mr_uv2 = pbr_props()
+  occ_mr_uv2.occlusion_texture = Some(dummy_texture())
+  occ_mr_uv2.occlusion_tex_coord = 0
+  occ_mr_uv2._uv2_mask = Some(2)
+  s6_pbr_check(
+    "pbr_s6_occlusion_uv0_mr_uv2",
+    occ_mr_uv2,
+    2,
+    @material.MSH_HAS_UV2,
+    2,
+    0,
+  )
+
   let aa = pbr_props()
   aa.enable_specular_aa = true
   s6_pbr_check("pbr_s6_specular_aa", aa, 2, 0, 0, 0)
@@ -452,6 +465,20 @@ test "S6 material mesh-feature goldens match upstream byte-for-byte" {
   occ_uv2.occlusion_strength = 0.5
   occ_uv2.occlusion_tex_coord = 1
   occ_uv2._uv2_mask = Some(32)
+  let occ_strength_uv0_mr_uv2 = pbr_props()
+  occ_strength_uv0_mr_uv2.occlusion_texture = Some(dummy_texture())
+  occ_strength_uv0_mr_uv2.occlusion_tex_coord = 0
+  occ_strength_uv0_mr_uv2.occlusion_strength = 0.6
+  occ_strength_uv0_mr_uv2._uv2_mask = Some(2)
+  s6_pbr_check(
+    "pbr_s6_occlusion_strength_uv0_mr_uv2",
+    occ_strength_uv0_mr_uv2,
+    2,
+    @material.MSH_HAS_UV2,
+    2,
+    0,
+  )
+
   s6_pbr_check(
     "pbr_s6_occlusion_strength_uv2",
     occ_uv2,
@@ -470,6 +497,22 @@ test "S6 material mesh-feature goldens match upstream byte-for-byte" {
   s6_pbr_check(
     "pbr_s6_uv2_occlusion_tx",
     occ_uv2_tx,
+    2,
+    @material.MSH_HAS_UV2,
+    32,
+    0,
+  )
+
+  let occ_strength_uv2_tx = pbr_props()
+  occ_strength_uv2_tx.occlusion_strength = 0.55
+  occ_strength_uv2_tx.occlusion_tex_coord = 1
+  occ_strength_uv2_tx._uv2_mask = Some(32)
+  let _ = @material.enable_material_uv_transform(
+    @material.Material::Pbr(occ_strength_uv2_tx),
+  )
+  s6_pbr_check(
+    "pbr_s6_occlusion_strength_uv2_tx",
+    occ_strength_uv2_tx,
     2,
     @material.MSH_HAS_UV2,
     32,
