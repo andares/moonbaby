@@ -260,6 +260,48 @@ fn build_ktx2_decoded_data(
 }
 
 ///|
+fn ktx2_upload_moonbaby_error(
+  data : @texture.Ktx2DecodedData,
+  err : @texture.TextureError,
+) -> @core.MoonbabyError {
+  let msg = err.message()
+  if msg.has_prefix("KTX2: device does not support ") {
+    // This prefix is emitted only after get_compressed_format returned Some.
+    let info = @texture.get_compressed_format(data.transcoded_format).unwrap()
+    @core.MoonbabyError::lite(1038, args=[info.feature])
+  } else if msg.has_prefix("KTX2: unsupported transcoded format ") {
+    @core.MoonbabyError::lite(1040, args=[
+      data.transcoded_format.reinterpret_as_uint().to_string(radix=16),
+    ])
+  } else if msg.has_prefix("KTX2: uncompressed mip ") {
+    let bpp = if data.transcoded_format == 0x8058 {
+      4
+    } else if data.transcoded_format == 0x8229 {
+      1
+    } else {
+      2
+    }
+    let mut out = validation_error(msg)
+    for level in 0..<data.mipmaps.length() {
+      let mip = data.mipmaps[level]
+      let expected = mip.width.to_int64() *
+        mip.height.to_int64() *
+        bpp.to_int64()
+      if mip.data.length().to_int64() != expected {
+        out = @core.MoonbabyError::lite(1039, args=[
+          level.to_string(),
+          mip.data.length().to_string(),
+          expected.to_string(),
+        ])
+      }
+    }
+    out
+  } else {
+    validation_error(msg)
+  }
+}
+
+///|
 /// Decodes KTX2 `bytes` using either device compression caps (default path) or
 /// `RGBA_CAPS` + `{ forceRGBA: true }` (upstream forceRGBA internal path), then
 /// uploads via `texture.upload_ktx2_decoded`.
@@ -308,23 +350,23 @@ fn decode_ktx2_bytes_upload(
             Ok(data) => {
               last_ktx2_transcoder_name.val = data.transcoder_name
               last_ktx2_transcoded_format.val = data.transcoded_format
-              let res : Result[@texture.Texture2D, @texture.TextureError] = Ok(
-                @texture.upload_ktx2_decoded(device, data, srgb),
-              ) catch {
-                e => Err(e)
-              }
-              match res {
-                Ok(tex) => on_done(tex)
-                Err(te) =>
-                  on_error(
-                    @core.MoonbabyError::gpu(
-                      @gpu.GpuError::new(
-                        @gpu.GpuErrorKind::Validation,
-                        te.message(),
-                      ),
-                    ),
-                  )
-              }
+              run_gpu_operation_scoped(
+                device,
+                fn() {
+                  let res : Result[@texture.Texture2D, @texture.TextureError] = Ok(
+                    @texture.upload_ktx2_decoded(device, data, srgb),
+                  ) catch {
+                    e => Err(e)
+                  }
+                  match res {
+                    Ok(tex) => Ok(tex)
+                    Err(te) => Err(ktx2_upload_moonbaby_error(data, te))
+                  }
+                },
+                release_ktx_texture,
+                on_done,
+                on_error,
+              )
             }
           }
         },

@@ -60,6 +60,22 @@ pub fn SceneContext::add_deferred_builder(
 }
 
 ///|
+/// Queues an environment-owned background builder. Only the latest installed
+/// environment generation may build it, so replacing an environment before
+/// registration cannot resurrect released textures through a stale builder.
+pub fn SceneContext::add_environment_deferred_builder(
+  self : SceneContext,
+  builder : () -> Unit,
+) -> Unit {
+  let generation = self.environment_generation
+  self.deferred_builders.push(fn() {
+    if self.environment_generation == generation {
+      builder()
+    }
+  })
+}
+
+///|
 /// Registers the environment scene-UBO contributor (deduplicated).
 fn SceneContext::enable_env_ubo_contributor(self : SceneContext) -> Unit {
   self.env_ubo_enabled = true
@@ -75,20 +91,37 @@ pub fn install_scene_environment(
   env : @texture.EnvironmentTextures,
   tone_mapping_enabled : Bool,
 ) -> Unit {
-  // Release previously installed environment allocations if replacing.
-  for f in scene.env_disposables {
-    f()
+  scene.environment_generation = scene.environment_generation + 1
+  let same_bundle = match scene.environment {
+    Some(current) =>
+      physical_equal(current.specular_cube, env.specular_cube) &&
+      physical_equal(current.brdf_lut, env.brdf_lut) &&
+      physical_equal(current.specular_cube_view, env.specular_cube_view) &&
+      physical_equal(current.brdf_lut_view, env.brdf_lut_view)
+    None => false
   }
-  scene.env_disposables.clear()
-  scene.environment = Some(env)
-  @texture.acquire_gpu_texture(env.specular_cube)
-  @texture.acquire_gpu_texture(env.brdf_lut)
-  let spec = env.specular_cube
-  let brdf = env.brdf_lut
-  scene.env_disposables.push(fn() {
-    let _ = @texture.release_gpu_texture(spec)
-    let _ = @texture.release_gpu_texture(brdf)
-  })
+  if !same_bundle {
+    // Make before break: acquiring first also protects a distinct bundle that
+    // shares a raw texture with the previous one. The identity fast path above
+    // keeps a same-bundle reinstall from releasing its still-live views.
+    @texture.acquire_gpu_texture(env.specular_cube)
+    @texture.acquire_gpu_texture(env.brdf_lut)
+    for f in scene.env_disposables {
+      f()
+    }
+    scene.env_disposables.clear()
+    scene.environment = Some(env)
+    let spec = env.specular_cube
+    let brdf = env.brdf_lut
+    let spec_view = env.specular_cube_view
+    let brdf_view = env.brdf_lut_view
+    scene.env_disposables.push(fn() {
+      spec_view.release()
+      brdf_view.release()
+      let _ = @texture.release_gpu_texture(spec)
+      let _ = @texture.release_gpu_texture(brdf)
+    })
+  }
   scene.enable_env_ubo_contributor()
   scene.image_processing.tone_mapping_enabled = tone_mapping_enabled
   scene.image_processing.exposure = 0.8
@@ -148,6 +181,10 @@ pub fn set_scene_image_processing(
   on_error~ : (MoonbabyError) -> Unit,
 ) -> Unit {
   let _ = on_error
+  let tone_mapping_changed = match update.tone_mapping_enabled {
+    Some(v) => v != scene.image_processing.tone_mapping_enabled
+    None => false
+  }
   match update.exposure {
     Some(v) => scene.image_processing.exposure = v
     None => ()
@@ -159,6 +196,11 @@ pub fn set_scene_image_processing(
   match update.tone_mapping_enabled {
     Some(v) => scene.image_processing.tone_mapping_enabled = v
     None => ()
+  }
+  if tone_mapping_changed && scene.registered && !scene.disposed {
+    // The callback is the completion signal: rebuild affected draws now rather
+    // than deferring the work until some later render_frame.
+    scene.frame_graph.build()
   }
   on_done()
 }

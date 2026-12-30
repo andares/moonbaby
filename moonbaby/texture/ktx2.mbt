@@ -141,6 +141,45 @@ pub fn upload_ktx2_decoded(
   let mips = decoded.mipmaps
   let width = mips[0].width
   let height = mips[0].height
+  if width <= 0 ||
+    height <= 0 ||
+    decoded.width != width ||
+    decoded.height != height {
+    raise TextureError::InvalidData(
+      "KTX2: base dimensions " +
+      decoded.width.to_string() +
+      "x" +
+      decoded.height.to_string() +
+      " do not match mip 0 " +
+      width.to_string() +
+      "x" +
+      height.to_string(),
+    )
+  }
+  if mips.length() > mip_level_count(width, height) {
+    raise TextureError::InvalidData(
+      "KTX2: too many mip levels " + mips.length().to_string(),
+    )
+  }
+  for level in 0..<mips.length() {
+    let expected_w = if width >> level > 0 { width >> level } else { 1 }
+    let expected_h = if height >> level > 0 { height >> level } else { 1 }
+    let mip = mips[level]
+    if mip.width != expected_w || mip.height != expected_h {
+      raise TextureError::InvalidData(
+        "KTX2: mip " +
+        level.to_string() +
+        " dimensions " +
+        mip.width.to_string() +
+        "x" +
+        mip.height.to_string() +
+        ", expected " +
+        expected_w.to_string() +
+        "x" +
+        expected_h.to_string(),
+      )
+    }
+  }
   let usage = @gpu.TEXTURE_USAGE_TEXTURE_BINDING | @gpu.TEXTURE_USAGE_COPY_DST
   let queue = device.queue()
   match get_compressed_format(decoded.transcoded_format) {
@@ -154,6 +193,25 @@ pub fn upload_ktx2_decoded(
         srgb_format(fmt.gpu_format)
       } else {
         fmt.gpu_format
+      }
+      // Validate every physical block footprint before allocating the texture.
+      for level in 0..<mips.length() {
+        let mip = mips[level]
+        let blocks_per_row = (mip.width + fmt.block_w - 1) / fmt.block_w
+        let blocks_high = (mip.height + fmt.block_h - 1) / fmt.block_h
+        let expected = blocks_per_row.to_int64() *
+          fmt.block_bytes.to_int64() *
+          blocks_high.to_int64()
+        if mip.data.length().to_int64() != expected {
+          raise TextureError::InvalidData(
+            "KTX2: compressed mip " +
+            level.to_string() +
+            " has " +
+            mip.data.length().to_string() +
+            " bytes, expected " +
+            expected.to_string(),
+          )
+        }
       }
       let texture = device.create_texture(
         @gpu.TextureDescriptor::new(
@@ -209,8 +267,10 @@ pub fn upload_ktx2_decoded(
       let format = if srgb { srgb_format(base_format) } else { base_format }
       for level in 0..<mips.length() {
         let mip = mips[level]
-        let expected = mip.width * mip.height * bpp
-        if mip.data.length() != expected {
+        let expected = mip.width.to_int64() *
+          mip.height.to_int64() *
+          bpp.to_int64()
+        if mip.data.length().to_int64() != expected {
           raise TextureError::InvalidData(
             "KTX2: uncompressed mip " +
             level.to_string() +

@@ -182,5 +182,11 @@ fn variant_key(
   single_light_type +
   ":" +
   max_lights.to_string() +
-  (if scene_features == 0 { "" } else { ":sf" + scene_features.to_string() })
+  // Only PBR shaders bake scene environment/tone-mapping features. Keeping
+  // Standard keys stable avoids rebuilding unaffected Standard draws.
+  (if kind == RENDERABLE_PBR && scene_features != 0 {
+    ":sf" + scene_features.to_string()
+  } else {
+    ""
+  })
 }

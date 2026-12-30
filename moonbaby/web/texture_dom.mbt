@@ -144,6 +144,59 @@ fn validation_error(msg : String) -> @core.MoonbabyError {
 }
 
 ///|
+/// Runs a synchronous GPU build inside validation/OOM scopes and settles only
+/// after both scope pops complete. Both pops are always started and observed;
+/// a late GPU failure releases the just-built result exactly once.
+fn[T] run_gpu_operation_scoped(
+  device : @gpu.Device,
+  build : () -> Result[T, @core.MoonbabyError],
+  release : (T) -> Unit,
+  on_done : (T) -> Unit,
+  on_error : (@core.MoonbabyError) -> Unit,
+) -> Unit {
+  device.push_error_scope(@gpu.ErrorFilter::Validation)
+  device.push_error_scope(@gpu.ErrorFilter::OutOfMemory)
+  let result = build()
+  let captured : Ref[@gpu.GpuError?] = { val: None, }
+  let rejection : Ref[@gpu.GpuError?] = { val: None, }
+  let remaining : Ref[Int32] = { val: 2, }
+  let complete = fn() {
+    remaining.val = remaining.val - 1
+    if remaining.val == 0 {
+      match result {
+        Err(err) => on_error(err)
+        Ok(value) =>
+          match (captured.val, rejection.val) {
+            (Some(err), _) => {
+              release(value)
+              on_error(@core.MoonbabyError::gpu(err))
+            }
+            (None, Some(err)) => {
+              release(value)
+              on_error(@core.MoonbabyError::gpu(err))
+            }
+            (None, None) => on_done(value)
+          }
+      }
+    }
+  }
+  let capture = fn(err : @gpu.GpuError?) {
+    if captured.val is None {
+      captured.val = err
+    }
+    complete()
+  }
+  let reject = fn(err : @gpu.GpuError) {
+    if rejection.val is None {
+      rejection.val = Some(err)
+    }
+    complete()
+  }
+  device.pop_error_scope(on_done=capture, on_error=reject)
+  device.pop_error_scope(on_done=capture, on_error=reject)
+}
+
+///|
 fn tex2d_bucket_for(engine : @core.EngineContext) -> Tex2DCacheBucket {
   for b in tex2d_url_caches {
     if physical_equal(b.engine, engine) {
@@ -162,6 +215,15 @@ fn tex2d_bucket_for(engine : @core.EngineContext) -> Tex2DCacheBucket {
       }
     }
     bucket.entries.clear()
+    let mut index = -1
+    for i in 0..<tex2d_url_caches.length() {
+      if physical_equal(tex2d_url_caches[i].engine, engine) {
+        index = i
+      }
+    }
+    if index >= 0 {
+      let _ = tex2d_url_caches.remove(index)
+    }
   })
   bucket
 }

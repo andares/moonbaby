@@ -170,6 +170,15 @@ pub fn create_cube_texture_from_external_sources(
       ")",
     )
   }
+  if width != height {
+    raise TextureError::InvalidSize(
+      "loadCubeTexture: cube faces must be square (got " +
+      width.to_string() +
+      "x" +
+      height.to_string() +
+      ")",
+    )
+  }
   let usage = @gpu.TEXTURE_USAGE_TEXTURE_BINDING |
     @gpu.TEXTURE_USAGE_COPY_DST |
     @gpu.TEXTURE_USAGE_RENDER_ATTACHMENT

@@ -27,6 +27,7 @@ pub struct MockBackend {
   released : Map[Int32, Bool]
   pipeline_outcome : @ref.Ref[MockOutcome]
   error_scope_outcome : @ref.Ref[MockOutcome]
+  pop_error_hook : @ref.Ref[(() -> Unit)?]
   lost_info : @ref.Ref[@gpu.DeviceLostInfo]
   uncaptured_handlers : Map[Int32, (@gpu.GpuError) -> Unit]
   surface_configs : Map[Int32, @gpu.SurfaceConfigurationInfo]
@@ -55,6 +56,7 @@ pub fn MockBackend::set_map_async(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_mapped_bytes(Self, Bytes) -> Unit
 pub fn MockBackend::set_on_submitted_work_done(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_pipeline_outcome(Self, MockOutcome) -> Unit
+pub fn MockBackend::set_pop_error_hook(Self, (() -> Unit)?) -> Unit
 pub fn MockBackend::set_pop_error_scope(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_request_adapter(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_request_device(Self, MockOutcome) -> Unit

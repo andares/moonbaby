@@ -31,6 +31,7 @@ pub struct MockBackend {
   released : Map[Int32, Bool]
   pipeline_outcome : Ref[MockOutcome]
   error_scope_outcome : Ref[MockOutcome]
+  pop_error_hook : Ref[(() -> Unit)?]
   lost_info : Ref[@gpu.DeviceLostInfo]
   uncaptured_handlers : Map[Int32, (@gpu.GpuError) -> Unit]
   surface_configs : Map[Int32, @gpu.SurfaceConfigurationInfo]
@@ -63,6 +64,7 @@ pub fn MockBackend::new() -> MockBackend {
     released: Map([]),
     pipeline_outcome: { val: MockOutcome::Ok, },
     error_scope_outcome: { val: MockOutcome::Ok, },
+    pop_error_hook: { val: None, },
     lost_info: {
       val: @gpu.DeviceLostInfo::{
         reason: @gpu.DeviceLostReason::Destroyed,
@@ -130,6 +132,16 @@ pub fn MockBackend::set_pop_error_scope(
   outcome : MockOutcome,
 ) -> Unit {
   self.error_scope_outcome.val = outcome
+}
+
+///|
+/// Installs a synchronous hook run before each `popErrorScope` outcome, used
+/// to exercise lifecycle changes between GPU submission and scope completion.
+pub fn MockBackend::set_pop_error_hook(
+  self : MockBackend,
+  hook : (() -> Unit)?,
+) -> Unit {
+  self.pop_error_hook.val = hook
 }
 
 ///|
@@ -746,6 +758,10 @@ impl @gpu.GpuBackend for MockBackend with fn device_pop_error_scope(
   on_error,
 ) {
   self.record("device_pop_error_scope")
+  match self.pop_error_hook.val {
+    Some(hook) => hook()
+    None => ()
+  }
   match self.error_scope_outcome.val {
     Ok => on_done(None)
     Missing =>

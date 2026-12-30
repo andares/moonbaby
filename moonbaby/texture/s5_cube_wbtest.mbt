@@ -70,8 +70,15 @@ test "prefilter and cube_texture_from_parts internal branches" {
   assert_true(physical_equal(out.sampler, get_trilinear_sampler(dev)))
   let out_default = prefilter_cube_texture(dev, cube)
   assert_eq(out_default.width, 1)
+  let view_releases = fn() {
+    mock.log().split("resource_release(kind=texture_view").count() - 1
+  }
+  let before_out = view_releases()
   dispose_prefiltered_cube_texture(out)
+  assert_eq(view_releases(), before_out + 1)
+  let before_default = view_releases()
   dispose_prefiltered_cube_texture(out_default)
+  assert_eq(view_releases(), before_default + 1)
 
   // Bilinear & trilinear pool hits on second call.
   let b1 = get_bilinear_sampler(dev)

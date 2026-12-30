@@ -465,15 +465,20 @@ fn start_env_mode(engine : @core.EngineContext, canvas : @js.JsValue) -> Unit {
   let (scene, camera) = setup_camera_and_base(engine, 0.0, 0.85, 12.0)
   let gold : @math.Color3 = { r: 0.92, g: 0.74, b: 0.3, }
   let blue : @math.Color3 = { r: 0.25, g: 0.5, b: 0.92, }
-  let (m1, _) = pbr_sphere(
+  let (m1, p1) = pbr_sphere(
     engine, "env-metal-a", 0.0, 1.65, -2.8, gold, 0.15, 1.0,
   )
-  let (m2, _) = pbr_sphere(
+  let (m2, p2) = pbr_sphere(
     engine, "env-metal-b", 0.0, 1.65, 0.0, gold, 0.7, 1.0,
   )
-  let (m3, _) = pbr_sphere(
+  let (m3, p3) = pbr_sphere(
     engine, "env-dielectric", 0.0, 1.65, 2.8, blue, 0.2, 0.0,
   )
+  // Keep a direct-light shader path but zero its contribution, so this mode
+  // cannot pass using punctual lighting while RGBD/SH IBL is broken.
+  for props in [p1, p2, p3] {
+    props.direct_intensity = 0.0
+  }
   let dir = @core.create_directional_light(
     { x: -0.5, y: -1.0, z: -0.45, },
     intensity=0.8,

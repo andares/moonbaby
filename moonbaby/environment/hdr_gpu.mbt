@@ -250,16 +250,23 @@ priv struct BrdfCacheEntry {
 }
 
 ///|
-let brdf_pipeline_cache : Array[BrdfCacheEntry] = []
+let brdf_pipeline_cache : Ref[BrdfCacheEntry?] = { val: None, }
 
 ///|
 fn brdf_entry_for(device : @gpu.Device) -> BrdfCacheEntry {
-  for entry in brdf_pipeline_cache {
-    if physical_equal(entry.device, device) {
-      return entry
-    }
+  match brdf_pipeline_cache.val {
+    Some(entry) =>
+      if physical_equal(entry.device, device) {
+        return entry
+      } else {
+        // Match upstream's single-current-device cache without retaining every
+        // disposed device forever.
+        entry.pipeline.release()
+        entry.bgl.release()
+      }
+    None => ()
   }
-  let (pipeline, bgl, _module_, _layout) = make_compute_pipeline(
+  let (pipeline, bgl, shader_module, layout) = make_compute_pipeline(
     device,
     "hdr-brdf-lut",
     brdf_lut_wgsl,
@@ -267,8 +274,10 @@ fn brdf_entry_for(device : @gpu.Device) -> BrdfCacheEntry {
     "main",
     [],
   )
+  shader_module.release()
+  layout.release()
   let entry : BrdfCacheEntry = { device, pipeline, bgl, }
-  brdf_pipeline_cache.push(entry)
+  brdf_pipeline_cache.val = Some(entry)
   entry
 }
 
@@ -350,14 +359,23 @@ priv struct RgbdPipelines {
 }
 
 ///|
-let rgbd_cache : Array[RgbdPipelines] = []
+let rgbd_cache : Ref[RgbdPipelines?] = { val: None, }
 
 ///|
 fn rgbd_pipelines_for(device : @gpu.Device) -> RgbdPipelines {
-  for entry in rgbd_cache {
-    if physical_equal(entry.device, device) {
-      return entry
-    }
+  match rgbd_cache.val {
+    Some(entry) =>
+      if physical_equal(entry.device, device) {
+        return entry
+      } else {
+        let (p0, b0) = entry.no_flip
+        let (p1, b1) = entry.flip
+        p0.release()
+        b0.release()
+        p1.release()
+        b1.release()
+      }
+    None => ()
   }
   let bgl_entries = [
     compute_bgl_entry_tex(0, @gpu.TextureSampleType::Float),
@@ -382,7 +400,7 @@ fn rgbd_pipelines_for(device : @gpu.Device) -> RgbdPipelines {
       entry_point: Some("main"),
       constants: [{ key: "0", value: flip_val, }],
     })
-    let _ = layout
+    layout.release()
     (pipeline, bgl)
   }
   let entry : RgbdPipelines = {
@@ -390,7 +408,8 @@ fn rgbd_pipelines_for(device : @gpu.Device) -> RgbdPipelines {
     no_flip: make_variant(0.0),
     flip: make_variant(1.0),
   }
-  rgbd_cache.push(entry)
+  rgbd_module.release()
+  rgbd_cache.val = Some(entry)
   entry
 }
 

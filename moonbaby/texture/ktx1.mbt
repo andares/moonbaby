@@ -193,12 +193,12 @@ pub fn rewrite_ktx_url(base_url : String, suffix : String) -> String {
 }
 
 ///|
-fn read_u32_le(bytes : Bytes, offset : Int32) -> Int32 {
-  let b0 = bytes[offset].to_int()
-  let b1 = bytes[offset + 1].to_int()
-  let b2 = bytes[offset + 2].to_int()
-  let b3 = bytes[offset + 3].to_int()
-  ((b3 * 256 + b2) * 256 + b1) * 256 + b0
+fn read_u32_le(bytes : Bytes, offset : Int32) -> Int64 {
+  let b0 = bytes[offset].to_int().to_int64()
+  let b1 = bytes[offset + 1].to_int().to_int64()
+  let b2 = bytes[offset + 2].to_int().to_int64()
+  let b3 = bytes[offset + 3].to_int().to_int64()
+  ((b3 * 256L + b2) * 256L + b1) * 256L + b0
 }
 
 ///|
@@ -207,8 +207,8 @@ fn slice_bytes(bytes : Bytes, offset : Int32, length : Int32) -> Bytes {
 }
 
 ///|
-fn hex_u32(value : Int32) -> String {
-  value.reinterpret_as_uint().to_string(radix=16)
+fn hex_u32(value : Int64) -> String {
+  value.to_string(radix=16)
 }
 
 ///|
@@ -258,59 +258,82 @@ pub fn parse_ktx1(bytes : Bytes) -> Ktx1Data raise TextureError {
     )
   }
   let gl_internal_format = read_u32_le(bytes, 28)
-  let format = match get_compressed_format(gl_internal_format) {
+  let format = match
+    (if gl_internal_format <= 0x7fffffffL {
+      get_compressed_format(gl_internal_format.to_int())
+    } else {
+      None
+    }) {
     Some(f) => f
     None =>
       raise TextureError::InvalidData(
         "KTX: unknown glInternalFormat 0x" + hex_u32(gl_internal_format),
       )
   }
-  let width = read_u32_le(bytes, 36)
-  let height = read_u32_le(bytes, 40)
+  let width64 = read_u32_le(bytes, 36)
+  let height64 = read_u32_le(bytes, 40)
   let pixel_depth = read_u32_le(bytes, 44)
   let array_elements = read_u32_le(bytes, 48)
   let faces = read_u32_le(bytes, 52)
   let raw_mips = read_u32_le(bytes, 56)
-  let mip_levels = if raw_mips > 1 { raw_mips } else { 1 }
   let kv_bytes = read_u32_le(bytes, 60)
-  if pixel_depth > 0 {
+  if width64 == 0L ||
+    height64 == 0L ||
+    width64 > 0x7fffffffL ||
+    height64 > 0x7fffffffL {
+    raise TextureError::InvalidData(
+      "KTX: invalid dimensions " +
+      width64.to_string() +
+      "x" +
+      height64.to_string(),
+    )
+  }
+  let width = width64.to_int()
+  let height = height64.to_int()
+  if pixel_depth != 0L {
     raise TextureError::InvalidData("KTX: 3D textures not supported")
   }
-  if array_elements > 0 {
+  if array_elements != 0L {
     raise TextureError::InvalidData("KTX: texture arrays not supported")
   }
-  if faces != 1 {
+  if faces != 1L {
     raise TextureError::InvalidData(
       "KTX: cubemaps not supported (use loadCubeTexture)",
     )
   }
-  let mut offset = 64 + kv_bytes
-  if offset > bytes.length() {
+  if raw_mips > 32L {
+    raise TextureError::InvalidData(
+      "KTX: invalid mip level count " + raw_mips.to_string(),
+    )
+  }
+  let mip_levels = if raw_mips > 1L { raw_mips.to_int() } else { 1 }
+  if kv_bytes > (bytes.length() - 64).to_int64() {
     raise TextureError::InvalidData("KTX: key/value data overflows buffer")
   }
+  let mut offset = 64L + kv_bytes
   let mips : Array[Ktx1Mip] = []
   let mut mip_w = width
   let mut mip_h = height
   for i in 0..<mip_levels {
-    if offset + 4 > bytes.length() {
+    if offset + 4L > bytes.length().to_int64() {
       raise TextureError::InvalidData(
         "KTX: truncated at mip " + i.to_string() + " size field",
       )
     }
-    let image_size = read_u32_le(bytes, offset)
-    offset += 4
-    if offset + image_size > bytes.length() {
+    let image_size = read_u32_le(bytes, offset.to_int())
+    offset += 4L
+    if image_size > bytes.length().to_int64() - offset {
       raise TextureError::InvalidData(
         "KTX: mip " + i.to_string() + " data overflows buffer",
       )
     }
     mips.push({
-      data: slice_bytes(bytes, offset, image_size),
+      data: slice_bytes(bytes, offset.to_int(), image_size.to_int()),
       width: mip_w,
       height: mip_h,
     })
     offset += image_size
-    offset = (offset + 3) & -4
+    offset = (offset + 3L) / 4L * 4L
     mip_w = if mip_w >> 1 > 0 { mip_w >> 1 } else { 1 }
     mip_h = if mip_h >> 1 > 0 { mip_h >> 1 } else { 1 }
   }

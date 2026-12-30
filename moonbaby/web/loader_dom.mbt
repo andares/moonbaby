@@ -8,6 +8,27 @@
 // ── KTX2 2D ────────────────────────────────────────────────────────────────
 
 ///|
+fn release_ktx_texture(tex : @texture.Texture2D) -> Unit {
+  let _ = @texture.release_texture(tex)
+}
+
+///|
+fn finish_ktx_texture(
+  engine : @core.EngineContext,
+  tex : @texture.Texture2D,
+  api : String,
+  on_done : (@texture.Texture2D) -> Unit,
+  on_error : (@core.MoonbabyError) -> Unit,
+) -> Unit {
+  if engine.disposed {
+    let _ = @texture.release_texture(tex)
+    on_error(released_engine_error(api + ": engine disposed during load"))
+  } else {
+    on_done(tex)
+  }
+}
+
+///|
 fn load_ktx2_impl(
   engine : @core.EngineContext,
   url : String,
@@ -17,6 +38,10 @@ fn load_ktx2_impl(
   on_done : (@texture.Texture2D) -> Unit,
   on_error : (@core.MoonbabyError) -> Unit,
 ) -> Unit {
+  if engine.disposed {
+    on_error(released_engine_error("loadKtx2Texture2D: engine is disposed"))
+    return
+  }
   js_fetch_bytes_cb(
     url,
     true,
@@ -27,13 +52,25 @@ fn load_ktx2_impl(
         )
         return
       }
+      if engine.disposed {
+        on_error(
+          released_engine_error(
+            "loadKtx2Texture2D: engine disposed during load",
+          ),
+        )
+        return
+      }
       decode_ktx2_bytes_upload(
         engine.device,
         bytes,
         srgb,
         force_rgba,
         caps_override,
-        on_done,
+        fn(tex) {
+          finish_ktx_texture(
+            engine, tex, "loadKtx2Texture2D", on_done, on_error,
+          )
+        },
         on_error,
       )
     },
@@ -90,6 +127,10 @@ fn try_ktx_suffix(
   on_done : (@texture.Texture2D) -> Unit,
   on_error : (@core.MoonbabyError) -> Unit,
 ) -> Unit {
+  if engine.disposed {
+    on_error(released_engine_error("loadKtxTexture2D: engine is disposed"))
+    return
+  }
   if index >= supported.length() {
     load_texture_2d_impl(engine, base_url, options, on_done, on_error)
     return
@@ -123,20 +164,32 @@ fn try_ktx_suffix(
       }
       match parsed_res {
         Err(pe) => next_suffix(pe.message())
-        Ok(parsed) => {
-          let up_res : Result[@texture.Texture2D, @texture.TextureError] = Ok(
-            match options {
-              Some(o) => @texture.upload_ktx1(engine.device, parsed, options=o)
-              None => @texture.upload_ktx1(engine.device, parsed)
+        Ok(parsed) =>
+          run_gpu_operation_scoped(
+            engine.device,
+            fn() {
+              let uploaded : Result[@texture.Texture2D, @texture.TextureError] = Ok(
+                match options {
+                  Some(o) =>
+                    @texture.upload_ktx1(engine.device, parsed, options=o)
+                  None => @texture.upload_ktx1(engine.device, parsed)
+                },
+              ) catch {
+                e => Err(e)
+              }
+              match uploaded {
+                Ok(tex) => Ok(tex)
+                Err(ue) => Err(validation_error(ue.message()))
+              }
             },
-          ) catch {
-            e => Err(e)
-          }
-          match up_res {
-            Ok(tex) => on_done(tex)
-            Err(ue) => next_suffix(ue.message())
-          }
-        }
+            release_ktx_texture,
+            fn(tex) {
+              finish_ktx_texture(
+                engine, tex, "loadKtxTexture2D", on_done, on_error,
+              )
+            },
+            fn(err) { next_suffix(@core.decode_error(err)) },
+          )
       }
     },
     on_err=fn(msg) { next_suffix(msg) },
@@ -203,14 +256,20 @@ fn cube_bucket_for(engine : @core.EngineContext) -> CubeCacheBucket {
     // calling `dispose_prefiltered_cube_texture`.
     for _, entry in bucket.entries {
       match entry.result {
-        Some(cube) => {
-          cube.view.release()
-          cube.texture.destroy()
-        }
+        Some(cube) => release_cube_value(cube)
         None => ()
       }
     }
     bucket.entries.clear()
+    let mut index = -1
+    for i in 0..<cube_url_caches.length() {
+      if physical_equal(cube_url_caches[i].engine, engine) {
+        index = i
+      }
+    }
+    if index >= 0 {
+      let _ = cube_url_caches.remove(index)
+    }
   })
   bucket
 }
@@ -219,6 +278,12 @@ fn cube_bucket_for(engine : @core.EngineContext) -> CubeCacheBucket {
 let cube_face_suffixes : FixedArray[String] = [
   "_px", "_nx", "_py", "_ny", "_pz", "_nz",
 ]
+
+///|
+fn release_cube_value(cube : @texture.CubeTexture) -> Unit {
+  cube.view.release()
+  cube.texture.destroy()
+}
 
 ///|
 fn close_face_bitmaps(bitmaps : Array[@js.JsValue]) -> Unit {
@@ -325,23 +390,36 @@ fn load_cube_texture_impl(
     }
     let w = js_prop_int(bitmaps[0], "width")
     let h = js_prop_int(bitmaps[0], "height")
-    let res : Result[@texture.CubeTexture, @texture.TextureError] = Ok(
-      @texture.create_cube_texture_from_external_sources(
-        engine.device,
-        sources,
-        w,
-        h,
-      ),
-    ) catch {
-      e => Err(e)
-    }
-    close_face_bitmaps(bitmaps)
-    for s in sources {
-      s.release()
-    }
-    match res {
-      Ok(cube) => {
+    run_gpu_operation_scoped(
+      engine.device,
+      fn() {
+        let res : Result[@texture.CubeTexture, @texture.TextureError] = Ok(
+          @texture.create_cube_texture_from_external_sources(
+            engine.device,
+            sources,
+            w,
+            h,
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match res {
+          Ok(cube) => Ok(cube)
+          Err(te) => Err(validation_error(te.message()))
+        }
+      },
+      release_cube_value,
+      fn(cube) {
         settled.val = true
+        if engine.disposed {
+          release_cube_value(cube)
+          notify_error(
+            released_engine_error(
+              "loadCubeTexture: engine disposed during GPU upload",
+            ),
+          )
+          return
+        }
         entry.result = Some(cube)
         let oks = entry.done_cbs.copy()
         entry.done_cbs.clear()
@@ -349,11 +427,15 @@ fn load_cube_texture_impl(
         for cb in oks {
           cb(cube)
         }
-      }
-      Err(te) => {
+      },
+      fn(err) {
         settled.val = true
-        notify_error(validation_error(te.message()))
-      }
+        notify_error(err)
+      },
+    )
+    close_face_bitmaps(bitmaps)
+    for s in sources {
+      s.release()
     }
   }
   let on_face_ok = fn(face_index : Int32, bmp : @js.JsValue) {

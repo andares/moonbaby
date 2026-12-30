@@ -15,11 +15,11 @@
 #   02-lit-sphere : centre pixel chromatic (diffuse texture sampled).
 #   03-pbr-sphere : smooth vs rough metal differ (>=20), composite chromatic.
 #   04-environment:
-#     hdr      : smooth vs rough metal differ, GPU cube/BRDF/LUT readback non-zero
-#                and mip0 sum differs from last-mip sum, rotation & blur sliders
-#                dynamically change the image, all network on local origin.
+#     hdr      : smooth vs rough metal differ, real prefilter copy/compute calls,
+#                rotation & blur sliders dynamically change the image, all
+#                network on local origin.
 #     lighting : lighting-rotation slider changes lighting/frame hash while the
-#                skybox sample stays fixed, GPU readback non-zero.
+#                skybox sample stays fixed, prefilter calls verified.
 #     env      : `.env` default image processing side-effects (tm=1,exp=0.8,con=1.2).
 #     standard : load_skybox + load_cube_texture share cache, cube reflection
 #                differs from plain Standard, reflection toggle rebuilds cleanly.
@@ -407,7 +407,14 @@ async function main() {
       if (String(state.info || '') !== 'tm=1,exp=0.8,con=1.2,sky=solid') {
         await fail(`${cfg.label}: unexpected .env info (${state.info})`);
       }
-      console.log(`check_demo: ${cfg.label} .env image-processing defaults & solid skybox verified`);
+      const s0 = await waitFreshCaptures(2);
+      await setRangeAndFire('demo04-exposure', 0.4);
+      const sLow = await waitFreshCaptures(2);
+      await setRangeAndFire('demo04-exposure', 0.8);
+      const sRest = await waitFreshCaptures(2);
+      if (sLow.hash === s0.hash) await fail(`${cfg.label}: exposure slider did not update rendered image (${s0.hash})`);
+      if (sRest.hash !== s0.hash) await fail(`${cfg.label}: exposure restore did not reproduce baseline (${s0.hash} vs ${sRest.hash})`);
+      console.log(`check_demo: ${cfg.label} .env defaults, solid skybox & reversible exposure verified`);
     }
 
     if (cfg.kind === 'standard') {
@@ -428,6 +435,12 @@ async function main() {
 
     if (cfg.kind === 'ktx') {
       const info = String(state.info || '');
+      if (!info.includes('ktx1=bc1-rgba-unorm:5')) await fail(`${cfg.label}: real BC1 KTX1 with five authored mips did not load (${info})`);
+      if (!info.includes('fb=rgba8unorm')) await fail(`${cfg.label}: KTX unknown-suffix PNG fallback did not load (${info})`);
+      const defaultKtx2 = info.match(/ktx2=([^:,]+):(\d+)/);
+      if (!defaultKtx2 || ['rgba8unorm', 'r8unorm', 'rg8unorm'].includes(defaultKtx2[1]) || Number(defaultKtx2[2]) !== 2) {
+        await fail(`${cfg.label}: default device caps did not produce a compressed two-mip KTX2 texture (${info})`);
+      }
       if (!info.includes('rgba=rgba8unorm:')) await fail(`${cfg.label}: forceRGBA did not upload rgba8unorm (${info})`);
       if (!info.includes('bc7=bc7-rgba-unorm:')) await fail(`${cfg.label}: UASTC->BC7 caps-override load did not upload bc7-rgba-unorm (${info})`);
       if (!info.includes(',retry=ok')) await fail(`${cfg.label}: real decoder error-retry path did not succeed (${info})`);
@@ -465,7 +478,10 @@ async function main() {
     // Real CDP mouse drag changes frame hash on every page.
     const boxStr = await evalText(`(() => { const c = document.getElementById('gpu'); const r = c.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }); })()`);
     const { x, y } = JSON.parse(boxStr);
-    const hashBefore = state.hash;
+    // Read the CURRENT post-control frame. Using the initial state here made
+    // the lighting-mode drag assertion pass merely because its slider changed
+    // the hash, even if orbit control was broken.
+    const hashBefore = (await readDom()).hash;
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, buttons: 1 });
     for (let step = 1; step <= 12; step++) {
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + step * 18, y: y - step * 6, button: 'left', buttons: 1 });

@@ -40,6 +40,7 @@ pub struct SceneContext {
   priv mut skybox_blur_patch : Bool
   priv deferred_builders : Array[() -> Unit]
   priv mut env_disposables : Array[() -> Unit]
+  priv mut environment_generation : Int32
   priv backgrounds : Array[BackgroundItem]
   priv mut next_background_seq : Int32
   frame_graph : FrameGraph
@@ -86,6 +87,7 @@ pub fn create_scene_context(
     skybox_blur_patch: false,
     deferred_builders: [],
     env_disposables: [],
+    environment_generation: 0,
     backgrounds: [],
     next_background_seq: 0,
     frame_graph: FrameGraph::new(),

@@ -275,5 +275,6 @@ pub fn prefilter_cube_texture(
 /// `disposePrefilteredCubeTexture`). Never pass a cache-owned `load_cube_texture`
 /// result here.
 pub fn dispose_prefiltered_cube_texture(cube : CubeTexture) -> Unit {
+  cube.view.release()
   cube.texture.destroy()
 }

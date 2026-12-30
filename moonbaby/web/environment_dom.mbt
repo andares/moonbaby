@@ -304,26 +304,37 @@ pub fn load_hdr_environment(
           return
         }
       }
-      let built_res : Result[
-        @texture.EnvironmentTextures,
-        @environment.EnvironmentError,
-      ] = Ok(
-        @environment.build_hdr_environment_textures(
-          engine.device,
-          hdr,
-          face_size,
-        ),
-      ) catch {
-        e => Err(e)
-      }
-      match built_res {
-        Err(be) => on_error(validation_error(be.message()))
-        Ok(env) => {
-          if scene.disposed {
+      run_gpu_operation_scoped(
+        engine.device,
+        fn() {
+          let built : Result[
+            @texture.EnvironmentTextures,
+            @environment.EnvironmentError,
+          ] = Ok(
+            @environment.build_hdr_environment_textures(
+              engine.device,
+              hdr,
+              face_size,
+            ),
+          ) catch {
+            e => Err(e)
+          }
+          match built {
+            Ok(env) => Ok(env)
+            Err(be) => Err(validation_error(be.message()))
+          }
+        },
+        release_uninstalled_env,
+        fn(env) {
+          if scene.disposed || engine.disposed {
             release_uninstalled_env(env)
             on_error(
               released_engine_error(
-                "loadHdrEnvironment: scene disposed during load",
+                if scene.disposed {
+                  "loadHdrEnvironment: scene disposed during load"
+                } else {
+                  "loadHdrEnvironment: engine disposed during load"
+                },
               ),
             )
             return
@@ -333,15 +344,12 @@ pub fn load_hdr_environment(
           let skip_skybox = o.skip_skybox.unwrap_or(false)
           let skybox_size = o.skybox_size
           let skybox_pos = o.skybox_position
-          scene.add_deferred_builder(fn() {
+          scene.add_environment_deferred_builder(fn() {
             let pc = primary_color_or_default(scene)
             if use_hdr && !skip_skybox {
               let (sz, rpos) = match (skybox_size, skybox_pos) {
                 (Some(s), Some(p)) => (s, p)
-                _ => {
-                  let (cs, cr) = sky_size_and_root(scene, skybox_size)
-                  (skybox_size.unwrap_or(cs), skybox_pos.unwrap_or(cr))
-                }
+                _ => sky_size_and_root(scene, skybox_size)
               }
               scene.add_hdr_skybox_background(env, sz / 2.0, rpos, pc)
             }
@@ -351,8 +359,9 @@ pub fn load_hdr_environment(
             }
           })
           on_done(env)
-        }
-      }
+        },
+        on_error,
+      )
     },
     on_err=fn(msg) { on_error(validation_error(msg)) },
   )
@@ -457,10 +466,15 @@ pub fn load_environment(
               @core.MoonbabyError::lite(260, args=[burl, st.to_string(), ct]),
             )
           },
-          on_err=fn(_msg, st, ct) {
-            err_b(
-              @core.MoonbabyError::lite(260, args=[burl, st.to_string(), ct]),
-            )
+          on_err=fn(msg, st, ct) {
+            if st == 0 {
+              // fetch itself rejected before any response/decode existed.
+              err_b(validation_error(msg))
+            } else {
+              err_b(
+                @core.MoonbabyError::lite(260, args=[burl, st.to_string(), ct]),
+              )
+            }
           },
         )
     }
@@ -488,13 +502,46 @@ pub fn load_environment(
       let brdf_src = @gpu_js.external_image(brdf_bmp)
       let brdf_w = js_prop_int(brdf_bmp, "width")
       let brdf_h = js_prop_int(brdf_bmp, "height")
-      let env = @environment.build_env_environment_textures(
+      run_gpu_operation_scoped(
         engine.device,
-        parsed,
-        sources,
-        brdf_src,
-        brdf_w,
-        brdf_h,
+        fn() {
+          let built : Result[@texture.EnvironmentTextures, @core.MoonbabyError] = Ok(
+            @environment.build_env_environment_textures(
+              engine.device,
+              parsed,
+              sources,
+              brdf_src,
+              brdf_w,
+              brdf_h,
+            ),
+          )
+          built
+        },
+        release_uninstalled_env,
+        fn(env) {
+          if scene.disposed || engine.disposed {
+            release_uninstalled_env(env)
+            on_error(
+              released_engine_error(
+                "loadEnvironment: scene or engine disposed during GPU upload",
+              ),
+            )
+            return
+          }
+          @core.install_scene_environment(scene, env, true)
+          scene.add_environment_deferred_builder(fn() {
+            let pc = primary_color_or_default(scene)
+            let (cs, cr) = sky_size_and_root(scene, user_skybox_size)
+            if !skip_solid {
+              scene.add_solid_skybox_background(cs / 2.0, cr, pc)
+            }
+            if skybox_is_env {
+              scene.add_hdr_skybox_background(env, cs / 2.0, cr, pc)
+            }
+          })
+          on_done(env)
+        },
+        on_error,
       )
       close_face_bitmaps(face_bitmaps)
       js_close_bitmap(brdf_bmp)
@@ -502,18 +549,6 @@ pub fn load_environment(
         s.release()
       }
       brdf_src.release()
-      @core.install_scene_environment(scene, env, true)
-      scene.add_deferred_builder(fn() {
-        let pc = primary_color_or_default(scene)
-        let (cs, cr) = sky_size_and_root(scene, user_skybox_size)
-        if !skip_solid {
-          scene.add_solid_skybox_background(cs / 2.0, cr, pc)
-        }
-        if skybox_is_env {
-          scene.add_hdr_skybox_background(env, cs / 2.0, cr, pc)
-        }
-      })
-      on_done(env)
     },
     on_error,
   )

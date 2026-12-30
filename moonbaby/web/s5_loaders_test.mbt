@@ -677,6 +677,60 @@ test "KTX2 decoder ctor throw, decode error paths, RGBA/BC/R8 uploads and caps" 
     errs[9].contains("device does not support texture-compression-bc"),
   )
 
+  // Observable Lite codes must survive upload-error mapping, not collapse
+  // into a generic GPU validation error.
+  let upload_codes : Array[Int32] = []
+  let record_code = fn(e : @core.MoonbabyError) {
+    match e {
+      @core.MoonbabyError::LiteError(code, _) => upload_codes.push(code)
+      _ => upload_codes.push(-1)
+    }
+  }
+  ld_set_decode_result(4, 4, 32856, "t", "", true, false, 2, -1, -1, 0)
+  ld_set_decode_mip_bytes(1, 3) // valid level 0, short level 1
+  @web.load_ktx2_texture_2d(
+    engine_bc,
+    "/k/a.ktx2",
+    on_done=fn(_) { abort("1039") },
+    on_error=record_code,
+  )
+  ld_set_decode_result(4, 4, 33321, "t", "", true, false, 1, -1, 3, 0)
+  @web.load_ktx2_texture_2d(
+    engine_bc,
+    "/k/a.ktx2",
+    on_done=fn(_) { abort("1039 R8") },
+    on_error=record_code,
+  )
+  ld_set_decode_result(4, 4, 33323, "t", "", true, false, 1, -1, 3, 0)
+  @web.load_ktx2_texture_2d(
+    engine_bc,
+    "/k/a.ktx2",
+    on_done=fn(_) { abort("1039 RG8") },
+    on_error=record_code,
+  )
+  ld_set_decode_result(4, 4, 36492, "t", "", true, false, 1, -1, 15, 0)
+  @web.load_ktx2_texture_2d(
+    engine_bc,
+    "/k/a.ktx2",
+    on_done=fn(_) { abort("compressed short") },
+    on_error=record_code,
+  )
+  ld_set_decode_result(4, 4, 424242, "t", "", true, false, 1, -1, -1, 0)
+  @web.load_ktx2_texture_2d(
+    engine_bc,
+    "/k/a.ktx2",
+    on_done=fn(_) { abort("1040") },
+    on_error=record_code,
+  )
+  ld_set_decode_result(4, 4, 33776, "t", "", true, false, 1, -1, -1, 0)
+  @web.load_ktx2_texture_2d(
+    engine_plain,
+    "/k/a.ktx2",
+    on_done=fn(_) { abort("1038") },
+    on_error=record_code,
+  )
+  assert_eq(upload_codes, [1039, 1039, 1039, -1, 1040, 1038])
+
   ld_set_decode_reject("transcode rejected")
   @web.load_ktx2_texture_2d(
     engine_bc,
@@ -700,6 +754,129 @@ test "KTX2 decoder ctor throw, decode error paths, RGBA/BC/R8 uploads and caps" 
   @core.dispose_engine(engine_plain)
 }
 
+///|
+test "KTX disposal guards and scoped GPU failures release late results" {
+  ld_setup()
+  defer ld_restore()
+  let ktx_url = "/dispose/base-bc.ktx"
+  ld_set_route(
+    ktx_url,
+    200,
+    @texture.ktx1_goldens[0].bytes,
+    "application/octet-stream",
+    "",
+    -1,
+    -1,
+  )
+  ld_route_png("/dispose/base.png")
+  let errors : Array[String] = []
+  let successes : Array[Int32] = [0]
+
+  let (dead_ktx, _) = ld_new_engine(@gpu.FEATURE_TEXTURE_COMPRESSION_BC)
+  @core.dispose_engine(dead_ktx)
+  @web.load_ktx_texture_2d(
+    dead_ktx,
+    "/dispose/base.png",
+    ["-bc.ktx"],
+    on_done=fn(_) { successes[0] += 1 },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  assert_eq(successes[0], 0)
+  assert_true(errors[0].contains("engine is disposed"))
+
+  let (mid_ktx, _) = ld_new_engine(@gpu.FEATURE_TEXTURE_COMPRESSION_BC)
+  ld_set_fetch_deferred(true)
+  @web.load_ktx_texture_2d(
+    mid_ktx,
+    "/dispose/base.png",
+    ["-bc.ktx"],
+    on_done=fn(_) { successes[0] += 1 },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  @core.dispose_engine(mid_ktx)
+  ld_flush_all_fetch()
+  ld_set_fetch_deferred(false)
+  assert_eq(successes[0], 0)
+  assert_true(errors[1].contains("engine disposed during load"))
+
+  ld_install_fake_ktx2mod(false)
+  ld_set_decode_result(
+    4, 4, 33776, "UniversalTranscoder_UASTC_BC1", "", true, false, 1, -1, -1, 0,
+  )
+  ld_route_png("/dispose/tex.ktx2")
+  let (dead_ktx2, _) = ld_new_engine(@gpu.FEATURE_TEXTURE_COMPRESSION_BC)
+  @core.dispose_engine(dead_ktx2)
+  @web.load_ktx2_texture_2d(
+    dead_ktx2,
+    "/dispose/tex.ktx2",
+    on_done=fn(_) { successes[0] += 1 },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  assert_true(errors[2].contains("engine is disposed"))
+  let (mid_ktx2, _) = ld_new_engine(@gpu.FEATURE_TEXTURE_COMPRESSION_BC)
+  ld_set_fetch_deferred(true)
+  @web.load_ktx2_texture_2d(
+    mid_ktx2,
+    "/dispose/tex.ktx2",
+    on_done=fn(_) { successes[0] += 1 },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  @core.dispose_engine(mid_ktx2)
+  ld_flush_all_fetch()
+  ld_set_fetch_deferred(false)
+  assert_eq(successes[0], 0)
+  assert_true(errors[3].contains("engine disposed during load"))
+
+  let (gpu_engine, gpu_mock) = ld_new_engine(
+    @gpu.FEATURE_TEXTURE_COMPRESSION_BC,
+  )
+  gpu_mock.set_pop_error_scope(@mock.MockOutcome::Missing)
+  let before_missing = gpu_mock.released_count()
+  @web.load_ktx2_texture_2d(
+    gpu_engine,
+    "/dispose/tex.ktx2",
+    on_done=fn(_) { successes[0] += 1 },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  assert_eq(successes[0], 0)
+  assert_true(errors[4].contains("injected error scope error"))
+  assert_true(gpu_mock.released_count() > before_missing)
+
+  gpu_mock.set_pop_error_scope(@mock.MockOutcome::Error("scope reject"))
+  let before_reject = gpu_mock.released_count()
+  let before_pops = gpu_mock.log().split("device_pop_error_scope").count()
+  @web.load_ktx2_texture_2d(
+    gpu_engine,
+    "/dispose/tex.ktx2",
+    on_done=fn(_) { successes[0] += 1 },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  assert_eq(successes[0], 0)
+  assert_true(errors[5].contains("scope reject"))
+  assert_true(gpu_mock.released_count() > before_reject)
+  assert_eq(
+    gpu_mock.log().split("device_pop_error_scope").count(),
+    before_pops + 2,
+  )
+  gpu_mock.set_pop_error_scope(@mock.MockOutcome::Ok)
+
+  // KTX1 GPU failure must fall through to the ordinary-image fallback rather
+  // than report the compressed upload as successful; both paths stay scoped.
+  gpu_mock.set_pop_error_scope(@mock.MockOutcome::Missing)
+  @web.load_ktx_texture_2d(
+    gpu_engine,
+    "/dispose/base.png",
+    ["-bc.ktx"],
+    on_done=fn(_) { successes[0] += 1 },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  assert_eq(successes[0], 0)
+  assert_true(errors[6].contains("injected error scope error"))
+  gpu_mock.set_pop_error_scope(@mock.MockOutcome::Ok)
+  @core.dispose_engine(gpu_engine)
+}
+
+///|
 // ── loadCubeTexture & loadSkybox ────────────────────────────────────────────
 
 ///|
@@ -889,6 +1066,52 @@ test "load_cube_texture failure modes: HTTP 1016, decode failure with late faces
 }
 
 ///|
+test "load_cube_texture scoped GPU failure and disposal completion release cube" {
+  ld_setup()
+  defer ld_restore()
+  let (engine, mock) = ld_new_engine(0L)
+  ld_cube_routes("/cube/gpu", ".png")
+  let errors : Array[String] = []
+  let mut succeeded = 0
+  mock.set_pop_error_scope(@mock.MockOutcome::Missing)
+  let before = mock.released_count()
+  @web.load_cube_texture(
+    engine,
+    "/cube/gpu",
+    ext=".png",
+    on_done=fn(_) { succeeded += 1 },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  assert_eq(succeeded, 0)
+  assert_true(errors[0].contains("injected error scope error"))
+  assert_true(mock.released_count() > before)
+  mock.set_pop_error_scope(@mock.MockOutcome::Ok)
+  // GPU failures evict the pending cache entry, so the same URL can retry.
+  @web.load_cube_texture(
+    engine,
+    "/cube/gpu",
+    ext=".png",
+    on_done=fn(_) { succeeded += 1 },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  assert_eq(succeeded, 1)
+  @core.dispose_engine(engine)
+
+  let (late_engine, late_mock) = ld_new_engine(0L)
+  ld_cube_routes("/cube/gpu-late", ".png")
+  late_mock.set_pop_error_hook(Some(fn() { @core.dispose_engine(late_engine) }))
+  @web.load_cube_texture(
+    late_engine,
+    "/cube/gpu-late",
+    ext=".png",
+    on_done=fn(_) { abort("late-disposed cube must fail") },
+    on_error=fn(e) { errors.push(@core.decode_error(e)) },
+  )
+  late_mock.set_pop_error_hook(None)
+  assert_true(errors[1].contains("disposed during GPU upload"))
+}
+
+///|
 test "load_skybox registers Standard cube skybox and respects scene disposal" {
   ld_setup()
   defer ld_restore()
@@ -1054,6 +1277,8 @@ test "load_hdr_environment HTTP/error branches, image processing side effects an
 
   // HDR cubemap skybox with partial auto size (size Some only -> `_` match arm).
   let scene3 = ld_scene_on(engine)
+  let sizing_mesh = @core.create_box(engine)
+  @core.add_to_scene(scene3, @core.SceneEntity::Mesh(sizing_mesh))
   let opts_partial = @web.HdrLoadOptions::new(
     use_cubemap_skybox=true,
     skybox_size=50.0,
@@ -1068,6 +1293,18 @@ test "load_hdr_environment HTTP/error branches, image processing side effects an
   ld_register_ok(scene3)
   @core.render_frame(engine, 16.0)
   assert_eq(engine.draw_call_count, 1)
+  // Upstream computes BOTH values when either member is missing; the lone
+  // skyboxSize=50 goes through auto sizing and the final ×1.5 (half 37.5).
+  let mut auto_half_size = false
+  for p in mock.buffer_write_payloads() {
+    if p.length() == 96 {
+      assert_false(contains_bytes(p, [0, 0, 200, 193])) // -25.0
+      if contains_bytes(p, [0, 0, 22, 194]) { // -37.5
+        auto_half_size = true
+      }
+    }
+  }
+  assert_true(auto_half_size)
   @core.dispose_scene(scene3)
 
   // use_cubemap_skybox + skip_skybox -> no skybox; plus position-only `_` arm:
@@ -1088,6 +1325,7 @@ test "load_hdr_environment HTTP/error branches, image processing side effects an
   assert_eq(engine.draw_call_count, 0)
   @core.dispose_scene(scene4)
 
+  let pos_payload_start = mock.buffer_write_payloads().length()
   let scene_pos_only = ld_scene_on(engine)
   let opts_pos_only = @web.HdrLoadOptions::new(
     use_cubemap_skybox=true,
@@ -1103,7 +1341,65 @@ test "load_hdr_environment HTTP/error branches, image processing side effects an
   ld_register_ok(scene_pos_only)
   @core.render_frame(engine, 16.0)
   assert_eq(engine.draw_call_count, 1)
+  let pos_payloads = mock.buffer_write_payloads()
+  for i in pos_payload_start..<pos_payloads.length() {
+    let p = pos_payloads[i]
+    if p.length() == 112 {
+      assert_false(
+        contains_bytes(p, [0, 0, 128, 63, 0, 0, 0, 64, 0, 0, 64, 64]),
+      )
+    }
+  }
   @core.dispose_scene(scene_pos_only)
+
+  // Multiple pre-registration installs keep only the latest deferred
+  // background builder (and never rebuild a released environment's skybox).
+  let scene_twice = ld_scene_on(engine)
+  for _ in 0..<2 {
+    @web.load_hdr_environment(
+      scene_twice,
+      "/hdr/ok.hdr",
+      options=@web.HdrLoadOptions::new(use_cubemap_skybox=true),
+      on_done=fn(_) { () },
+      on_error=fn(e) { abort(@core.decode_error(e)) },
+    )
+  }
+  ld_register_ok(scene_twice)
+  @core.render_frame(engine, 16.0)
+  assert_eq(engine.draw_call_count, 1)
+  @core.dispose_scene(scene_twice)
+  ld_set_route(
+    "/hdr/ok2.hdr", 200, @environment.fixture_hdr_rle, "image/vnd.radiance", "",
+    -1, -1,
+  )
+  let scene_replace = ld_scene_on(engine)
+  for url in ["/hdr/ok.hdr", "/hdr/ok2.hdr"] {
+    @web.load_hdr_environment(
+      scene_replace,
+      url,
+      options=@web.HdrLoadOptions::new(use_cubemap_skybox=true),
+      on_done=fn(_) { () },
+      on_error=fn(e) { abort(@core.decode_error(e)) },
+    )
+  }
+  ld_register_ok(scene_replace)
+  @core.render_frame(engine, 16.0)
+  assert_eq(engine.draw_call_count, 1)
+  @core.dispose_scene(scene_replace)
+
+  let scene_gpu = ld_scene_on(engine)
+  let mut gpu_err = ""
+  mock.set_pop_error_scope(@mock.MockOutcome::Missing)
+  @web.load_hdr_environment(
+    scene_gpu,
+    "/hdr/ok.hdr",
+    on_done=fn(_) { abort("HDR GPU error must fail") },
+    on_error=fn(e) { gpu_err = @core.decode_error(e) },
+  )
+  assert_true(gpu_err.contains("injected error scope error"))
+  assert_true(scene_gpu.environment is None)
+  mock.set_pop_error_scope(@mock.MockOutcome::Ok)
+  @core.dispose_scene(scene_gpu)
 
   // Dispose scene during HDR fetch -> GPU build runs, then `scene.disposed` true branch releases env and errors.
   ld_set_fetch_deferred(true)
@@ -1119,7 +1415,21 @@ test "load_hdr_environment HTTP/error branches, image processing side effects an
   ld_flush_all_fetch()
   assert_true(d_err.contains("scene disposed during load"))
 
+  // Engine-only disposal does not mark the SceneContext disposed; it must
+  // still prevent installation/on_done and release the completed environment.
+  ld_set_fetch_deferred(true)
+  let scene6 = ld_scene_on(engine)
+  let mut engine_err = ""
+  @web.load_hdr_environment(
+    scene6,
+    "/hdr/ok.hdr",
+    on_done=fn(_) { abort("engine-disposed HDR must fail") },
+    on_error=fn(e) { engine_err = @core.decode_error(e) },
+  )
   @core.dispose_engine(engine)
+  ld_flush_all_fetch()
+  ld_set_fetch_deferred(false)
+  assert_true(engine_err.contains("engine disposed during load"))
 }
 
 // ── loadEnvironment (`.env`) ───────────────────────────────────────────────
@@ -1128,12 +1438,42 @@ test "load_hdr_environment HTTP/error branches, image processing side effects an
 test "load_environment defaults, skybox URL modes, BRDF override errors and Unsupported guards" {
   ld_setup()
   defer ld_restore()
-  let (engine, _) = ld_new_engine(0L)
+  let (engine, mock) = ld_new_engine(0L)
   let env_url = "/env/studio.env"
   ld_set_route(
     env_url, 200, @environment.fixture_env_bytes, "application/octet-stream", "",
     -1, -1,
   )
+
+  let gpu_scene = ld_scene_on(engine)
+  let mut gpu_err = ""
+  mock.set_pop_error_scope(@mock.MockOutcome::Missing)
+  @web.load_environment(
+    gpu_scene,
+    env_url,
+    on_done=fn(_) { abort(".env GPU error must fail") },
+    on_error=fn(e) { gpu_err = @core.decode_error(e) },
+  )
+  assert_true(gpu_err.contains("injected error scope error"))
+  assert_true(gpu_scene.environment is None)
+  mock.set_pop_error_scope(@mock.MockOutcome::Ok)
+  @core.dispose_scene(gpu_scene)
+
+  // Disposal after GPU recording but before scope completion must release the
+  // completed bundle instead of installing it on the dead scene.
+  let late_scene = ld_scene_on(engine)
+  let mut late_err = ""
+  mock.set_pop_error_hook(Some(fn() { @core.dispose_scene(late_scene) }))
+  @web.load_environment(
+    late_scene,
+    env_url,
+    on_done=fn(_) { abort("late-disposed .env must fail") },
+    on_error=fn(e) { late_err = @core.decode_error(e) },
+  )
+  mock.set_pop_error_hook(None)
+  assert_true(late_err.contains("disposed during GPU upload"))
+  assert_true(late_scene.environment is None)
+  let fetch_after_gpu_error = ld_fetch_count()
 
   // Disposed scene / engine guards:
   let dead_s = ld_scene_on(engine)
@@ -1155,7 +1495,7 @@ test "load_environment defaults, skybox URL modes, BRDF override errors and Unsu
     on_error=fn(e) { d_err = @core.decode_error(e) },
   )
   assert_true(d_err.contains("disposed"))
-  assert_eq(ld_fetch_count(), 0)
+  assert_eq(ld_fetch_count(), fetch_after_gpu_error)
 
   // Unsupported groundTextureUrl and `.DDS` skyboxUrl fail explicitly without fetch:
   let scene_u = ld_scene_on(engine)
@@ -1180,7 +1520,7 @@ test "load_environment defaults, skybox URL modes, BRDF override errors and Unsu
     on_error=fn(e) { u_err = @core.decode_error(e) },
   )
   assert_true(u_err.contains("Unsupported") && u_err.contains("DDS"))
-  assert_eq(ld_fetch_count(), 0)
+  assert_eq(ld_fetch_count(), fetch_after_gpu_error)
 
   // Default `.env` success: toneMapping true, exposure 0.8, contrast 1.2, solid skybox, default BRDF, all bitmaps closed once.
   let s1 = ld_scene_on(engine)
@@ -1305,6 +1645,17 @@ test "load_environment defaults, skybox URL modes, BRDF override errors and Unsu
     on_error=fn(e) { b_err = @core.decode_error(e) },
   )
   assert_true(b_err.contains("(200 text/html)."))
+  ld_set_route("/brdf/network.png", 0, b"", "", "connection reset", -1, -1)
+  let opt_net = @web.EnvironmentLoadOptions::new(brdf_url="/brdf/network.png")
+  @web.load_environment(
+    s_b1,
+    env_url,
+    options=opt_net,
+    on_done=fn(_) { abort("brdf network failure") },
+    on_error=fn(e) { b_err = @core.decode_error(e) },
+  )
+  assert_true(b_err.contains("connection reset"))
+  assert_false(b_err.contains("is not an image"))
   // `join_two_owned` released the completed `a` branch (`a_val` Some in fail_once):
   for k in 0..<24 {
     assert_eq(ld_bitmap_close_count(call_before + k), 1)

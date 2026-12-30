@@ -77,6 +77,12 @@ test "set_scene_image_processing updates UBO fields and rebuilds only tone-map v
   let mesh = @core.create_box(f.engine)
   mesh.set_material(@material.Material::Pbr(@material.create_pbr_material()))
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
+  let standard = @core.create_box(f.engine)
+  standard.set_name("std-keep")
+  standard.set_material(
+    @material.Material::Standard(@material.create_standard_material()),
+  )
+  @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(standard))
   let ip = f.scene.image_processing
   assert_eq(ip.exposure, 1.0)
   assert_eq(ip.contrast, 1.0)
@@ -84,6 +90,7 @@ test "set_scene_image_processing updates UBO fields and rebuilds only tone-map v
   register_scene_ready(f.scene)
   @core.render_frame(f.engine, 16.0)
   let base_pipelines = count_of(f.mock.log(), "create_render_pipeline(")
+  let base_standard_bgs = count_of(f.mock.log(), "std-keep-bind-group")
 
   let mut done1 = 0
   @core.set_scene_image_processing(
@@ -96,16 +103,27 @@ test "set_scene_image_processing updates UBO fields and rebuilds only tone-map v
   @core.render_frame(f.engine, 16.0)
   assert_eq(count_of(f.mock.log(), "create_render_pipeline("), base_pipelines)
 
+  let pipelines_at_done : Ref[Int32] = { val: 0, }
+  let standard_bgs_at_done : Ref[Int32] = { val: 0, }
   @core.set_scene_image_processing(
     f.scene,
     @core.ImageProcessingUpdate::new(tone_mapping_enabled=true),
-    on_done=fn() { done1 += 1 },
+    on_done=fn() {
+      done1 += 1
+      // Capture during the callback: completion must mean the PBR rebuild has
+      // already happened, without a helping render_frame.
+      pipelines_at_done.val = count_of(f.mock.log(), "create_render_pipeline(")
+      standard_bgs_at_done.val = count_of(f.mock.log(), "std-keep-bind-group")
+    },
     on_error=fn(_) { abort("unexpected on_error") },
   )
   assert_eq(done1, 2)
+  assert_true(pipelines_at_done.val > base_pipelines)
+  assert_eq(standard_bgs_at_done.val, base_standard_bgs)
   @core.render_frame(f.engine, 16.0)
-  assert_true(
-    count_of(f.mock.log(), "create_render_pipeline(") > base_pipelines,
+  assert_eq(
+    count_of(f.mock.log(), "create_render_pipeline("),
+    pipelines_at_done.val,
   )
   assert_true(f.scene.image_processing.tone_mapping_enabled)
 
@@ -167,9 +185,30 @@ test "environment install, UBO slices, rotation/blur and disposables" {
 
   let env2 = s5_make_env_bundle(f.engine.device, 0.8)
   let before_release = f.mock.released_count()
+  let before_views = count_of(
+    f.mock.log(),
+    "resource_release(kind=texture_view",
+  )
   @core.install_scene_environment(f.scene, env2, true)
   assert_true(f.mock.released_count() > before_release)
+  assert_eq(
+    count_of(f.mock.log(), "resource_release(kind=texture_view"),
+    before_views + 2,
+  )
   assert_true(f.scene.image_processing.tone_mapping_enabled)
+  // Reinstalling the exact same bundle is a no-op for ownership: no raw
+  // texture or view may be destroyed/released before final scene disposal.
+  let before_same_destroy = count_of(f.mock.log(), "texture_destroy")
+  let before_same_views = count_of(
+    f.mock.log(),
+    "resource_release(kind=texture_view",
+  )
+  @core.install_scene_environment(f.scene, env2, true)
+  assert_eq(count_of(f.mock.log(), "texture_destroy"), before_same_destroy)
+  assert_eq(
+    count_of(f.mock.log(), "resource_release(kind=texture_view"),
+    before_same_views,
+  )
   @core.render_frame(f.engine, 16.0)
 
   @core.set_environment_lighting_rotation(f.scene, -0.3)
@@ -177,6 +216,24 @@ test "environment install, UBO slices, rotation/blur and disposables" {
   @core.dispose_scene(f.scene)
   @core.dispose_scene(f.scene)
   assert_true(f.scene.environment is None)
+}
+
+///|
+test "environment scene disposal releases both owned views exactly once" {
+  let f = fixture()
+  let env = s5_make_env_bundle(f.engine.device, 0.8)
+  @core.install_scene_environment(f.scene, env, false)
+  let before = count_of(f.mock.log(), "resource_release(kind=texture_view")
+  @core.dispose_scene(f.scene)
+  assert_eq(
+    count_of(f.mock.log(), "resource_release(kind=texture_view"),
+    before + 2,
+  )
+  @core.dispose_scene(f.scene)
+  assert_eq(
+    count_of(f.mock.log(), "resource_release(kind=texture_view"),
+    before + 2,
+  )
 }
 
 ///|

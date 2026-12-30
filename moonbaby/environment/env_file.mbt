@@ -53,10 +53,10 @@ pub fn parse_env_file(bytes : Bytes) -> ParsedEnv raise EnvironmentError {
     None =>
       raise EnvironmentError::InvalidEnv("Invalid .env file: invalid width")
   }
-  let width = width_d.to_int()
-  if width_d != width.to_double() || width < 1 {
+  if width_d < 1.0 || width_d > 2147483647.0 || width_d != width_d.floor() {
     raise EnvironmentError::InvalidEnv("Invalid .env file: invalid width")
   }
+  let width = width_d.to_int()
   let mip_count = @texture.mip_level_count(width, width)
   let image_type = match root.get("imageType") {
     Some(Json::String(s)) if s != "" => s
@@ -119,17 +119,29 @@ pub fn parse_env_file(bytes : Bytes) -> ParsedEnv raise EnvironmentError {
     let len_d = json_field_num(obj, "length")
     match (pos_d, len_d) {
       (Some(p), Some(l)) => {
-        let p_i = p.to_int()
-        let l_i = l.to_int()
-        if p_i < 0 ||
-          l_i < 0 ||
-          p_i.to_double() != p ||
-          l_i.to_double() != l ||
-          binary_start + p_i + l_i > bytes.length() {
+        if p < 0.0 || l < 0.0 {
           raise EnvironmentError::InvalidEnv(
             "Invalid .env file: mipmap slice out of bounds",
           )
         }
+        if p > 2147483647.0 ||
+          l > 2147483647.0 ||
+          p != p.floor() ||
+          l != l.floor() {
+          raise EnvironmentError::InvalidEnv(
+            "Invalid .env file: invalid mipmap position/length",
+          )
+        }
+        // Check against the remaining bytes while still using exact Doubles;
+        // narrowing or adding first could overflow Int32 and abort exact_view.
+        let remaining = (bytes.length() - binary_start).to_double()
+        if p > remaining || l > remaining - p {
+          raise EnvironmentError::InvalidEnv(
+            "Invalid .env file: mipmap slice out of bounds",
+          )
+        }
+        let p_i = p.to_int()
+        let l_i = l.to_int()
         let start = binary_start + p_i
         face_offsets.push(start)
         face_bytes.push(bytes.exact_view(start~, end=start + l_i).to_owned())

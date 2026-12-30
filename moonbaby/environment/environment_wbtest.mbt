@@ -76,6 +76,14 @@ test "parse_env_file structural error branches" {
   assert_true(env_err_text2(no_len).contains("position/length"))
   let neg_pos = b"\x86\x16\x87\x96\xf6\xd6\x96\x36{\"width\":8,\"imageType\":\"image/png\",\"irradiance\":{\"x\":[1,2,3],\"y\":[1,2,3],\"z\":[1,2,3],\"xx\":[1,2,3],\"yy\":[1,2,3],\"zz\":[1,2,3],\"yz\":[1,2,3],\"zx\":[1,2,3],\"xy\":[1,2,3]},\"specular\":{\"mipmaps\":[{\"position\":-1,\"length\":2}]}}\x00"
   assert_true(env_err_text2(neg_pos).contains("out of bounds"))
+  // Near-Int32-max positions must be rejected before narrowing/addition can
+  // overflow and abort Bytes.exact_view.
+  let huge_pos = b"\x86\x16\x87\x96\xf6\xd6\x96\x36{\"width\":8,\"imageType\":\"image/png\",\"irradiance\":{\"x\":[1,2,3],\"y\":[1,2,3],\"z\":[1,2,3],\"xx\":[1,2,3],\"yy\":[1,2,3],\"zz\":[1,2,3],\"yz\":[1,2,3],\"zx\":[1,2,3],\"xy\":[1,2,3]},\"specular\":{\"mipmaps\":[{\"position\":2147483647,\"length\":0}]}}\x00"
+  assert_true(env_err_text2(huge_pos).contains("out of bounds"))
+  let fractional_pos = b"\x86\x16\x87\x96\xf6\xd6\x96\x36{\"width\":8,\"imageType\":\"image/png\",\"irradiance\":{\"x\":[1,2,3],\"y\":[1,2,3],\"z\":[1,2,3],\"xx\":[1,2,3],\"yy\":[1,2,3],\"zz\":[1,2,3],\"yz\":[1,2,3],\"zx\":[1,2,3],\"xy\":[1,2,3]},\"specular\":{\"mipmaps\":[{\"position\":0.5,\"length\":0}]}}\x00"
+  assert_true(env_err_text2(fractional_pos).contains("position/length"))
+  let huge_width = b"\x86\x16\x87\x96\xf6\xd6\x96\x36{\"width\":2147483648}\x00"
+  assert_true(env_err_text2(huge_width).contains("width"))
   let no_irr = b"\x86\x16\x87\x96\xf6\xd6\x96\x36{\"width\":8}\x00"
   assert_true(env_err_text2(no_irr).contains("irradiance"))
   let no_spec = b"\x86\x16\x87\x96\xf6\xd6\x96\x36{\"width\":8,\"irradiance\":{\"x\":[1,2,3],\"y\":[1,2,3],\"z\":[1,2,3],\"xx\":[1,2,3],\"yy\":[1,2,3],\"zz\":[1,2,3],\"yz\":[1,2,3],\"zx\":[1,2,3],\"xy\":[1,2,3]}}\x00"

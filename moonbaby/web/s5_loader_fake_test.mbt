@@ -41,11 +41,10 @@ extern "js" fn ld_install() -> Unit =
   #| 
   #|  const makeThenable = (run) => ({
   #|    then(onF, onR) {
-  #|      try {
-  #|        run(onF, onR || (() => {}));
-  #|      } catch (e) {
-  #|        if (onR) onR(e);
-  #|      }
+  #|      // Do not convert an exception thrown by a fulfillment callback into
+  #|      // that same call's rejection: native Promise.then rejects the derived
+  #|      // promise instead. Propagating here keeps such test failures visible.
+  #|      run(onF, onR || (() => {}));
   #|      return { then() {} };
   #|    },
   #|  });
@@ -153,7 +152,7 @@ extern "js" fn ld_restore() -> Unit =
   #|  const g = globalThis;
   #|  const orig = g.__ldOrigEnv;
   #|  if (!orig) return;
-  #|  if (g.__ldOrigWarn) console.warn = g.__ldOrigWarn;
+  #|  if (g.__ldFake && g.__ldFake.origConsoleWarn) console.warn = g.__ldFake.origConsoleWarn;
   #|  g.fetch = orig.fetch;
   #|  g.createImageBitmap = orig.createImageBitmap;
   #|  g.Blob = orig.Blob;
@@ -381,7 +380,8 @@ extern "js" fn ld_set_decode_result(
   #|  for (let i = 0; i < mipCount; i++) {
   #|    const mw = Math.max(1, Math.floor(w / (1 << i)));
   #|    const mh = Math.max(1, Math.floor(h / (1 << i)));
-  #|    const autoN = (tf === 32856) ? mw*mh*4 : ((tf === 33321) ? mw*mh : ((tf === 33323) ? mw*mh*2 : Math.ceil(mw/4)*Math.ceil(mh/4)*8));
+  #|    const blockBytes = (tf === 0x83f0 || tf === 0x83f1 || tf === 0x8dbb || tf === 0x8dbc || tf === 0x9270 || tf === 0x9271 || (tf >= 0x9274 && tf <= 0x9277)) ? 8 : 16;
+  #|    const autoN = (tf === 32856) ? mw*mh*4 : ((tf === 33321) ? mw*mh : ((tf === 33323) ? mw*mh*2 : Math.ceil(mw/4)*Math.ceil(mh/4)*blockBytes));
   #|    const n = bppBytes >= 0 ? bppBytes : autoN;
   #|    mips.push({
   #|      width: i === 0 && bmpW > 0 ? bmpW : mw,
@@ -395,6 +395,13 @@ extern "js" fn ld_set_decode_result(
   #|    errors: errsNull ? null : errs,
   #|    mipmaps: mipsNull ? null : mips,
   #|  };
+  #|}
+
+///|
+extern "js" fn ld_set_decode_mip_bytes(index : Int32, length : Int32) -> Unit =
+  #|(i, n) => {
+  #|  const d = globalThis.__ldFake.decodeResult;
+  #|  if (d && d.mipmaps && d.mipmaps[i]) d.mipmaps[i].data = new Uint8Array(n).fill(0x3c);
   #|}
 
 ///|

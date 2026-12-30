@@ -561,6 +561,7 @@ pub struct SceneContext {
   // private fields
 }
 pub fn SceneContext::add_deferred_builder(Self, () -> Unit) -> Unit
+pub fn SceneContext::add_environment_deferred_builder(Self, () -> Unit) -> Unit
 pub fn SceneContext::add_hdr_skybox_background(Self, @texture.EnvironmentTextures, Double, @math.Vec3, @math.Vec3) -> Unit
 pub fn SceneContext::add_solid_skybox_background(Self, Double, @math.Vec3, @math.Vec3) -> Unit
 pub fn SceneContext::compose_skybox_fragment(Self, String, String) -> String

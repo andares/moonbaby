@@ -97,6 +97,38 @@ fn parse_ktx1_result_text(bytes : Bytes) -> String raise @texture.TextureError {
 }
 
 ///|
+fn ktx1_with_u32(offset : Int32, value : Int64) -> Bytes {
+  let src = @texture.ktx1_goldens[0].bytes
+  Bytes::makei(src.length(), fn(i) {
+    if i >= offset && i < offset + 4 {
+      ((value >> ((i - offset) * 8)) & 0xffL).to_int().to_byte()
+    } else {
+      src[i]
+    }
+  })
+}
+
+///|
+test "KTX1 unsigned header fields reject overflow instead of aborting" {
+  let cases : Array[(Bytes, String)] = [
+    (ktx1_with_u32(60, 0x80000000L), "key/value data overflows"),
+    (ktx1_with_u32(64, 0x80000000L), "data overflows buffer"),
+    (ktx1_with_u32(44, 0x80000000L), "3D textures not supported"),
+    (ktx1_with_u32(48, 0x80000000L), "texture arrays not supported"),
+    (ktx1_with_u32(56, 0x80000000L), "invalid mip level count"),
+    (ktx1_with_u32(28, 0x80000000L), "unknown glInternalFormat"),
+    (ktx1_with_u32(36, 0L), "invalid dimensions"),
+    (ktx1_with_u32(36, 0x80000000L), "invalid dimensions"),
+  ]
+  for c in cases {
+    let msg = expect_str_tex_err(fn() raise @texture.TextureError {
+      parse_ktx1_result_text(c.0)
+    })
+    assert_true(msg.contains(c.1), msg~)
+  }
+}
+
+///|
 test "KTX1 format table, suffix mapping and URL rewriting branches" {
   // Cover full table including all ASTC linear/sRGB and BC/ETC entries.
   let gls : Array[Int32] = [
@@ -219,21 +251,34 @@ fn ktx2_mip(w : Int32, h : Int32, len : Int32) -> @texture.Ktx2DecodedMip {
 }
 
 ///|
+fn ktx2_dec_with_base(
+  fmt : Int32,
+  width : Int32,
+  height : Int32,
+  mips : Array[@texture.Ktx2DecodedMip],
+) -> @texture.Ktx2DecodedData {
+  {
+    width,
+    height,
+    transcoded_format: fmt,
+    is_in_gamma_space: false,
+    has_alpha: true,
+    transcoder_name: "test",
+    errors: None,
+    mipmaps: mips,
+  }
+}
+
+///|
 fn ktx2_dec(
   fmt : Int32,
   mips : Array[@texture.Ktx2DecodedMip],
   errors? : String,
 ) -> @texture.Ktx2DecodedData {
-  {
-    width: 4,
-    height: 4,
-    transcoded_format: fmt,
-    is_in_gamma_space: false,
-    has_alpha: true,
-    transcoder_name: "test",
-    errors,
-    mipmaps: mips,
-  }
+  let base_w = if mips.length() == 0 { 4 } else { mips[0].width }
+  let base_h = if mips.length() == 0 { 4 } else { mips[0].height }
+  let data = ktx2_dec_with_base(fmt, base_w, base_h, mips)
+  { ..data, errors, }
 }
 
 ///|
@@ -253,6 +298,28 @@ test "KTX2 device caps and decoded upload paths" {
   // Compressed non-linear (ASTC 5x4 -> block padded copy extents).
   let astc = ktx2_dec(0x93b1, [ktx2_mip(5, 4, 16)])
   ignore(@texture.upload_ktx2_decoded(device, astc, false))
+  // Full chain reaches the 1x1 tail where right-shifting the base dimension
+  // yields zero and validation must clamp to one.
+  let tail = ktx2_dec(0x8e8c, [
+    ktx2_mip(4, 4, 16),
+    ktx2_mip(2, 2, 16),
+    ktx2_mip(1, 1, 16),
+  ])
+  let tail_tex = @texture.upload_ktx2_decoded(device, tail, false)
+  assert_eq(tail_tex.texture.mip_level_count(), 3)
+  // Non-square chains independently reach the width==0 and height==0 clamp.
+  let narrow = ktx2_dec(0x8e8c, [
+    ktx2_mip(2, 4, 16),
+    ktx2_mip(1, 2, 16),
+    ktx2_mip(1, 1, 16),
+  ])
+  ignore(@texture.upload_ktx2_decoded(device, narrow, false))
+  let wide = ktx2_dec(0x8e8c, [
+    ktx2_mip(4, 2, 16),
+    ktx2_mip(2, 1, 16),
+    ktx2_mip(1, 1, 16),
+  ])
+  ignore(@texture.upload_ktx2_decoded(device, wide, false))
 
   // Uncompressed RGBA8 sRGB and R8/RG8 linear.
   let rgba = ktx2_dec(0x8058, [ktx2_mip(4, 4, 64), ktx2_mip(2, 2, 16)])
@@ -308,6 +375,55 @@ test "KTX2 device caps and decoded upload paths" {
       |> ignore
     }).contains("expected 64"),
   )
+  mock.set_features(
+    @gpu.GpuFeatures::from_bits(
+      @gpu.FEATURE_TEXTURE_COMPRESSION_BC |
+      @gpu.FEATURE_TEXTURE_COMPRESSION_ETC2 |
+      @gpu.FEATURE_TEXTURE_COMPRESSION_ASTC,
+    ),
+  )
+  let before_invalid = count_substr_k("create_texture(", mock.log())
+  assert_true(
+    expect_tex_err_message(fn() raise @texture.TextureError {
+      @texture.upload_ktx2_decoded(
+        device,
+        ktx2_dec(0x8e8c, [ktx2_mip(4, 4, 15)]),
+        false,
+      )
+      |> ignore
+    }).contains("compressed mip 0 has 15 bytes, expected 16"),
+  )
+  assert_true(
+    expect_tex_err_message(fn() raise @texture.TextureError {
+      @texture.upload_ktx2_decoded(
+        device,
+        ktx2_dec_with_base(0x8e8c, 8, 8, [ktx2_mip(4, 4, 16)]),
+        false,
+      )
+      |> ignore
+    }).contains("base dimensions 8x8 do not match mip 0 4x4"),
+  )
+  assert_true(
+    expect_tex_err_message(fn() raise @texture.TextureError {
+      @texture.upload_ktx2_decoded(
+        device,
+        ktx2_dec(0x8e8c, [ktx2_mip(4, 4, 16), ktx2_mip(4, 4, 16)]),
+        false,
+      )
+      |> ignore
+    }).contains("mip 1 dimensions 4x4, expected 2x2"),
+  )
+  assert_true(
+    expect_tex_err_message(fn() raise @texture.TextureError {
+      @texture.upload_ktx2_decoded(
+        device,
+        ktx2_dec(0x8e8c, [ktx2_mip(1, 1, 16), ktx2_mip(1, 1, 16)]),
+        false,
+      )
+      |> ignore
+    }).contains("too many mip levels 2"),
+  )
+  assert_eq(count_substr_k("create_texture(", mock.log()), before_invalid)
   assert_true(
     expect_tex_err_message(fn() raise @texture.TextureError {
       @texture.upload_ktx2_decoded(
@@ -355,6 +471,12 @@ test "cube texture creation and raw GPU texture refcount branches" {
     "x"
   })
   assert_true(e2.contains("dimensions must be >= 1"))
+  let e3 = expect_str_tex_err(fn() raise @texture.TextureError {
+    @texture.create_cube_texture_from_external_sources(dev, imgs, 4, 2)
+    |> ignore
+    "x"
+  })
+  assert_true(e3.contains("must be square"))
 
   // Raw GPU texture refcounts: new -> hit -> release (remaining) -> release (destroy) -> release (never acquired).
   let t = cube.texture
