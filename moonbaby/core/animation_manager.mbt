@@ -29,6 +29,8 @@ pub struct AnimationManager {
   priv mut fade_hook_active : Bool
   priv mut property_blending : Bool
   priv mut gltf_blending : Bool
+  priv gltf_blend_scratch : GltfBlendScratch
+  priv property_mix_scratch : PropertyMixScratch
   priv animation_groups : Array[AnimationGroup]
   priv mut next_animation_group_order : Int32
 }
@@ -80,6 +82,8 @@ pub fn create_animation_manager(
     fade_hook_active: false,
     property_blending: false,
     gltf_blending: false,
+    gltf_blend_scratch: gltf_blend_scratch_new(),
+    property_mix_scratch: property_mix_scratch_new(),
     animation_groups: [],
     next_animation_group_order: 0,
   }

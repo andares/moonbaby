@@ -226,6 +226,29 @@ pub fn compose_standard_shader(
   soft_transparent? : Bool,
   shadow_slots? : Array[ShadowSlot],
 ) -> @shader.ComposedShader {
+  compose_standard_internal(
+    features,
+    fragments,
+    max_lights,
+    mesh_features,
+    soft_transparent,
+    shadow_slots,
+    standard_skeleton_is_enabled(),
+  )
+}
+
+///|
+/// Deterministic internal Standard composer with explicit skeleton opt-in
+/// state (public wrapper passes the process-wide opt-in flag).
+fn compose_standard_internal(
+  features : Int32,
+  fragments : Array[@shader.ShaderFragment]?,
+  max_lights : Int32?,
+  mesh_features : Int32?,
+  soft_transparent : Bool?,
+  shadow_slots : Array[ShadowSlot]?,
+  skel_enabled : Bool,
+) -> @shader.ComposedShader {
   let diffuse = (features & STD_HAS_DIFFUSE_TEXTURE) != 0
   let needs_uv = (features & STD_NEEDS_UV) != 0
   let disable_lighting = (features & STD_DISABLE_LIGHTING) != 0
@@ -247,7 +270,7 @@ pub fn compose_standard_shader(
   }
   if (mf & MSH_HAS_SKELETON) != 0 &&
     (mf & MSH_HAS_THIN_INSTANCES) == 0 &&
-    standard_skeleton_is_enabled() {
+    skel_enabled {
     frags.push(create_skeleton_fragment((mf & MSH_HAS_SKELETON_8) != 0, true))
   }
   if (mf & MSH_HAS_THIN_INSTANCES) != 0 {

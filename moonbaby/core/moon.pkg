@@ -29,4 +29,5 @@ import {
   "andares/moonbaby/mesh",
   "andares/moonbaby/texture",
   "moonbitlang/core/math" @cmath,
+  "moonbitlang/core/json",
 } for "wbtest"

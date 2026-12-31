@@ -22,6 +22,14 @@ extern "js" fn js_canvas_css_center_y(canvas : @js.JsValue) -> Double =
   #|(c) => (c ? c.clientHeight * 0.5 : 0);
 
 ///|
+
+///|
+let stdskel_stage : Ref[String] = Ref::{ val: "init", }
+
+///|
+let stdskel_errors : Ref[Int32] = Ref::{ val: 0, }
+
+///|
 priv struct DemoCustom {
   mut value : Double
   id : Int32
@@ -196,6 +204,18 @@ fn begin_scene(
             hud.set("rest", shot.projected(camera, 0.0, -1.19, 0.0))
             hud.set("corner", shot.pixel(0, 0))
             hud.set("hash", shot.hash())
+            if mode == "std-skel" {
+              hud.set(
+                "control",
+                stdskel_stage.val +
+                ",enabled=" +
+                @material.standard_skeleton_is_enabled().to_string() +
+                ",errors=" +
+                stdskel_errors.val.to_string() +
+                ",hash=" +
+                shot.hash(),
+              )
+            }
             match shadow_ref.val {
               Some(sg) =>
                 hud.set(
@@ -690,6 +710,29 @@ fn setup_property_extra(
 }
 
 ///|
+
+///|
+fn install_stdskel_controls(bone_group : @core.AnimationGroup) -> Unit {
+  stdskel_stage.val = "seek0"
+  @demo.bind_click("demo07-stdskel-seek0", fn() {
+    @core.go_to_frame(bone_group, 0.0)
+    stdskel_stage.val = "seek0"
+  })
+  @demo.bind_click("demo07-stdskel-seek30", fn() {
+    @core.go_to_frame(bone_group, 30.0)
+    stdskel_stage.val = "seek30"
+  })
+  @demo.bind_click("demo07-stdskel-enable", fn() {
+    @material.enable_standard_skeleton()
+    stdskel_stage.val = "optin"
+  })
+  @demo.bind_click("demo07-stdskel-check", fn() {
+    @material.enable_standard_skeleton()
+    stdskel_stage.val = "check"
+  })
+}
+
+///|
 fn start_mode(
   engine : @core.EngineContext,
   canvas : @js.JsValue,
@@ -720,6 +763,34 @@ fn start_mode(
         }
       }
       groups_ref.val = container.animation_groups.copy()
+      if mode == "std-skel" {
+        // Opt-in regression: Standard skeleton must NOT have been enabled yet.
+        if @material.standard_skeleton_is_enabled() {
+          hud.fail("std-skel mode requires Standard skeleton disabled at start")
+          return
+        }
+        match skinned_ref.val {
+          Some(mesh) => {
+            let std_mat = @material.create_standard_material()
+            std_mat.diffuse_color = @math.Color3::{ r: 0.86, g: 0.34, b: 0.24, }
+            std_mat.specular_color = @math.Color3::{ r: 0.1, g: 0.1, b: 0.1, }
+            mesh.set_material(@material.Material::Standard(std_mat))
+          }
+          None => {
+            hud.fail("SkinnedCube missing for std-skel")
+            return
+          }
+        }
+        if container.animation_groups.length() > 2 {
+          // Freeze non-bone clips at rest so only the bone clip pose varies.
+          @core.stop_animation(container.animation_groups[0])
+          @core.stop_animation(container.animation_groups[2])
+          @core.go_to_frame(container.animation_groups[1], 0.0)
+        }
+        let _ = @core.on_engine_gpu_error(engine, fn(_err) {
+          stdskel_errors.val = stdskel_errors.val + 1
+        })
+      }
       // Upstream starts only clip 0; other clips start from their buttons or
       // the blend manager. Do not autoplay every clip in default/property/pick.
       if mode == "blend" {
@@ -752,7 +823,11 @@ fn start_mode(
         None => ()
       }
       if mode == "blend" {
-        let manager = @core.create_animation_manager()
+        let manager = @core.create_animation_manager(options=@core.AnimationManagerOptions::{
+          engine: Some(engine),
+          fixed_delta_ms: None,
+          on_update: None,
+        })
         @core.enable_animation_blending(manager)
         for group in container.animation_groups {
           try! @core.add_animation_group(manager, group)
@@ -763,6 +838,9 @@ fn start_mode(
         install_blend_controls(manager, container.animation_groups, hud)
       } else {
         install_rig_controls(container.animation_groups)
+      }
+      if mode == "std-skel" && container.animation_groups.length() > 1 {
+        install_stdskel_controls(container.animation_groups[1])
       }
       let seek = @demo.query_param("seek")
       if seek != "" {
@@ -786,6 +864,7 @@ fn start_mode(
         "blend" => "MOONBABY_DEMO07_BLEND_OK"
         "property" => "MOONBABY_DEMO07_PROPERTY_OK"
         "pick" => "MOONBABY_DEMO07_PICK_OK"
+        "std-skel" => "MOONBABY_DEMO07_STD_SKEL_OK"
         _ => "MOONBABY_DEMO07_OK"
       }
       let info = match mode {
@@ -796,6 +875,7 @@ fn start_mode(
         "property" =>
           "mode=property,builtin=node+camera+light+material,custom=DemoCustom"
         "pick" => "mode=pick,deform=skeleton+morph,detailed=true"
+        "std-skel" => "mode=std-skel,standard=late-optin,mesh=Standard"
         _ => "mode=default,bones=8,morphs=6,sampler=linear"
       }
       begin_scene(
@@ -818,7 +898,8 @@ pub fn run_demo() -> Unit {
       let mode = @demo.query_param("mode")
       let normalized = if mode == "blend" ||
         mode == "property" ||
-        mode == "pick" {
+        mode == "pick" ||
+        mode == "std-skel" {
         mode
       } else {
         "default"
@@ -826,7 +907,9 @@ pub fn run_demo() -> Unit {
       @web.create_engine(
         canvas,
         on_done=fn(engine) {
-          @material.enable_standard_skeleton()
+          if normalized != "std-skel" {
+            @material.enable_standard_skeleton()
+          }
           start_mode(engine, canvas, hud, normalized)
         },
         on_error=fn(err) { hud.fail(@core.decode_error(err)) },

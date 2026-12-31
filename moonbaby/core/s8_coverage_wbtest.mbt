@@ -1292,7 +1292,9 @@ test "coverage: shadow bounds expanded negative weights, empty geometry and skel
   let engine = s8_engine()
   let plain = create_box(engine)
   let (bmin, bmax) = ((-1.0, -1.0, -1.0), (1.0, 1.0, 1.0))
-  let (nmin, nmax) = shadow_expand_morph_bounds(plain, bmin, bmax)
+  let (nmin, nmax) = shadow_morph_provider_bounds(plain, Some((bmin, bmax))).unwrap_or(
+    (bmin, bmax),
+  )
   assert_eq(nmin.0, bmin.0)
   assert_eq(nmax.2, bmax.2)
   let empty_morph = create_morph_targets(
@@ -1302,7 +1304,7 @@ test "coverage: shadow bounds expanded negative weights, empty geometry and skel
     None,
   )
   adopt_mesh_morph_targets(plain, empty_morph)
-  let _ = shadow_expand_morph_bounds(plain, bmin, bmax)
+  let _ = shadow_morph_provider_bounds(plain, Some((bmin, bmax)))
   let neg_morph = create_morph_targets(
     engine,
     [
@@ -1316,25 +1318,29 @@ test "coverage: shadow bounds expanded negative weights, empty geometry and skel
   )
   let neg_mesh = create_box(engine)
   adopt_mesh_morph_targets(neg_mesh, neg_morph)
-  let (lo, hi) = shadow_expand_morph_bounds(neg_mesh, bmin, bmax)
+  let (lo, hi) = shadow_morph_provider_bounds(neg_mesh, Some((bmin, bmax))).unwrap_or(
+    (bmin, bmax),
+  )
   assert_true(lo.0 < bmin.0 || hi.0 > bmax.0)
   // No skeleton and skeleton loop branches.
-  let _ = shadow_expand_skeleton_bounds(plain, bmin, bmax)
+  let _ = shadow_skeleton_provider_bounds(plain, Some((bmin, bmax)))
   let bone = FixedArray::make(16, 0.0)
   for i in 0..<4 {
     bone[i * 4 + i] = 1.0
   }
   let sk_mesh = create_box(engine)
   adopt_mesh_skeleton(sk_mesh, cvg_skeleton(engine, 2, bone, false))
-  let _ = shadow_expand_skeleton_bounds(sk_mesh, bmin, bmax)
+  let _ = shadow_skeleton_provider_bounds(sk_mesh, Some((bmin, bmax)))
   let empty_sk = create_box(engine)
   adopt_mesh_skeleton(
     empty_sk,
     cvg_skeleton(engine, 0, FixedArray::make(0, 0.0), false),
   )
-  let (fmin, fmax) = shadow_expand_skeleton_bounds(empty_sk, bmin, bmax)
-  assert_eq(fmin.0, bmin.0)
-  assert_eq(fmax.0, bmax.0)
+  let (fmin, fmax) = shadow_local_bounds_expanded(empty_sk, false, true)
+  assert_eq(fmin.0, empty_sk.bound_min.unwrap().0)
+  assert_eq(fmax.0, empty_sk.bound_max.unwrap().0)
+  let (pmin, _) = shadow_local_bounds_expanded(plain, false, true)
+  assert_eq(pmin.0, plain.bound_min.unwrap().0)
   release_morph_targets(empty_morph)
   release_morph_targets(neg_morph)
   dispose_mesh_gpu(plain)
@@ -1416,7 +1422,7 @@ test "coverage: gltf blending helper branches" {
     g.weight = w
     g
   }
-  let manager = create_animation_manager()
+  let manager = s8_blend_manager()
   enable_animation_blending(manager)
   // Two weighted rotation groups sum to weight 1 (normalize branch).
   let ga = mk_group(0.5, [Some(target), Some(target), Some(target)], [])
@@ -1424,7 +1430,9 @@ test "coverage: gltf blending helper branches" {
   try! add_animation_group(manager, ga)
   try! add_animation_group(manager, gb)
   try! update_animation_manager(manager, 100.0)
-  assert_true((node.rotation_quaternion().w() - 1.0).abs() < 1.0e-5)
+  assert_true(
+    (manager.gltf_blend_scratch.targets[0].trs[6] - 1.0).abs() < 1.0e-5,
+  )
   // Two clips sharing one node array accumulate rotation and sum to 1.
   let shared_groups = create_animation_groups(GltfAnimationData::{
     clips: [clip_rot, clip_rot],
@@ -1440,14 +1448,14 @@ test "coverage: gltf blending helper branches" {
       assert_true(physical_equal(a.nodes, b.nodes))
     _ => assert_true(false)
   }
-  let ms = create_animation_manager()
+  let ms = s8_blend_manager()
   enable_animation_blending(ms)
   for g in shared_groups {
     g.weight = 0.5
     try! add_animation_group(ms, g)
   }
   try! update_animation_manager(ms, 100.0)
-  assert_true((node.rotation_quaternion().w() - 1.0).abs() < 1.0e-4)
+  assert_true((ms.gltf_blend_scratch.targets[0].trs[6] - 1.0).abs() < 1.0e-4)
   // Additive defaults and owner-manager auto enable.
   let m2 = create_animation_manager()
   let additive = mk_group(1.0, [None, None, None], [])
@@ -1696,10 +1704,9 @@ test "coverage: remaining branch points in evaluate, builtins, group, mixer, ble
   }
   let sb_mesh = create_box(engine)
   adopt_mesh_morph_targets(sb_mesh, short)
-  let _ = shadow_expand_morph_bounds(
+  let _ = shadow_morph_provider_bounds(
     sb_mesh,
-    (-1.0, -1.0, -1.0),
-    (1.0, 1.0, 1.0),
+    Some(((-1.0, -1.0, -1.0), (1.0, 1.0, 1.0))),
   )
   // Property mixer quaternion sign flipping.
   let pm = create_animation_manager()

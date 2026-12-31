@@ -25,7 +25,7 @@ Division of labour:
 - **moonbaby (this skill)** → MoonBit API names, build/test/debug commands, pitfalls.
 - `docs/parity.md` → which upstream symbols are already ported / deferred.
 
-## Current status: stage S7 (non-CSM shadows + GPU picking + core lifecycle)
+## Current status: stage S8 (animation core + skeleton/morph + deformed shadows/picking)
 
 S0–S3 are closed and accepted; S4 (PBR direct lighting + WGSL composer), S5 (environment/IBL, HDR/.env skyboxes, Standard cube reflection, KTX/KTX2 2D main-thread loaders), S6 (glTF/GLB static loading, common extensions, AssetContainer/shared geometry, full non-culling thin instances) and S7 (non-CSM shadows, GPU picking, core lifecycle) pass all automated gates and are pending human acceptance. Packages:
 
@@ -97,7 +97,7 @@ node --test tools/webgpu_generator_test.mjs   # generator / signature gate tests
 node --test tools/error_messages_generator_test.mjs && node tools/gen_error_messages.mjs   # error table generator
 node --test tools/shader_golden_generator_test.mjs && node tools/gen_shader_goldens.mjs   # shader/UBO golden generator
 tools/smoke_chrome.sh        # headless Chrome (WebGPU/SwiftShader) demo/00-smoke DOM check
-tools/check_demo.sh          # headless Chrome: 01–06 (including all 04/05/06 modes); pass a demo name for one
+tools/check_demo.sh          # headless Chrome: 01–07 (including all 04/05/06/07 modes); pass a demo name for one
 tools/ci.sh                  # all gates including smoke and check_demo
 tools/build_demo_site.sh && python3 -m http.server -d _site 8080
 ```
@@ -137,3 +137,5 @@ Consumer setup: `moon add andares/moonbaby`, `preferred_target = "js"`, and in `
 ## S8 animation
 
 Use `create_animation_groups` / `AnimationManager` (`web.start_animation_manager` for rAF), `create_property_animation_clip` + typed `PropertyAnimationTarget`, `create_morph_targets`, `enable_standard_skeleton`, `enable_skeleton_shadows` / `enable_morph_target_shadows`, and `compute_deformed_position_to_ref`. Texture/morph data stay on `core`; picking/shadow APIs live in their packages. VAT, `KHR_animation_pointer`, manual bone control (`enableBoneControl`) and glTF morph-weight mixing are not part of S8.
+
+Key S8 parity rules (pinned 1.48.0): only clip 0 auto-plays in `create_animation_groups`; `go_to_frame(group, frame, engine?)` seeks, pauses and evaluates immediately (`DIV-189`). Weighted glTF mixing (`enable_animation_blending`) needs `manager.engine` (else `MoonbabyError` LiteError 41/42) and writes bone matrices only; property mixing needs `enable_property_animation_blending`, masks property tracks via empty `_targetName` (`""`) and throws LiteError 43 on mixed stride for one property. Standard materials skin only after process-wide `enable_standard_skeleton()` (late opt-in switches variant automatically via `variant_key`; Standard live skeleton × thin is rejected at mutation entry points). Dynamic shadow bounds use upstream per-bone influenced-vertex boxes and morph delta AABBs; enable `enable_skeleton_shadows`/`enable_morph_target_shadows` on casters or set `force_refresh_every_frame`. Malformed animation sampler/channel arity, CUBICSPLINE layout or non-monotonic input fails `load_gltf` with `GltfError` and rolls back (`DIV-188`).

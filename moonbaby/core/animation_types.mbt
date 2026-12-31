@@ -363,19 +363,34 @@ pub struct AnimationController {
   excluded_node_indices : Array[Int32]
   node_names : Array[String?]
   skeleton_bindings : Array[SkeletonBinding]
+  all_skeletons : Array[SkeletonBinding]
+  skeleton_ibms : Array[FixedArray[Double]]
   morph_bindings : Array[MorphBinding]
+  node_trs_nodes : Array[Int32]
+  node_trs_mask : Array[Int32]
+  morph_node_indices : Array[Int32]
+  morph_node_tc : Array[Int32]
+  morph_node_bindings : Array[Array[Int32]]
+  morph_steps : Array[(Int32, Int32)]
   trs : FixedArray[Double]
   local_matrices : FixedArray[Double]
   world_matrices : FixedArray[Double]
+  topo_order : Array[Int32]
   has_trs_channel : Array[Bool]
   start_time : Double
   mut time : Double
   mut playing : Bool
   mut speed_ratio : Double
   mut looping : Bool
+  priv mut scratch_morph : FixedArray[Double]
+  priv scratch_sample : FixedArray[Double]
+  priv bone_tmp_a : FixedArray[Double]
+  priv bone_tmp_b : FixedArray[Double]
+  priv root_transform : FixedArray[Double]
+  priv uploaded_scratch : Array[SkeletonData]
   priv mut cached_mask : AnimationGroupMask?
   priv mut mask_active : Bool
-  priv mut mask_node_skip : Array[Bool]
+  priv mask_node_skip : Array[Bool]
 }
 
 ///|

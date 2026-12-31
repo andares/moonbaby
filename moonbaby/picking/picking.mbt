@@ -54,6 +54,8 @@ pub fn create_gpu_picker(scene : @core.SceneContext) -> GpuPicker {
     regular_layout: None,
     thin_layout: None,
     deform_layouts: Map([]),
+    deform_empty_layout: None,
+    deform_empty_bg: None,
     scene_ubo: None,
     scene_bg: None,
     pipelines: [],
@@ -259,70 +261,54 @@ fn ensure_detail_target(picker : GpuPicker, targets : PickTargets) -> Unit {
 }
 
 ///|
+fn deform_bgl_entries(
+  morph : Bool,
+  skeleton : Bool,
+) -> Array[@gpu.BindGroupLayoutEntry] {
+  let entries : Array[@gpu.BindGroupLayoutEntry] = []
+  if skeleton {
+    entries.push(@gpu.BindGroupLayoutEntry::{
+      binding: entries.length(),
+      visibility: @gpu.SHADER_STAGE_VERTEX,
+      resource: @gpu.BindGroupLayoutEntryResource::Texture(@gpu.TextureBindingLayout::{
+        sample_type: @gpu.TextureSampleType::UnfilterableFloat,
+        view_dimension: @gpu.TextureViewDimension::D2D,
+        multisampled: false,
+      }),
+    })
+  }
+  if morph {
+    for _ in 0..<2 {
+      entries.push(@gpu.BindGroupLayoutEntry::{
+        binding: entries.length(),
+        visibility: @gpu.SHADER_STAGE_VERTEX,
+        resource: @gpu.BindGroupLayoutEntryResource::Buffer(@gpu.BufferBindingLayout::{
+          type_: @gpu.BufferBindingType::ReadOnlyStorage,
+          has_dynamic_offset: false,
+          min_binding_size: 0L,
+        }),
+      })
+    }
+  }
+  entries
+}
+
+///|
 fn picker_deform_layout(
   picker : GpuPicker,
-  thin : Bool,
   morph : Bool,
   skeleton : Bool,
 ) -> @gpu.BindGroupLayout {
-  let key = (if thin { "ti" } else { "reg" }) +
-    (if morph { ":m" } else { "" }) +
-    (if skeleton { ":s" } else { "" })
+  let key = (if skeleton { "s" } else { "" }) + (if morph { "m" } else { "" })
   match picker.deform_layouts.get(key) {
     Some(layout) => layout
     None => {
       let device = picker.scene.surface.engine.device
-      let entries : Array[@gpu.BindGroupLayoutEntry] = [
-        @gpu.BindGroupLayoutEntry::{
-          binding: 0,
-          visibility: @gpu.SHADER_STAGE_VERTEX | @gpu.SHADER_STAGE_FRAGMENT,
-          resource: @gpu.BindGroupLayoutEntryResource::Buffer(
-            @gpu.BufferBindingLayout::default(),
-          ),
-        },
-      ]
-      let mut binding = 1
-      if thin {
-        entries.push(@gpu.BindGroupLayoutEntry::{
-          binding,
-          visibility: @gpu.SHADER_STAGE_VERTEX,
-          resource: @gpu.BindGroupLayoutEntryResource::Buffer(@gpu.BufferBindingLayout::{
-            type_: @gpu.BufferBindingType::ReadOnlyStorage,
-            has_dynamic_offset: false,
-            min_binding_size: 0L,
-          }),
-        })
-        binding += 1
-      }
-      if morph {
-        for _ in 0..<2 {
-          entries.push(@gpu.BindGroupLayoutEntry::{
-            binding,
-            visibility: @gpu.SHADER_STAGE_VERTEX,
-            resource: @gpu.BindGroupLayoutEntryResource::Buffer(@gpu.BufferBindingLayout::{
-              type_: @gpu.BufferBindingType::ReadOnlyStorage,
-              has_dynamic_offset: false,
-              min_binding_size: 0L,
-            }),
-          })
-          binding += 1
-        }
-      }
-      if skeleton {
-        entries.push(@gpu.BindGroupLayoutEntry::{
-          binding,
-          visibility: @gpu.SHADER_STAGE_VERTEX,
-          resource: @gpu.BindGroupLayoutEntryResource::Texture(@gpu.TextureBindingLayout::{
-            sample_type: @gpu.TextureSampleType::UnfilterableFloat,
-            view_dimension: @gpu.TextureViewDimension::D2D,
-            multisampled: false,
-          }),
-        })
-        binding += 1
-      }
-      let _ = binding
       let layout = device.create_bind_group_layout(
-        @gpu.BindGroupLayoutDescriptor::new(entries, label="pick-deform-" + key),
+        @gpu.BindGroupLayoutDescriptor::new(
+          deform_bgl_entries(morph, skeleton),
+          label="pick-deform-" + key,
+        ),
       )
       picker.deform_layouts.set(key, layout)
       layout
@@ -331,52 +317,37 @@ fn picker_deform_layout(
 }
 
 ///|
-fn picker_pipeline(
-  picker : GpuPicker,
-  thin : Bool,
-  detailed : Bool,
-  stride : Int64,
-  offset : Int64,
-  morph : Bool,
-  skeleton : Bool,
-  has8 : Bool,
-) -> @gpu.RenderPipeline {
-  let key = (if thin { "ti" } else { "reg" }) +
-    (if detailed { ":d" } else { ":b" }) +
-    ":" +
-    stride.to_string() +
-    ":" +
-    offset.to_string() +
-    (if morph { ":m" } else { "" }) +
-    (if skeleton { ":s" } else { "" }) +
-    (if has8 { ":8" } else { "" })
-  for entry in picker.pipelines {
-    if entry.0 == key {
-      return entry.1
+/// Cached empty group(2) layout and bind group for group(3) deform pipelines
+/// (upstream `deform-picking-projection.ts` emptyBGL/emptyBG).
+fn picker_ensure_deform_empty(picker : GpuPicker) -> Unit {
+  match picker.deform_empty_layout {
+    Some(_) => ()
+    None => {
+      let device = picker.scene.surface.engine.device
+      let layout = device.create_bind_group_layout(
+        @gpu.BindGroupLayoutDescriptor::new(
+          [],
+          label="picking-deform-empty-bgl",
+        ),
+      )
+      let bg = device.create_bind_group(@gpu.BindGroupDescriptor::{
+        label: "picking-deform-empty-bg",
+        layout,
+        entries: [],
+      })
+      picker.deform_empty_layout = Some(layout)
+      picker.deform_empty_bg = Some(bg)
     }
   }
-  let device = picker.scene.surface.engine.device
-  let source = if !morph && !skeleton {
-    picking_shader_source(thin, detailed)
-  } else {
-    picking_shader_source_features(thin, detailed, morph, skeleton, has8)
-  }
-  let shader_mod = device.create_shader_module(
-    @gpu.ShaderModuleDescriptor::new(source, label="picking-" + key),
-  )
-  let mesh_layout = if morph || skeleton {
-    picker_deform_layout(picker, thin, morph, skeleton)
-  } else if thin {
-    picker.thin_layout.unwrap()
-  } else {
-    picker.regular_layout.unwrap()
-  }
-  let layout = device.create_pipeline_layout(
-    @gpu.PipelineLayoutDescriptor::new(
-      [Some(picker.scene_layout.unwrap()), Some(mesh_layout)],
-      label="picking-layout-" + key,
-    ),
-  )
+}
+
+///|
+fn picking_vertex_layouts(
+  stride : Int64,
+  offset : Int64,
+  skeleton : Bool,
+  has8 : Bool,
+) -> Array[@gpu.VertexBufferLayout?] {
   let vertex_layouts : Array[@gpu.VertexBufferLayout?] = [
     Some(@gpu.VertexBufferLayout::{
       array_stride: stride,
@@ -446,6 +417,67 @@ fn picker_pipeline(
       )
     }
   }
+  vertex_layouts
+}
+
+///|
+fn picker_pipeline(
+  picker : GpuPicker,
+  thin : Bool,
+  detailed : Bool,
+  stride : Int64,
+  offset : Int64,
+  morph : Bool,
+  skeleton : Bool,
+  has8 : Bool,
+) -> @gpu.RenderPipeline {
+  let key = (if thin { "ti" } else { "reg" }) +
+    (if detailed { ":d" } else { ":b" }) +
+    ":" +
+    stride.to_string() +
+    ":" +
+    offset.to_string() +
+    (if morph { ":m" } else { "" }) +
+    (if skeleton { ":s" } else { "" }) +
+    (if has8 { ":8" } else { "" })
+  for entry in picker.pipelines {
+    if entry.0 == key {
+      return entry.1
+    }
+  }
+  let device = picker.scene.surface.engine.device
+  let has_deform = morph || skeleton
+  let source = if !has_deform {
+    picking_shader_source(thin, detailed)
+  } else {
+    picking_deform_shader_source(thin, detailed, morph, skeleton, has8)
+  }
+  let shader_mod = device.create_shader_module(
+    @gpu.ShaderModuleDescriptor::new(source, label="picking-" + key),
+  )
+  let mesh_layout = if thin {
+    picker.thin_layout.unwrap()
+  } else {
+    picker.regular_layout.unwrap()
+  }
+  let pipeline_bgls : Array[@gpu.BindGroupLayout?] = if has_deform {
+    picker_ensure_deform_empty(picker)
+    [
+      Some(picker.scene_layout.unwrap()),
+      Some(mesh_layout),
+      picker.deform_empty_layout,
+      Some(picker_deform_layout(picker, morph, skeleton)),
+    ]
+  } else {
+    [Some(picker.scene_layout.unwrap()), Some(mesh_layout)]
+  }
+  let layout = device.create_pipeline_layout(
+    @gpu.PipelineLayoutDescriptor::new(
+      pipeline_bgls,
+      label="picking-layout-" + key,
+    ),
+  )
+  let vertex_layouts = picking_vertex_layouts(stride, offset, skeleton, has8)
   let targets : Array[@gpu.ColorTargetState?] = [
     Some(@gpu.ColorTargetState::{
       format: @gpu.TextureFormat::Rgba8Unorm,
@@ -1069,65 +1101,65 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
         resource: @gpu.BindingResource::Buffer(@gpu.BufferBinding::new(ubo)),
       },
     ]
-    let mut next_binding = 1
     if range.thin {
       let mat_buffer = @core.ensure_thin_instance_gpu(mesh).unwrap()
       bg_entries.push(@gpu.BindGroupEntry::{
-        binding: next_binding,
+        binding: 1,
         resource: @gpu.BindingResource::Buffer(
           @gpu.BufferBinding::new(mat_buffer),
         ),
       })
-      next_binding += 1
     }
-    if has_morph {
-      let morph = mesh.morph_targets.unwrap()
-      bg_entries.push(@gpu.BindGroupEntry::{
-        binding: next_binding,
-        resource: @gpu.BindingResource::Buffer(
-          @gpu.BufferBinding::new(morph.deltas_buffer),
-        ),
-      })
-      next_binding += 1
-      bg_entries.push(@gpu.BindGroupEntry::{
-        binding: next_binding,
-        resource: @gpu.BindingResource::Buffer(
-          @gpu.BufferBinding::new(morph.weights_buffer),
-        ),
-      })
-      next_binding += 1
-    }
-    if has_skeleton {
-      let skeleton = mesh.skeleton.unwrap()
-      let bone_view = skeleton.bone_texture.create_view()
-      temp_views.push(bone_view)
-      bg_entries.push(@gpu.BindGroupEntry::{
-        binding: next_binding,
-        resource: @gpu.BindingResource::TextureView(bone_view),
-      })
-      next_binding += 1
-    }
-    let mesh_layout = if has_morph || has_skeleton {
-      picker_deform_layout(picker, range.thin, has_morph, has_skeleton)
-    } else if range.thin {
+    let mesh_layout = if range.thin {
       picker.thin_layout.unwrap()
     } else {
       picker.regular_layout.unwrap()
     }
-    let bg_label = if range.thin && !has_morph && !has_skeleton {
-      "pick-ti-mesh-bg"
-    } else {
-      "pick-mesh-bg"
-    }
+    let bg_label = if range.thin { "pick-ti-mesh-bg" } else { "pick-mesh-bg" }
     let mesh_bg = device.create_bind_group(@gpu.BindGroupDescriptor::{
       label: bg_label,
       layout: mesh_layout,
       entries: bg_entries,
     })
-    let _ = next_binding
     pass.set_pipeline(pipeline)
     pass.set_bind_group(0, Some(picker.scene_bg.unwrap()))
     pass.set_bind_group(1, Some(mesh_bg))
+    if has_morph || has_skeleton {
+      picker_ensure_deform_empty(picker)
+      pass.set_bind_group(2, picker.deform_empty_bg)
+      let deform_entries : Array[@gpu.BindGroupEntry] = []
+      if has_skeleton {
+        let skeleton = mesh.skeleton.unwrap()
+        let bone_view = skeleton.bone_texture.create_view()
+        temp_views.push(bone_view)
+        deform_entries.push(@gpu.BindGroupEntry::{
+          binding: deform_entries.length(),
+          resource: @gpu.BindingResource::TextureView(bone_view),
+        })
+      }
+      if has_morph {
+        let morph = mesh.morph_targets.unwrap()
+        deform_entries.push(@gpu.BindGroupEntry::{
+          binding: deform_entries.length(),
+          resource: @gpu.BindingResource::Buffer(
+            @gpu.BufferBinding::new(morph.deltas_buffer),
+          ),
+        })
+        deform_entries.push(@gpu.BindGroupEntry::{
+          binding: deform_entries.length(),
+          resource: @gpu.BindingResource::Buffer(
+            @gpu.BufferBinding::new(morph.weights_buffer),
+          ),
+        })
+      }
+      let deform_bg = device.create_bind_group(@gpu.BindGroupDescriptor::{
+        label: "picking-deform-bg",
+        layout: picker_deform_layout(picker, has_morph, has_skeleton),
+        entries: deform_entries,
+      })
+      pass.set_bind_group(3, Some(deform_bg))
+      deform_bg.release()
+    }
     pass.set_vertex_buffer(0, Some(mesh.gpu.positions))
     if has_skeleton {
       let skeleton = mesh.skeleton.unwrap()
@@ -1425,116 +1457,15 @@ fn pick_snapshot_deformed_position(
     Some(p) => p
     None => return false
   }
-  if vertex_index < 0 || vertex_index * 3 + 2 >= positions.length() {
-    return false
-  }
-  let mut x = positions[vertex_index * 3]
-  let mut y = positions[vertex_index * 3 + 1]
-  let mut z = positions[vertex_index * 3 + 2]
-  match (range.morph_snapshot, range.morph_weights_snapshot) {
-    (Some(morph), Some(weights)) =>
-      for t = 0; t < morph.targets.length() && t < weights.length(); t = t + 1 {
-        let target = morph.targets[t]
-        let o = vertex_index * 3
-        if o + 2 < target.positions.length() {
-          x = x + weights[t] * target.positions[o]
-          y = y + weights[t] * target.positions[o + 1]
-          z = z + weights[t] * target.positions[o + 2]
-        }
-      }
-    _ => ()
-  }
-  match (range.skeleton_snapshot, range.bone_snapshot) {
-    (Some(skeleton), Some(bones)) => {
-      let mut ox = 0.0
-      let mut oy = 0.0
-      let mut oz = 0.0
-      for i = 0; i < 4; i = i + 1 {
-        let idx = vertex_index * 4 + i
-        if idx < skeleton.joints.length() && idx < skeleton.weights.length() {
-          let joint = skeleton.joints[idx]
-          if joint >= 0 && joint < skeleton.bone_count {
-            let base = joint * 16
-            if base + 16 <= bones.length() {
-              let w = skeleton.weights[idx]
-              ox = ox +
-                w *
-                (
-                  bones[base] * x +
-                  bones[base + 4] * y +
-                  bones[base + 8] * z +
-                  bones[base + 12]
-                )
-              oy = oy +
-                w *
-                (
-                  bones[base + 1] * x +
-                  bones[base + 5] * y +
-                  bones[base + 9] * z +
-                  bones[base + 13]
-                )
-              oz = oz +
-                w *
-                (
-                  bones[base + 2] * x +
-                  bones[base + 6] * y +
-                  bones[base + 10] * z +
-                  bones[base + 14]
-                )
-            }
-          }
-        }
-      }
-      match (skeleton.joints1, skeleton.weights1) {
-        (Some(joints1), Some(weights1)) =>
-          for i = 0; i < 4; i = i + 1 {
-            let idx = vertex_index * 4 + i
-            if idx < joints1.length() && idx < weights1.length() {
-              let joint = joints1[idx]
-              if joint >= 0 && joint < skeleton.bone_count {
-                let base = joint * 16
-                if base + 16 <= bones.length() {
-                  let w = weights1[idx]
-                  ox = ox +
-                    w *
-                    (
-                      bones[base] * x +
-                      bones[base + 4] * y +
-                      bones[base + 8] * z +
-                      bones[base + 12]
-                    )
-                  oy = oy +
-                    w *
-                    (
-                      bones[base + 1] * x +
-                      bones[base + 5] * y +
-                      bones[base + 9] * z +
-                      bones[base + 13]
-                    )
-                  oz = oz +
-                    w *
-                    (
-                      bones[base + 2] * x +
-                      bones[base + 6] * y +
-                      bones[base + 10] * z +
-                      bones[base + 14]
-                    )
-                }
-              }
-            }
-          }
-        _ => ()
-      }
-      x = ox
-      y = oy
-      z = oz
-    }
-    _ => ()
-  }
-  out[0] = x
-  out[1] = y
-  out[2] = z
-  true
+  @core.compute_deformed_parts_to_ref(
+    positions,
+    vertex_index,
+    range.morph_snapshot,
+    range.morph_weights_snapshot,
+    range.skeleton_snapshot,
+    range.bone_snapshot,
+    out,
+  )
 }
 
 ///|
@@ -1549,6 +1480,15 @@ fn resolve_detailed_info(
     Some(b) => b
     None => return
   }
+  resolve_detailed_from_bytes(range, detail_bytes, info)
+}
+
+///|
+fn resolve_detailed_from_bytes(
+  range : PickRange,
+  detail_bytes : Bytes,
+  info : PickingInfo,
+) -> Unit {
   if detail_bytes.length() < 16 {
     return
   }
@@ -1915,6 +1855,18 @@ fn release_picker_resources(picker : GpuPicker) -> Unit {
     Some(l) => l.release()
     None => ()
   }
+  match picker.deform_empty_bg {
+    Some(bg) => bg.release()
+    None => ()
+  }
+  match picker.deform_empty_layout {
+    Some(l) => l.release()
+    None => ()
+  }
+  for _, layout in picker.deform_layouts {
+    layout.release()
+  }
+  picker.deform_layouts.clear()
   child_pipelines(picker)
 }
 
@@ -1929,6 +1881,8 @@ fn child_pipelines(picker : GpuPicker) -> Unit {
   picker.scene_layout = None
   picker.regular_layout = None
   picker.thin_layout = None
+  picker.deform_empty_bg = None
+  picker.deform_empty_layout = None
 }
 
 ///|

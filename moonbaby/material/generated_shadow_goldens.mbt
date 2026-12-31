@@ -236,4 +236,68 @@ pub let shadow_goldens : Array[ShadowGolden] = [
     numbers: [],
     text: "struct a{viewProjection:mat4x4<f32>,view:mat4x4<f32>,vEyePosition:vec4<f32>,envRotationY:f32,_envPad0:f32,_envPad1:f32,_envPad2:f32,vSphericalL00:vec4<f32>,vSphericalL1_1:vec4<f32>,vSphericalL10:vec4<f32>,vSphericalL11:vec4<f32>,vSphericalL2_2:vec4<f32>,vSphericalL2_1:vec4<f32>,vSphericalL20:vec4<f32>,vSphericalL21:vec4<f32>,vSphericalL22:vec4<f32>,vImageInfos:vec4<f32>,vFogInfos:vec4<f32>,vFogColor:vec4<f32>,clipPlane:vec4<f32>}@group(0) @binding(0) var<uniform> scene:a; struct LightEntry{vLightData:vec4<f32>,vLightDiffuse:vec4<f32>,vLightSpecular:vec4<f32>,vLightDirection:vec4<f32>};struct lightsUniforms{count:u32,_p0:u32,_p1:u32,_p2:u32,lights:array<LightEntry,16>};@group(0)@binding(1)var<uniform>lights:lightsUniforms; struct matUniforms{dc:vec4<f32>,sc:vec4<f32>,ec:vec3<f32>,bs:f32,ac:vec3<f32>,tl:f32,ambTexLvl:f32,lmLvl:f32,opLvl:f32,aCut:f32,rLvl:f32,rCm:f32,_0:f32,_1:f32,};  struct MeshUniforms{world: mat4x4<f32>,\nlc: u32,\nli: array<vec4<u32>, 4>,}@group(1)@binding(0)var<uniform>mesh:MeshUniforms;fn mli(i:u32)->u32{return mesh.li[i/4u][i%4u];} fn computeLighting(viewDir:vec3<f32>,N:vec3<f32>,L:LightEntry,g:f32,P:vec3<f32>)->array<vec3<f32>,2>{ var lv:vec3<f32>;var a:f32=1.0;let t=u32(L.vLightData.w);if(t==3u){let nl=0.5+0.5*dot(N,normalize(L.vLightData.xyz));let diff=mix(L.vLightDirection.xyz,L.vLightDiffuse.rgb,nl);let h=normalize(viewDir+normalize(L.vLightData.xyz));var s=pow(max(0.0,dot(N,h)),max(1.0,g));return array<vec3<f32>,2>(diff,s*L.vLightSpecular.rgb);}if(t==1u){lv=normalize(-L.vLightData.xyz);}else{let d=L.vLightData.xyz-P;a=max(0.0,1.0-length(d)/L.vLightDiffuse.a);lv=normalize(d);if(t==2u){let c=max(0.0,dot(L.vLightDirection.xyz,-lv));if(c>=L.vLightDirection.w){a*=max(0.0,pow(c,L.vLightSpecular.a));}else{a=0.0;}}}let nl=max(0.0,dot(N,lv));let diff=nl*L.vLightDiffuse.rgb*a;let h=normalize(viewDir+lv);var s=max(0.0,dot(N,h));s=pow(s,max(1.0,g));return array<vec3<f32>,2>(diff,s*L.vLightSpecular.rgb*a);}  @group(1)@binding(1)var<uniform> mat:matUniforms;\n@group(1)@binding(2)var dT:texture_2d<f32>;\n@group(1)@binding(3)var dS:sampler; struct FragmentInput{@builtin(position)clipPos:vec4f,@location(0)vp:vec3<f32>,\n@location(1)vn:vec3<f32>,\n@location(2)vu:vec2<f32>,} @fragment fn main(input:FragmentInput){  let viewDirectionW=normalize(scene.vEyePosition.xyz-input.vp); var normalW=normalize(input.vn);  var alpha=mat.dc.a; let _ds=textureSample(dT,dS,input.vu);if(_ds.a<mat.aCut){discard;}var baseColor=_ds.rgb*mat.tl; let diffuseColor=mat.dc.rgb; var emissiveContrib=mat.ec; var specularColor=mat.sc.rgb; let _sp=vec2u(input.clipPos.xy);let _s1=(((_sp.x&1u)|((_sp.y&1u)<<1u))+1u)&3u;let _s2=((((_sp.x>>1u)&1u)+(_sp.y&2u))+1u)&3u;let _s4=((((_sp.x>>2u)&1u)+((_sp.y>>1u)&2u))+1u)&3u;if(f32(_s1*16u+_s2*4u+_s4)>=alpha*_ds.a*64.0){discard;} return;}",
   },
+  {
+    id: "std_caster_morph_nc_vertex",
+    numbers: [],
+    text: "struct a{viewProjection:mat4x4<f32>,view:mat4x4<f32>,vEyePosition:vec4<f32>,envRotationY:f32,_envPad0:f32,_envPad1:f32,_envPad2:f32,vSphericalL00:vec4<f32>,vSphericalL1_1:vec4<f32>,vSphericalL10:vec4<f32>,vSphericalL11:vec4<f32>,vSphericalL2_2:vec4<f32>,vSphericalL2_1:vec4<f32>,vSphericalL20:vec4<f32>,vSphericalL21:vec4<f32>,vSphericalL22:vec4<f32>,vImageInfos:vec4<f32>,vFogInfos:vec4<f32>,vFogColor:vec4<f32>,clipPlane:vec4<f32>}@group(0) @binding(0) var<uniform> scene:a; struct MeshUniforms{world: mat4x4<f32>,\nlc: u32,\nli: array<vec4<u32>, 4>,}@group(1)@binding(0)var<uniform>mesh:MeshUniforms; struct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,} @group(1)@binding(1)var<storage,read> morphDeltas:morphDeltasUniforms;\n@group(1)@binding(2)var<storage,read> morph:morphUniforms; struct VertexOutput{@builtin(position)clipPos:vec4f,@location(0)vp:vec3<f32>,\n@location(1)vn:vec3<f32>,}@vertex fn main( @builtin(vertex_index)vertexIndex:u32,\n@location(0)position:vec3<f32>,\n@location(1)normal:vec3<f32>,)->VertexOutput{var out:VertexOutput; var morphedPos=position;var morphedNorm=normal;for(var i=0u;i<morph.count;i=i+1u){let w=morph.weights[i];let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+w*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);morphedNorm=morphedNorm+w*vec3<f32>(morphDeltas.d[b+3u],morphDeltas.d[b+4u],morphDeltas.d[b+5u]);}var finalWorld=mesh.world; let worldPos4=finalWorld*vec4<f32>(morphedPos,1.0);out.vp=worldPos4.xyz;let normalWorld=mat3x3<f32>(finalWorld[0].xyz,finalWorld[1].xyz,finalWorld[2].xyz);out.vn=normalize(normalWorld* morphedNorm);out.clipPos=scene.viewProjection*worldPos4;  return out;}",
+  },
+  {
+    id: "pbr_caster_sk8_nc_vertex",
+    numbers: [],
+    text: "struct a{viewProjection:mat4x4<f32>,view:mat4x4<f32>,vEyePosition:vec4<f32>,envRotationY:f32,_envPad0:f32,_envPad1:f32,_envPad2:f32,vSphericalL00:vec4<f32>,vSphericalL1_1:vec4<f32>,vSphericalL10:vec4<f32>,vSphericalL11:vec4<f32>,vSphericalL2_2:vec4<f32>,vSphericalL2_1:vec4<f32>,vSphericalL20:vec4<f32>,vSphericalL21:vec4<f32>,vSphericalL22:vec4<f32>,vImageInfos:vec4<f32>,vFogInfos:vec4<f32>,vFogColor:vec4<f32>,clipPlane:vec4<f32>}@group(0) @binding(0) var<uniform> scene:a; struct MeshUniforms{world: mat4x4<f32>,\nlc: u32,\nli: array<vec4<u32>, 4>,}@group(1)@binding(0)var<uniform>mesh:MeshUniforms; fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);} @group(1)@binding(2)var boneSampler:texture_2d<f32>; struct VertexOutput{@builtin(position)clipPos:vec4f,@location(0)worldPos:vec3<f32>,\n@location(1)worldNormal:vec3<f32>,\n@location(2)uv:vec2<f32>,}@vertex fn main( @location(0)position:vec3<f32>,\n@location(1)normal:vec3<f32>,\n@location(2)uv:vec2<f32>,\n@location(3)joints:vec4<u32>,\n@location(4)weights:vec4<f32>,\n@location(5)joints1:vec4<u32>,\n@location(6)weights1:vec4<f32>,)->VertexOutput{var out:VertexOutput; var finalWorld=mesh.world; var influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[0]))*weights1[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[1]))*weights1[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[2]))*weights1[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[3]))*weights1[3]; finalWorld= mesh.world *influence;let worldPos4=finalWorld*vec4<f32>(position,1.0);out.worldPos=worldPos4.xyz;out.clipPos=scene.viewProjection*worldPos4;out.worldNormal=(finalWorld*vec4<f32>(normalize(normal),0.0)).xyz; out.uv=uv;return out;}",
+  },
+  {
+    id: "s8_bounds_morph_only",
+    numbers: [
+      -0.8500000014901161, -0.600000012665987, -0.4000000134110451, 0.9250000268220901,
+      0.8500000014901161, 0.5000000074505806, 0, 1, -0.9000000059604645, -0.6000000089406967,
+      -0.30000001192092896, 1.100000023841858, 0.9000000059604645, 0.8500000238418579,
+      1, 1, -1.0750000029802322, -0.9500000104308128, -0.8500000312924385, 1.1500000283122063,
+      0.8000000081956387, 0.3500000014901161, 2, 1, -1.0750000029802322, -0.9500000104308128,
+      -0.8500000312924385, 1.1500000283122063, 0.8000000081956387, 0.3500000014901161,
+      2, 0, -0.5, -0.4000000059604645, -0.30000001192092896, 0.6000000238418579,
+      0.5, 0.25, 3, 1,
+    ],
+    text: "{\"positions\":[-0.5,-0.25,0.1,0.6,-0.2,0.2,0.1,0.5,-0.3,-0.4,0.3,0.25,0.4,0.45,0.2,-0.2,-0.4,-0.1],\"boundMin\":[-2,-2,-2],\"boundMax\":[2,2,2],\"morph\":{\"count\":2,\"weights\":[0.25,-0.5],\"targets\":[{\"positions\":[0.5,0,0,-0.3,0.4,0,0,-0.2,0.6,0.1,0.1,0,0.2,-0.1,0.3,-0.4,0.2,0]},{\"positions\":[-0.4,0.1,0.2,0.2,-0.3,0,0.5,0.2,-0.1,-0.2,0.3,0.1,0.1,-0.5,0,0.3,0.1,-0.2]}]},\"morphShadows\":true,\"skeletonShadows\":false,\"steps\":[{},{\"weights\":[1,0]},{\"weights\":[-0.75,0.5]},{\"weights\":[-0.75,0.5]},{\"weights\":[0,0]}]}",
+  },
+  {
+    id: "s8_bounds_skeleton_only",
+    numbers: [
+      -1.6500000059604645, -0.75, -0.30000001192092896, 0.75, 1.199999988079071,
+      0.75, 0, 1, -1.6500000059604645, -0.75, -0.30000001192092896, 2.25, 1.199999988079071,
+      0.75, 1, 1, -1.6500000059604645, -0.75, -0.30000001192092896, 2.25, 1.199999988079071,
+      0.75, 1, 0, -1.6500000059604645, -0.75, -0.30000001192092896, 2.25, 1.199999988079071,
+      0.75, 1, 0,
+    ],
+    text: "{\"positions\":[-0.5,-0.25,0.1,0.6,-0.2,0.2,0.1,0.5,-0.3,-0.4,0.3,0.25,0.4,0.45,0.2,-0.2,-0.4,-0.1],\"boundMin\":[-2,-2,-2],\"boundMax\":[2,2,2],\"skeleton\":{\"boneCount\":4,\"joints\":[0,1,2,3,1,2,0,3,2,0,1,3,3,2,1,0,0,2,3,1,1,0,2,3],\"weights\":[0.5,0.5,0,0,1,0,0,0,0.25,0.75,0,0,0.4,0.6,0,0,0.2,0,0.8,0,0,1,0,0],\"boneMatrices\":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,-1,0,0,0,0,0,1,0,0.5,0,0,1,1,0,0,0,0,0,1,0,0,-1,0,0,0,-0.5,0,1,1,0,0,0,0,1,0,0,0,0,1,0,-1.25,0.75,0.5,1]},\"morphShadows\":false,\"skeletonShadows\":true,\"steps\":[{},{\"boneEdits\":[[28,2],[29,0.5]]},{\"boneEdits\":[[28,2],[29,0.5]]},{\"boneEdits\":[[0,0],[5,0],[1,1],[4,1]]}]}",
+  },
+  {
+    id: "s8_bounds_morph_then_skeleton",
+    numbers: [
+      -2.100000023841858, -1, -0.6000000238418579, 1.100000023841858, 1.600000023841858,
+      1, 0, 1, -2.2699999809265137, -1.3100000023841858, -0.6800000071525574, 1.1800000071525574,
+      1.7699999809265137, 1.3100000023841858, 1, 1, -2.2699999809265137, -1.3100000023841858,
+      -0.6800000071525574, 3.1600000858306885, 1.7699999809265137, 1.3100000023841858,
+      2, 1, -2.2699999809265137, -1.3100000023841858, -0.6800000071525574, 3.1600000858306885,
+      1.7699999809265137, 1.3100000023841858, 2, 0,
+    ],
+    text: "{\"positions\":[-0.5,-0.25,0.1,0.6,-0.2,0.2,0.1,0.5,-0.3,-0.4,0.3,0.25,0.4,0.45,0.2,-0.2,-0.4,-0.1],\"boundMin\":[-2,-2,-2],\"boundMax\":[2,2,2],\"morph\":{\"count\":2,\"weights\":[0.25,-0.5],\"targets\":[{\"positions\":[0.5,0,0,-0.3,0.4,0,0,-0.2,0.6,0.1,0.1,0,0.2,-0.1,0.3,-0.4,0.2,0]},{\"positions\":[-0.4,0.1,0.2,0.2,-0.3,0,0.5,0.2,-0.1,-0.2,0.3,0.1,0.1,-0.5,0,0.3,0.1,-0.2]}]},\"skeleton\":{\"boneCount\":4,\"joints\":[0,1,2,3,1,2,0,3,2,0,1,3,3,2,1,0,0,2,3,1,1,0,2,3],\"weights\":[0.5,0.5,0,0,1,0,0,0,0.25,0.75,0,0,0.4,0.6,0,0,0.2,0,0.8,0,0,1,0,0],\"boneMatrices\":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,-1,0,0,0,0,0,1,0,0.5,0,0,1,1,0,0,0,0,0,1,0,0,-1,0,0,0,-0.5,0,1,1,0,0,0,0,1,0,0,0,0,1,0,-1.25,0.75,0.5,1]},\"morphShadows\":true,\"skeletonShadows\":true,\"steps\":[{},{\"weights\":[0.8,-0.4]},{\"boneEdits\":[[12,2]]},{\"weights\":[0.8,-0.4],\"boneEdits\":[[12,2]]}]}",
+  },
+  {
+    id: "s8_bounds_fallback_no_providers",
+    numbers: [
+      -1.25, -1.5, -0.75, 1.75, 2.25, 1.125, 0, 1, -1.25, -1.5, -0.75, 1.75, 2.25,
+      1.125, 0, 0,
+    ],
+    text: "{\"positions\":[-0.5,-0.25,0.1,0.6,-0.2,0.2,0.1,0.5,-0.3,-0.4,0.3,0.25,0.4,0.45,0.2,-0.2,-0.4,-0.1],\"boundMin\":[-1.25,-1.5,-0.75],\"boundMax\":[1.75,2.25,1.125],\"morphShadows\":true,\"skeletonShadows\":true,\"steps\":[{},{}]}",
+  },
+  {
+    id: "s8_bounds_unused_bone_excluded",
+    numbers: [
+      -0.5, -0.4000000059604645, -0.30000001192092896, 0.9000000059604645, 0.6000000238418579,
+      0.25, 0, 1, -0.5, -0.4000000059604645, -0.30000001192092896, 0.9000000059604645,
+      0.6000000238418579, 0.25, 0, 0,
+    ],
+    text: "{\"positions\":[-0.5,-0.25,0.1,0.6,-0.2,0.2,0.1,0.5,-0.3,-0.4,0.3,0.25,0.4,0.45,0.2,-0.2,-0.4,-0.1],\"boundMin\":[-2,-2,-2],\"boundMax\":[2,2,2],\"skeleton\":{\"boneCount\":4,\"joints\":[0,0,0,0,1,1,1,1,0,1,0,1,1,0,1,0,0,0,0,0,1,1,1,1],\"weights\":[1,0,0,0,1,0,0,0,0.5,0.5,0,0,0.5,0.5,0,0,1,0,0,0,1,0,0,0],\"boneMatrices\":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,-1,0,0,0,0,0,1,0,0.5,0,0,1,1,0,0,0,0,0,1,0,0,-1,0,0,0,-0.5,0,1,1,0,0,0,0,1,0,0,0,0,1,0,-1.25,0.75,0.5,1]},\"morphShadows\":false,\"skeletonShadows\":true,\"steps\":[{},{\"boneEdits\":[[48,99],[52,99]]}]}",
+  },
 ]

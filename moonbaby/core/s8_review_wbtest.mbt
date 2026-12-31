@@ -422,7 +422,10 @@ test "review: weighted writeback touches only unmasked animated channels" {
   let idx = gltf_blend_get_target(targets, ctrl)
   gltf_blend_accumulate_group(group, ctrl, targets[idx], 0.0)
   gltf_blend_upload_target(create_animation_manager(), targets[idx])
-  assert_eq(node.position().x(), 0.5)
+  assert_eq(targets[idx].trs[0], 0.5)
+  assert_eq(targets[idx].trs[3], 0.0)
+  // SceneNode TRS is not written by upstream weighted uploadTarget.
+  assert_eq(node.position().x(), 0.0)
   assert_eq(node.rotation_quaternion().x(), 0.1)
   assert_eq(node.rotation_quaternion().y(), 0.2)
   assert_eq(node.scaling().x(), 4.0)
@@ -836,19 +839,31 @@ test "review: advanced property mixer branches" {
   try! set_animation_weight(q2a, 0.25)
   try! set_animation_weight(q2b, 0.75)
   try! update_animation_manager(manager, 0.0)
-  // Same mixing strategy mismatch must raise rather than emit a partial value.
-  let mismatched = try! create_property_animation_group(
+  // Upstream getTrackBucket overwrites quaternion flag without throwing, and
+  // throws upstream code 43 only when bucket arity differs on the same bucket.
+  let qflag_mismatch = try! create_property_animation_group(
     manager,
     target,
     try! review_path_clip("mix", "quat", 0.0, 4, false),
   )
-  try! set_animation_weight(mismatched, 0.5)
-  assert_true(
-    s8_raises_animation(fn() raise MoonbabyError {
-      update_animation_manager(manager, 0.0)
-    }),
+  try! set_animation_weight(qflag_mismatch, 0.5)
+  update_animation_manager(manager, 0.0)
+  stop_animation(qflag_mismatch)
+  let stride_mismatch = try! create_property_animation_group(
+    manager,
+    target,
+    try! review_path_clip("mixs", "quat", 0.0, 2, false),
   )
-  stop_animation(mismatched)
+  try! set_animation_weight(stride_mismatch, 0.5)
+  let err43 = try {
+    update_animation_manager(manager, 0.0)
+    0
+  } catch {
+    MoonbabyError::LiteError(code, _) => code
+    _ => -1
+  }
+  assert_eq(err43, 43)
+  stop_animation(stride_mismatch)
   stop_animation(qa)
   stop_animation(qpos)
   stop_animation(qneg)
@@ -866,13 +881,19 @@ test "review: advanced property mixer branches" {
   try! update_animation_manager(manager, 0.0)
   assert_eq(state_direct.val, 9.0)
 
-  // Masked target_name=None and out-of-range track index are not masked out.
+  // Property tracks have no _targetName: mask lookup uses "" per upstream.
   let mask_group = cvg_property_group(PropertyDriver([], 0.0, 1.0, 1.0), [
     { target: None, target_name: None, node_index: None, path: "x", },
   ])
   mask_group.mask = Some(create_animation_group_mask(names=["x"], mode=Include))
+  assert_true(property_track_masked_out(mask_group, 0))
+  assert_true(property_track_masked_out(mask_group, 4))
+  mask_group.mask = Some(create_animation_group_mask(names=[""], mode=Include))
   assert_false(property_track_masked_out(mask_group, 0))
-  assert_false(property_track_masked_out(mask_group, 4))
+  mask_group.mask.unwrap().disabled = true
+  assert_false(property_track_masked_out(mask_group, 0))
+  mask_group.mask = None
+  assert_false(property_track_masked_out(mask_group, 0))
 }
 
 ///|
@@ -905,4 +926,55 @@ test "review: gltf driver runs inside an active property category handler" {
   enable_property_animation_blending(manager)
   try! update_animation_manager(manager, 500.0)
   assert_eq(gltf.current_time, 0.5)
+}
+
+///|
+test "review: weighted glTF blending enforces upstream manager.engine precondition 41/42" {
+  let node = create_transform_node("weighted-no-engine")
+  let nr : &SceneNode = node
+  let mk_group = fn() -> AnimationGroup {
+    create_animation_groups(GltfAnimationData::{
+      clips: [
+        review_clip([
+          AnimationChannel::{ sampler_idx: 0, node_idx: 0, path: Translation, },
+        ]),
+      ],
+      nodes: [NodeRest::identity()],
+      node_targets: [Some(AnimationNodeTarget::new(nr))],
+      excluded_node_indices: [],
+      node_names: [Some("weighted-no-engine")],
+      skeletons: [],
+      morph_bindings: [],
+    })[0]
+  }
+  let m1 = create_animation_manager()
+  enable_animation_blending(m1)
+  let g1 = mk_group()
+  g1.weight = 0.5
+  try! add_animation_group(m1, g1)
+  let c1 = try {
+    update_animation_manager(m1, 16.0)
+    0
+  } catch {
+    MoonbabyError::LiteError(code, _) => code
+    _ => -1
+  }
+  assert_eq(c1, 41)
+  // Pure additive group reaches uploadTarget (error 42) instead of accumulate (41).
+  let m2 = create_animation_manager()
+  let g2 = mk_group()
+  try! add_animation_group(m2, g2)
+  try! set_animation_additive(g2, options=AnimationAdditiveOptions::{
+    reference_time: Some(0.0),
+    reference_frame: None,
+  })
+  enable_animation_blending(m2)
+  let c2 = try {
+    update_animation_manager(m2, 16.0)
+    0
+  } catch {
+    MoonbabyError::LiteError(code, _) => code
+    _ => -1
+  }
+  assert_eq(c2, 42)
 }

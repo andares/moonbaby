@@ -48,26 +48,20 @@ fn s8p_morph(
 
 ///|
 test "coverage: picking shader feature helpers" {
-  let inputs = picking_vertex_inputs(true, true, true)
-  assert_true(inputs.contains("@builtin(vertex_index) vertexIndex:u32"))
-  assert_true(inputs.contains("joints1:vec4<u32>"))
-  assert_true(
-    picking_vertex_inputs(false, true, false).contains("joints:vec4<u32>"),
-  )
-  assert_true(picking_morph_helpers(1).contains("@binding(1)"))
-  assert_true(picking_morph_helpers(2).contains("@binding(2)"))
-  assert_true(picking_morph_code().contains("morph.count"))
-  assert_true(picking_skeleton_helpers(3).contains("@binding(3)"))
-  assert_true(picking_skeleton_code(true).contains("joints1"))
-  assert_eq(picking_skeleton_code(false).contains("joints1"), false)
-  let base = picking_shader_source_features(false, false, false, false, false)
+  let base = picking_shader_source(false, false)
   assert_true(base.contains("var vertexPos=position;"))
-  let full = picking_shader_source_features(true, true, true, true, true)
+  assert_false(base.contains("primitive_index"))
+  let ti_detail = picking_shader_source(true, true)
+  assert_true(ti_detail.contains("primitive_index"))
+  assert_true(ti_detail.contains("tiMesh"))
+  assert_false(ti_detail.contains("boneSampler"))
+  let full = picking_deform_shader_source(true, true, true, true, true)
   assert_true(full.contains("primitive_index"))
   assert_true(full.contains("morphDeltas"))
   assert_true(full.contains("boneSampler"))
   assert_true(full.contains("joints1"))
-  let s4 = picking_shader_source_features(false, false, false, true, false)
+  assert_true(full.contains("@group(3)@binding(0)"))
+  let s4 = picking_deform_shader_source(false, false, false, true, false)
   assert_true(s4.contains("boneSampler"))
   assert_false(s4.contains("joints1"))
 }
@@ -130,7 +124,7 @@ test "coverage: deformed picker pipeline, snapshots and unsupported thin skeleto
     morph_snapshot: None,
   }
   assert_true(pick_snapshot_deformed_position(range4, 0, out))
-  let _ = picker_deform_layout(picker, false, false, true)
+  let _ = picker_deform_layout(picker, false, true)
   dispose_picker(picker)
 
   // Thin + morph picks use the thin deform layout.

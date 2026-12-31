@@ -35,6 +35,8 @@ pub struct GpuPicker {
   mut regular_layout : @gpu.BindGroupLayout?
   mut thin_layout : @gpu.BindGroupLayout?
   deform_layouts : Map[String, @gpu.BindGroupLayout]
+  mut deform_empty_layout : @gpu.BindGroupLayout?
+  mut deform_empty_bg : @gpu.BindGroup?
   mut scene_ubo : @gpu.Buffer?
   mut scene_bg : @gpu.BindGroup?
   pipelines : Array[(String, @gpu.RenderPipeline)]

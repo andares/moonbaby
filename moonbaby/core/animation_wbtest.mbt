@@ -517,7 +517,8 @@ test "gltf node clip groups, exclusion and mask" {
     ),
   )
   go_to_frame(group, 0.0)
-  assert_eq(node.position().x(), 2.5)
+  // Upstream writes currentTRS (rest) for masked-out bound nodes.
+  assert_eq(node.position().x(), 0.0)
   // Construct public binding records to keep the signature compiled and covered.
   let skeleton = SkeletonBinding::new([], [], @math.create_identity_mat4(), 0)
   let morph = MorphBinding::new(0, 0)
@@ -598,7 +599,7 @@ test "gltf weighted translation and additive reference" {
     morph_bindings: [],
   }
   let groups = create_animation_groups(data)
-  let manager = create_animation_manager()
+  let manager = s8_blend_manager()
   enable_animation_blending(manager)
   for g in groups {
     play_animation(g)
@@ -607,11 +608,13 @@ test "gltf weighted translation and additive reference" {
   set_animation_weight(groups[0], 0.25)
   set_animation_weight(groups[1], 0.75)
   try! update_animation_manager(manager, 500.0)
-  assert_true((node.position().x() - 8.75).abs() < 1.0e-4)
+  assert_true(
+    (manager.gltf_blend_scratch.targets[0].trs[0] - 8.75).abs() < 1.0e-4,
+  )
   // Additive clip adds reference-subtracted delta on top of the override.
   set_animation_weight(groups[0], 1.0)
   set_animation_weight(groups[1], 0.0)
-  let manager2 = create_animation_manager()
+  let manager2 = s8_blend_manager()
   enable_animation_blending(manager2)
   let add_group = create_animation_groups(GltfAnimationData::{
       clips: [clip_b],
@@ -630,7 +633,9 @@ test "gltf weighted translation and additive reference" {
   play_animation(add_group)
   try! add_animation_group(manager2, add_group)
   try! update_animation_manager(manager2, 500.0)
-  assert_true((node.position().x() - 5.0).abs() < 1.0e-4)
+  assert_true(
+    (manager2.gltf_blend_scratch.targets[0].trs[0] - 5.0).abs() < 1.0e-4,
+  )
   // Fade and weight validation boundaries.
   assert_true(
     try {
@@ -899,12 +904,14 @@ test "gltf weighted full TRS mask rotation additive skeleton path" {
       mode=AnimationGroupMaskMode::Include,
     ),
   )
-  let manager = create_animation_manager()
+  let manager = s8_blend_manager()
   enable_animation_blending(manager)
   set_animation_weight(g, 0.5)
   try! add_animation_group(manager, g)
   try! update_animation_manager(manager, 500.0)
-  assert_true(node.position().x() > 0.4)
+  assert_true(manager.gltf_blend_scratch.targets[0].trs[0] > 0.4)
+  // Upstream weighted uploadTarget does not write plain SceneNode TRS.
+  assert_eq(node.position().x(), 0.0)
   // Mask disabled = all channels contribute; non-loop clamps; zero weight path.
   g.mask.unwrap().disabled = true
   set_animation_weight(g, 0.0)
@@ -1621,10 +1628,11 @@ test "property weighted quaternion mask and after_write" {
   let len = (q.x() * q.x() + q.y() * q.y() + q.z() * q.z() + q.w() * q.w()).sqrt()
   assert_true((len - 1.0).abs() < 1.0e-4)
   assert_true(q.z() > 0.2)
-  // Mask excludes the second group by target name.
+  // Upstream property tracks have no _targetName, so trackMaskedOut uses "".
+  // Exclude names=[""] masks out property tracks; Exclude ["qmix"] would not.
   gb.mask = Some(
     create_animation_group_mask(
-      names=["qmix"],
+      names=[""],
       mode=AnimationGroupMaskMode::Exclude,
     ),
   )

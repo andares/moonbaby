@@ -1,5 +1,6 @@
 // Weighted / additive glTF TRS + skeleton mixing (ported from pinned
-// src/animation/weighted-gltf-mixer.ts, adapted to moonbaby value types).
+// src/animation/weighted-gltf-mixer.ts). Per-manager scratch and per-node-array
+// target buffers are allocated once and reused on every tick.
 
 ///|
 pub(all) struct AnimationAdditiveOptions {
@@ -58,18 +59,36 @@ pub fn set_animation_additive(
 ///|
 priv struct GltfBlendTarget {
   nodes : Array[NodeRest]
-  node_targets : Array[AnimationNodeTarget?]
-  excluded : Array[Int32]
   skeletons : Array[SkeletonBinding]
+  skeleton_ibms : Array[FixedArray[Double]]
   has_trs_channel : Array[Bool]
+  topo_order : Array[Int32]
   trs : FixedArray[Double]
   local_matrices : FixedArray[Double]
   world_matrices : FixedArray[Double]
   t_weight : FixedArray[Double]
   r_weight : FixedArray[Double]
   s_weight : FixedArray[Double]
+  sample : FixedArray[Double]
+  reference : FixedArray[Double]
+  delta : FixedArray[Double]
+  bone_tmp_a : FixedArray[Double]
+  bone_tmp_b : FixedArray[Double]
+  root_transform : FixedArray[Double]
+  uploaded_scratch : Array[SkeletonData]
   mut active : Bool
-  touched_channels : Array[Int32]
+}
+
+///|
+priv struct GltfBlendScratch {
+  groups : Array[AnimationGroup]
+  targets : Array[GltfBlendTarget]
+  weighted_nodes : Array[Array[NodeRest]]
+}
+
+///|
+fn gltf_blend_scratch_new() -> GltfBlendScratch {
+  { groups: [], targets: [], weighted_nodes: [], }
 }
 
 ///|
@@ -144,20 +163,30 @@ fn gltf_blend_get_target(
     }
   }
   let count = ctrl.nodes.length()
+  let skeleton_ibms : Array[FixedArray[Double]] = []
+  for s in ctrl.all_skeletons {
+    skeleton_ibms.push(precompute_binding_ibm(s))
+  }
   let target = GltfBlendTarget::{
     nodes: ctrl.nodes,
-    node_targets: ctrl.node_targets,
-    excluded: ctrl.excluded_node_indices,
-    skeletons: ctrl.skeleton_bindings,
+    skeletons: ctrl.all_skeletons,
+    skeleton_ibms,
     has_trs_channel: ctrl.has_trs_channel,
+    topo_order: compute_node_topo_order(ctrl.nodes),
     trs: FixedArray::make(count * 12, 0.0),
     local_matrices: FixedArray::make(count * 16, 0.0),
     world_matrices: FixedArray::make(count * 16, 0.0),
     t_weight: FixedArray::make(count, 0.0),
     r_weight: FixedArray::make(count, 0.0),
     s_weight: FixedArray::make(count, 0.0),
+    sample: FixedArray::make(4, 0.0),
+    reference: FixedArray::make(4, 0.0),
+    delta: FixedArray::make(4, 0.0),
+    bone_tmp_a: FixedArray::make(16, 0.0),
+    bone_tmp_b: FixedArray::make(16, 0.0),
+    root_transform: controller_root_transform(),
+    uploaded_scratch: [],
     active: false,
-    touched_channels: Array::make(count, 0),
   }
   targets.push(target)
   gltf_blend_reset_target(target)
@@ -170,7 +199,6 @@ fn gltf_blend_reset_target(target : GltfBlendTarget) -> Unit {
   target.t_weight.fill(0.0)
   target.r_weight.fill(0.0)
   target.s_weight.fill(0.0)
-  target.touched_channels.fill(0)
   for i, node in target.nodes {
     let off = i * 12
     target.trs[off] = animation_f32(node.tx)
@@ -248,7 +276,7 @@ fn gltf_blend_accumulate_group(
     return
   }
   let clip = ctrl.clip
-  let sample = FixedArray::make(4, 0.0)
+  let sample = target.sample
   for ci, channel in clip.channels {
     let node_idx = channel.node_idx
     if node_idx < 0 ||
@@ -260,8 +288,6 @@ fn gltf_blend_accumulate_group(
     let base = node_idx * 12
     match channel.path {
       AnimationPath::Translation => {
-        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
-          1
         evaluate_sampler(sampler, t, 3, false, sample, 0)
         if target.t_weight[node_idx] == 0.0 {
           for c = 0; c < 3; c = c + 1 {
@@ -273,11 +299,11 @@ fn gltf_blend_accumulate_group(
             target.trs[base + c] + sample[c] * weight,
           )
         }
-        target.t_weight[node_idx] = target.t_weight[node_idx] + weight
+        target.t_weight[node_idx] = animation_f32(
+          target.t_weight[node_idx] + weight,
+        )
       }
       AnimationPath::Scale => {
-        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
-          4
         evaluate_sampler(sampler, t, 3, false, sample, 0)
         if target.s_weight[node_idx] == 0.0 {
           for c = 0; c < 3; c = c + 1 {
@@ -289,17 +315,17 @@ fn gltf_blend_accumulate_group(
             target.trs[base + 7 + c] + sample[c] * weight,
           )
         }
-        target.s_weight[node_idx] = target.s_weight[node_idx] + weight
+        target.s_weight[node_idx] = animation_f32(
+          target.s_weight[node_idx] + weight,
+        )
       }
       AnimationPath::Rotation => {
-        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
-          2
         evaluate_sampler(sampler, t, 4, true, sample, 0)
         if target.r_weight[node_idx] == 0.0 {
           for c = 0; c < 4; c = c + 1 {
             target.trs[base + 3 + c] = animation_f32(sample[c])
           }
-          target.r_weight[node_idx] = weight
+          target.r_weight[node_idx] = animation_f32(weight)
         } else {
           let accumulated = target.r_weight[node_idx]
           gltf_blend_slerp(
@@ -315,7 +341,7 @@ fn gltf_blend_accumulate_group(
             sample[3],
             weight / (accumulated + weight),
           )
-          target.r_weight[node_idx] = accumulated + weight
+          target.r_weight[node_idx] = animation_f32(accumulated + weight)
         }
       }
       AnimationPath::Weights => ()
@@ -339,9 +365,9 @@ fn gltf_blend_accumulate_additive(
   }
   let clip = ctrl.clip
   let t = group.current_time
-  let sample = FixedArray::make(4, 0.0)
-  let reference = FixedArray::make(4, 0.0)
-  let delta = FixedArray::make(4, 0.0)
+  let sample = target.sample
+  let reference = target.reference
+  let delta = target.delta
   for ci, channel in clip.channels {
     let node_idx = channel.node_idx
     if node_idx < 0 ||
@@ -353,8 +379,6 @@ fn gltf_blend_accumulate_additive(
     let sampler = clip.samplers[channel.sampler_idx]
     match channel.path {
       AnimationPath::Translation => {
-        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
-          1
         evaluate_sampler(sampler, t, 3, false, sample, 0)
         evaluate_sampler(sampler, reference_time, 3, false, reference, 0)
         for c = 0; c < 3; c = c + 1 {
@@ -364,8 +388,6 @@ fn gltf_blend_accumulate_additive(
         }
       }
       AnimationPath::Scale => {
-        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
-          4
         evaluate_sampler(sampler, t, 3, false, sample, 0)
         evaluate_sampler(sampler, reference_time, 3, false, reference, 0)
         for c = 0; c < 3; c = c + 1 {
@@ -375,8 +397,6 @@ fn gltf_blend_accumulate_additive(
         }
       }
       AnimationPath::Rotation => {
-        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
-          2
         evaluate_sampler(sampler, t, 4, true, sample, 0)
         evaluate_sampler(sampler, reference_time, 4, true, reference, 0)
         let ax = -reference[0]
@@ -428,18 +448,9 @@ fn gltf_blend_accumulate_additive(
 }
 
 ///|
-fn gltf_blend_matrix_copy(
-  src : FixedArray[Double],
-  src_off : Int32,
-) -> FixedArray[Double] {
-  let out = FixedArray::make(16, 0.0)
-  for c = 0; c < 16; c = c + 1 {
-    out[c] = src[src_off + c]
-  }
-  out
-}
-
-///|
+/// Upstream `uploadTarget`: partial-rotation remainder against rest rotation,
+/// world matrix composition from accumulated TRS, bone matrix computation and
+/// bone texture upload (does not write plain SceneNode TRS).
 fn gltf_blend_upload_target(
   manager : AnimationManager,
   target : GltfBlendTarget,
@@ -468,186 +479,162 @@ fn gltf_blend_upload_target(
     } else if rw > 0.0 {
       gltf_blend_normalize_quat(target.trs, base + 3)
     }
-    // Write live node TRS for non-excluded nodes touched by any channel.
-    let touched = target.touched_channels[i]
-    if touched != 0 &&
-      !target.excluded.contains(i) &&
-      i < target.node_targets.length() {
-      match target.node_targets[i] {
-        Some(node_target) => {
-          if (touched & 1) != 0 {
-            node_target.node
-            .position()
-            .set(target.trs[base], target.trs[base + 1], target.trs[base + 2])
-          }
-          if (touched & 2) != 0 {
-            node_target.node
-            .rotation_quaternion()
-            .set(
-              target.trs[base + 3],
-              target.trs[base + 4],
-              target.trs[base + 5],
-              target.trs[base + 6],
-            )
-          }
-          if (touched & 4) != 0 {
-            node_target.node
-            .scaling()
-            .set(
-              target.trs[base + 7],
-              target.trs[base + 8],
-              target.trs[base + 9],
-            )
-          }
-        }
-        None => ()
-      }
-    }
-    let local_off = i * 16
+  }
+  for idx in target.topo_order {
+    let local_off = idx * 16
+    let node = target.nodes[idx]
+    let base = idx * 12
     match node.matrix {
       Some(matrix) =>
-        if !target.has_trs_channel[i] {
+        if !target.has_trs_channel[idx] {
           for c = 0; c < 16; c = c + 1 {
             target.local_matrices[local_off + c] = animation_f32(matrix[c])
           }
         } else {
-          @math.compose_mat4_into_buffer(
-            target.local_matrices,
-            local_off,
-            target.trs[base],
-            target.trs[base + 1],
-            target.trs[base + 2],
-            target.trs[base + 3],
-            target.trs[base + 4],
-            target.trs[base + 5],
-            target.trs[base + 6],
-            target.trs[base + 7],
-            target.trs[base + 8],
-            target.trs[base + 9],
-          )
+          gltf_blend_compose_trs_local(target, idx, base)
         }
-      None =>
-        @math.compose_mat4_into_buffer(
-          target.local_matrices,
-          local_off,
-          target.trs[base],
-          target.trs[base + 1],
-          target.trs[base + 2],
-          target.trs[base + 3],
-          target.trs[base + 4],
-          target.trs[base + 5],
-          target.trs[base + 6],
-          target.trs[base + 7],
-          target.trs[base + 8],
-          target.trs[base + 9],
-        )
+      None => gltf_blend_compose_trs_local(target, idx, base)
     }
-  }
-  // Parent-before-child world matrices via topological walk.
-  let visited = Array::make(target.nodes.length(), false)
-  let order : Array[Int32] = []
-  fn visit(
-    nodes : Array[NodeRest],
-    idx : Int32,
-    seen : Array[Bool],
-    out : Array[Int32],
-  ) -> Unit {
-    if idx < 0 || idx >= nodes.length() || seen[idx] {
-      return
-    }
-    seen[idx] = true
-    let parent = nodes[idx].parent_idx
-    if parent >= 0 {
-      visit(nodes, parent, seen, out)
-    }
-    out.push(idx)
-  }
-  for i = 0; i < target.nodes.length(); i = i + 1 {
-    visit(target.nodes, i, visited, order)
-  }
-  let root = controller_root_transform()
-  for idx in order {
-    let local_m = gltf_blend_matrix_copy(target.local_matrices, idx * 16)
-    let result = if target.nodes[idx].parent_idx >= 0 &&
-      target.nodes[idx].parent_idx < target.nodes.length() {
-      @math.multiply_mat4(
-        gltf_blend_matrix_copy(
-          target.world_matrices,
-          target.nodes[idx].parent_idx * 16,
-        ),
-        local_m,
+    let parent = node.parent_idx
+    if parent >= 0 && parent < target.nodes.length() {
+      @math.multiply_mat4_into_buffer(
+        target.world_matrices,
+        local_off,
+        target.world_matrices,
+        parent * 16,
+        target.local_matrices,
+        local_off,
       )
     } else {
-      @math.multiply_mat4(root, local_m)
+      @math.multiply_mat4_into_buffer(
+        target.world_matrices,
+        local_off,
+        target.root_transform,
+        0,
+        target.local_matrices,
+        local_off,
+      )
     }
-    for c = 0; c < 16; c = c + 1 {
-      target.world_matrices[idx * 16 + c] = animation_f32(result[c])
-    }
+    f32_round_slice(target.world_matrices, local_off, 16)
   }
-  for binding in target.skeletons {
+  let uploaded = target.uploaded_scratch
+  uploaded.clear()
+  for si, binding in target.skeletons {
     match binding.runtime_skeleton {
-      Some(skeleton) => {
-        let mut changed = false
-        for j = 0; j < binding.bone_count; j = j + 1 {
-          let joint = if j < binding.joint_nodes.length() {
-            binding.joint_nodes[j]
-          } else {
-            -1
-          }
-          let world = if joint >= 0 && joint < target.nodes.length() {
-            gltf_blend_matrix_copy(target.world_matrices, joint * 16)
-          } else {
-            @math.create_identity_mat4()
-          }
-          let ibm = FixedArray::make(16, 0.0)
-          for c = 0; c < 16; c = c + 1 {
-            ibm[c] = if j * 16 + c < binding.inverse_bind_matrices.length() {
-              binding.inverse_bind_matrices[j * 16 + c]
-            } else if c == 0 || c == 5 || c == 10 || c == 15 {
-              1.0
+      Some(skeleton) =>
+        if !skeleton.is_disposed() {
+          let ibm = target.skeleton_ibms[si]
+          for j in 0..<binding.bone_count {
+            let joint = if j < binding.joint_nodes.length() {
+              binding.joint_nodes[j]
             } else {
-              0.0
+              -1
             }
-          }
-          let bone = @math.multiply_mat4(
-            @math.multiply_mat4(binding.inv_mesh_world, world),
-            ibm,
-          )
-          let dst = j * 16
-          if dst + 16 <= skeleton.bone_matrices.length() {
-            for c = 0; c < 16; c = c + 1 {
-              let rounded = animation_f32(bone[c])
-              if skeleton.bone_matrices[dst + c] != rounded {
-                skeleton.bone_matrices[dst + c] = rounded
-                changed = true
+            let dst = j * 16
+            if joint >= 0 &&
+              joint < target.nodes.length() &&
+              dst + 16 <= skeleton.bone_matrices.length() {
+              @math.multiply_mat4_into_buffer(
+                target.bone_tmp_a,
+                0,
+                binding.inv_mesh_world,
+                0,
+                target.world_matrices,
+                joint * 16,
+              )
+              f32_round_slice(target.bone_tmp_a, 0, 16)
+              @math.multiply_mat4_into_buffer(
+                target.bone_tmp_b,
+                0,
+                target.bone_tmp_a,
+                0,
+                ibm,
+                j * 16,
+              )
+              for c in 0..<16 {
+                skeleton.bone_matrices[dst + c] = animation_f32(
+                  target.bone_tmp_b[c],
+                )
               }
             }
           }
-        }
-        if changed {
           skeleton.mark_dirty()
-          let _ = skeleton.upload_bone_texture()
+          let mut seen = false
+          for existing in uploaded {
+            if physical_equal(existing, skeleton) {
+              seen = true
+            }
+          }
+          if !seen {
+            uploaded.push(skeleton)
+          }
           match binding.mesh {
             Some(mesh) => mesh.mark_deformation_changed()
             None => ()
           }
         }
-      }
       None => ()
     }
   }
+  for skeleton in uploaded {
+    let _ = skeleton.upload_bone_texture()
+  }
+  uploaded.clear()
+}
+
+///|
+fn gltf_blend_compose_trs_local(
+  target : GltfBlendTarget,
+  idx : Int32,
+  base : Int32,
+) -> Unit {
+  let local_off = idx * 16
+  @math.compose_mat4_into_buffer(
+    target.local_matrices,
+    local_off,
+    target.trs[base],
+    target.trs[base + 1],
+    target.trs[base + 2],
+    target.trs[base + 3],
+    target.trs[base + 4],
+    target.trs[base + 5],
+    target.trs[base + 6],
+    target.trs[base + 7],
+    target.trs[base + 8],
+    target.trs[base + 9],
+  )
+  f32_round_slice(target.local_matrices, local_off, 16)
+}
+
+///|
+fn gltf_blend_find_target_for_nodes(
+  targets : Array[GltfBlendTarget],
+  nodes : Array[NodeRest],
+) -> Int32 {
+  for ti, target in targets {
+    if physical_equal(target.nodes, nodes) {
+      return ti
+    }
+  }
+  -1
 }
 
 ///|
 fn animation_gltf_weighted_update(
   manager : AnimationManager,
   delta_ms : Double,
-) -> Bool {
-  let groups = manager.animation_groups.copy()
-  let targets : Array[GltfBlendTarget] = []
+) -> Bool raise MoonbabyError {
+  let scratch = manager.gltf_blend_scratch
+  scratch.groups.clear()
+  for group in manager.animation_groups {
+    scratch.groups.push(group)
+  }
+  for target in scratch.targets {
+    gltf_blend_reset_target(target)
+  }
+  scratch.weighted_nodes.clear()
   // First pass: identify node-array targets participating in mixing.
-  let weighted_nodes : Array[Array[NodeRest]] = []
-  for group in groups {
+  for group in scratch.groups {
     if group.stopped {
       continue
     }
@@ -655,52 +642,54 @@ fn animation_gltf_weighted_update(
       GltfDriver(ctrl) =>
         if group.weight != 1.0 || group.additive_reference_time is Some(_) {
           let mut seen = false
-          for existing in weighted_nodes {
+          for existing in scratch.weighted_nodes {
             if physical_equal(existing, ctrl.nodes) {
               seen = true
             }
           }
           if !seen {
-            weighted_nodes.push(ctrl.nodes)
-            let idx = gltf_blend_get_target(targets, ctrl)
+            scratch.weighted_nodes.push(ctrl.nodes)
+            let idx = gltf_blend_get_target(scratch.targets, ctrl)
             let _ = idx
           }
         }
       _ => ()
     }
   }
-  let has_weighted = weighted_nodes.length() > 0
+  let has_weighted = scratch.weighted_nodes.length() > 0
   // Second pass: accumulate non-additive groups; tick unblended groups.
-  for group in groups {
+  for group in scratch.groups {
     if group.stopped {
       continue
     }
     match group.driver {
       GltfDriver(ctrl) => {
         let mut in_weighted = false
-        let mut target_index = -1
-        for nodes in weighted_nodes {
+        for nodes in scratch.weighted_nodes {
           if physical_equal(nodes, ctrl.nodes) {
             in_weighted = true
-            // Find matching target by nodes identity.
-            for ti, target in targets {
-              if physical_equal(target.nodes, ctrl.nodes) {
-                target_index = ti
-              }
-            }
           }
         }
-        if in_weighted && target_index >= 0 {
-          if group.additive_reference_time is Some(_) {
-            targets[target_index].active = true
-            let _ = gltf_blend_advance_time(group, ctrl, delta_ms)
-          } else {
-            gltf_blend_accumulate_group(
-              group,
-              ctrl,
-              targets[target_index],
-              delta_ms,
-            )
+        if in_weighted {
+          let target_index = gltf_blend_find_target_for_nodes(
+            scratch.targets,
+            ctrl.nodes,
+          )
+          if target_index >= 0 {
+            if group.additive_reference_time is Some(_) {
+              scratch.targets[target_index].active = true
+              let _ = gltf_blend_advance_time(group, ctrl, delta_ms)
+            } else {
+              if manager.engine is None {
+                raise MoonbabyError::lite(41, args=[])
+              }
+              gltf_blend_accumulate_group(
+                group,
+                ctrl,
+                scratch.targets[target_index],
+                delta_ms,
+              )
+            }
           }
         } else {
           animation_tick_core(group, delta_ms)
@@ -716,22 +705,27 @@ fn animation_gltf_weighted_update(
   }
   if has_weighted {
     // Third pass: additive groups apply after overrides.
-    for group in groups {
+    for group in scratch.groups {
       if group.stopped {
         continue
       }
       match (group.driver, group.additive_reference_time) {
-        (GltfDriver(ctrl), Some(_)) =>
-          for target in targets {
-            if physical_equal(target.nodes, ctrl.nodes) {
-              gltf_blend_accumulate_additive(group, ctrl, target)
-            }
+        (GltfDriver(ctrl), Some(_)) => {
+          let ti = gltf_blend_find_target_for_nodes(scratch.targets, ctrl.nodes)
+          if ti >= 0 {
+            gltf_blend_accumulate_additive(group, ctrl, scratch.targets[ti])
           }
+        }
         _ => ()
       }
     }
-    for target in targets {
-      gltf_blend_upload_target(manager, target)
+    for target in scratch.targets {
+      if target.active {
+        if manager.engine is None {
+          raise MoonbabyError::lite(42, args=[])
+        }
+        gltf_blend_upload_target(manager, target)
+      }
     }
   }
   true

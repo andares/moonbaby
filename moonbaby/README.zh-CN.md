@@ -29,7 +29,7 @@ moonbaby 是 [Babylon Lite](https://doc.babylonjs.com/lite/) 的 MoonBit 移植�
 - `andares/moonbaby/gltf` —— 纯层 glTF 2.0/GLB 加载器（js + wasm-gc）：容器/JSON 解析、多 buffer/data-URI 解析、accessor 提取（sparse/interleaved/stride/normalized）、primitive 几何、层级世界矩阵（RH→LH root）、PBR 材质/采样器/通道装配与常用扩展（KHR_texture_transform、EXT_texture_webp、KHR_texture_basisu、KHR_materials_emissive_strength/unlit、KHR_lights_punctual、KHR_node_visibility、EXT_mesh_gpu_instancing）与 `build_gltf_asset`。
 - `andares/moonkit/js` —— 工具包（`JsValue` 与 `JsPromise` 桥）。
 
-demo：`demo/00-smoke`（清屏与像素回读）、`demo/01-clear`（光照球和方块）、`demo/02-lit-sphere`（纹理 Standard 场景与四种灯光）、`demo/03-pbr-sphere`（PBR 材质矩阵 + 综合球）、`demo/04-environment`（CC0 `studio_small_09` HDR IBL + HDR 天空盒、`.env` + solid 背景、Standard 六面天空盒 + cube 反射、KTX1/KTX2 自测，全部离线使用自托管 decoder 资产）、`demo/05-gltf-viewer`（BoomBox GLB PBR 查看器 + `?mode=instancing` EXT/手动 thin instances 控制），**`demo/06-shadows`**（默认方向光 ESM + `?mode=pcf|spot|point|pick`：软透明 caster、caster override、GPU picking 与生命周期），以及 **`demo/07-animated-gltf`**（默认动画 + 骨架/形变阴影 + 固定 seek；`?mode=blend|property|pick` 展示权重/additive/mask 混合、属性/曲线/frame interpolation 与形变 GPU 拾取）。接口覆盖：[docs/parity.md](../docs/parity.md) 中 **208 个 `ported` + 150 个 `partial`**（已登记差异见 [docs/divergences.md](../docs/divergences.md)，共 180 行）。其它清单：工具库 [docs/toolkit.md](../docs/toolkit.md)、demo [docs/demos.md](../docs/demos.md)。移植约定：[PORTING.md](./PORTING.md)。
+demo：`demo/00-smoke`（清屏与像素回读）、`demo/01-clear`（光照球和方块）、`demo/02-lit-sphere`（纹理 Standard 场景与四种灯光）、`demo/03-pbr-sphere`（PBR 材质矩阵 + 综合球）、`demo/04-environment`（CC0 `studio_small_09` HDR IBL + HDR 天空盒、`.env` + solid 背景、Standard 六面天空盒 + cube 反射、KTX1/KTX2 自测，全部离线使用自托管 decoder 资产）、`demo/05-gltf-viewer`（BoomBox GLB PBR 查看器 + `?mode=instancing` EXT/手动 thin instances 控制），**`demo/06-shadows`**（默认方向光 ESM + `?mode=pcf|spot|point|pick`：软透明 caster、caster override、GPU picking 与生命周期），以及 **`demo/07-animated-gltf`**（默认动画 + 骨架/形变阴影 + 固定 seek；`?mode=blend|property|pick|std-skel` 展示权重/additive/mask 混合、属性/曲线/frame interpolation、group-3 形变 GPU 拾取与 Standard skeleton 晚启用回归）。接口覆盖：[docs/parity.md](../docs/parity.md) 中 **206 个 `ported` + 152 个 `partial`**（已登记差异见 [docs/divergences.md](../docs/divergences.md)，共 183 行）。其它清单：工具库 [docs/toolkit.md](../docs/toolkit.md)、demo [docs/demos.md](../docs/demos.md)。移植约定：[PORTING.md](./PORTING.md)。
 
 移植按十阶段计划推进，见 [docs/plan-v2.md](../docs/plan-v2.md)（S0–S9）。下一阶段为 S9（见 `specs/PLAN.md`）。
 
@@ -54,7 +54,7 @@ node --test tools/picking_golden_generator_test.mjs && node tools/gen_picking_go
 node --test tools/animation_golden_generator_test.mjs && node tools/gen_animation_goldens.mjs   # S8 动画黄金（easing/求值）
 tools/check_demo_assets.sh   # 离线 sha256 校验随仓 CC0 HDR 与自托管 KTX2 decoder 资产
 tools/smoke_chrome.sh          # 无头 Chrome：demo/00-smoke 清屏 + 像素回读
-tools/check_demo.sh            # 无头 Chrome：全部 demo（01–05 及 04 全部模式）；可传单个 demo 名只跑一个
+tools/check_demo.sh            # 无头 Chrome：全部 demo（01–07 及各 demo 模式）；可传单个 demo 名只跑一个
 tools/ci.sh                    # 全部门：fmt、check、test、纯层、wasm-gc、coverage、parity、生成物、smoke、check_demo
 ```
 
@@ -70,7 +70,7 @@ python3 -m http.server -d _site 8080
 #   http://localhost:8080/04-environment/  S5：CC0 HDR IBL 球 + HDR 天空盒，旋转/blur 滑条（也可加 ?mode=env、?mode=standard、?mode=ktx、?mode=lighting）
 #   http://localhost:8080/05-gltf-viewer/  S6：BoomBox GLB PBR 查看器；?mode=instancing 为 EXT + 手动 thin instances
 #   http://localhost:8080/06-shadows/      S7：ESM/PCF/聚光/点光阴影、软透明 caster、GPU picking；?mode=pcf|spot|point|pick
-tools/check_demo.sh                 # 无头 Chrome 检查全部 demo 与 04 各模式（像素、GPU/decoder 断言、仅本地网络、CDP 拖拽）
+tools/check_demo.sh                 # 无头 Chrome 检查 01–07 全模式（像素、GPU/decoder/动画断言、仅本地网络、CDP 交互）
 tools/check_demo.sh 04-environment  # 只跑 demo 04（全部 5 个模式）
 tools/check_demo.sh 05-gltf-viewer  # 只跑 demo 05（默认 + instancing 模式）
 ```

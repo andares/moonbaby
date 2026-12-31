@@ -146,6 +146,9 @@ fn animation_copy_sample(
 }
 
 ///|
+let animation_slerp_scratch : FixedArray[Double] = FixedArray::make(4, 0.0)
+
+///|
 fn animation_interpolate_linear_sample(
   output : FixedArray[Double],
   key_index : Int32,
@@ -158,7 +161,7 @@ fn animation_interpolate_linear_sample(
   let s0 = key_index * stride
   let s1 = (key_index + 1) * stride
   if is_quat {
-    let q = FixedArray::make(4, 0.0)
+    let q = animation_slerp_scratch
     animation_property_quat_slerp(
       q,
       output[s0],
@@ -252,7 +255,7 @@ pub fn evaluate_sampler(
   let dt = t1 - t0
   let f = if t >= t1 { 1.0 } else if dt > 0.0 { (t - t0) / dt } else { 0.0 }
   if is_quat {
-    let q = FixedArray::make(4, 0.0)
+    let q = animation_slerp_scratch
     animation_quat_slerp(
       q,
       output[s0],

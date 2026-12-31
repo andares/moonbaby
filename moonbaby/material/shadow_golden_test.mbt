@@ -180,6 +180,19 @@ test "standard no-color/ESM/soft caster shaders match pinned goldens" {
     soft_transparent=true,
   )
   assert_eq(soft.fragment_wgsl, sg_find("std_caster_soft_fragment").text)
+  let mnc = @material.compose_standard_shader(
+    @material.STD_NO_COLOR_OUTPUT,
+    mesh_features=@material.MSH_HAS_MORPH_TARGETS,
+  )
+  assert_eq(mnc.vertex_wgsl, sg_find("std_caster_morph_nc_vertex").text)
+  let psk = @material.compose_pbr_shader(
+    0,
+    @material.PBR2_NO_COLOR_OUTPUT,
+    0,
+    "",
+    mesh_features=@material.MSH_HAS_SKELETON | @material.MSH_HAS_SKELETON_8,
+  )
+  assert_eq(psk.vertex_wgsl, sg_find("pbr_caster_sk8_nc_vertex").text)
 }
 
 ///|
@@ -192,13 +205,15 @@ test "every shadow golden entry is consumed exactly once" {
       "soft_dither_pbr", "soft_dither_std_diffuse", "soft_dither_std_alpha", "std_soft_fragment",
       "pbr_soft_fragment", "std_esm_depth_code", "pbr_esm_depth_code", "std_caster_nc_fragment",
       "std_caster_nc_vertex", "std_caster_esm_fragment", "std_caster_soft_fragment",
+      "std_caster_morph_nc_vertex", "pbr_caster_sk8_nc_vertex",
     ]
     let core_known = [
       "esm_default", "esm_params_ubo", "esm_receiver_ubo", "esm_blur_kernel1", "esm_blur_kernel5",
       "pcf_directional_default", "pcf_directional_params_ubo", "pcf_directional_receiver_ubo",
       "pcf_spot_default", "pcf_spot_params_ubo", "spot_matrix", "spot_view", "pcf_point_default",
       "pcf_point_params_ubo", "pcf_point_receiver_ubo", "omni_matrices", "dir_light_view",
-      "dir_fit_viewproj", "dir_fit_view",
+      "dir_fit_viewproj", "dir_fit_view", "s8_bounds_morph_only", "s8_bounds_skeleton_only",
+      "s8_bounds_morph_then_skeleton", "s8_bounds_fallback_no_providers", "s8_bounds_unused_bone_excluded",
     ]
     if known.contains(g.id) || core_known.contains(g.id) {
       if consumed.contains(g.id) {

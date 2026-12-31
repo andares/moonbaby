@@ -298,5 +298,5 @@ test "every picking golden entry is consumed exactly once" {
       abort("duplicate picking golden: " + g.id)
     }
   }
-  assert_eq(consumed.length(), 14)
+  assert_eq(consumed.length(), picking_goldens.length())
 }

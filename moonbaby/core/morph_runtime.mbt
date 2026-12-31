@@ -140,7 +140,7 @@ fn morph_weights_equal(a : FixedArray[Double], b : FixedArray[Double]) -> Bool {
   if a.length() != b.length() {
     return false
   }
-  for i = 0; i < a.length(); i = i + 1 {
+  for i in 0..<a.length() {
     if a[i] != b[i] {
       return false
     }
@@ -322,15 +322,18 @@ fn morph_apply_animation_weights(
   values : FixedArray[Double],
   count : Int32,
 ) -> Bool {
-  let previous = morph.weights.copy()
+  let mut changed = false
   for i = 0; i < morph.count; i = i + 1 {
-    morph.weights[i] = if i < count && i < values.length() {
+    let next = if i < count && i < values.length() {
       animation_f32(values[i])
     } else {
       0.0
     }
+    if morph.weights[i] != next {
+      changed = true
+    }
+    morph.weights[i] = next
   }
-  let changed = !morph_weights_equal(morph.weights, previous)
   if changed {
     morph.version = morph.version + 1
     if !morph.disposed {

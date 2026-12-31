@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildGltfGoldens, EXPECTED_VERSION, emitGoldens } from './gen_gltf_goldens.mjs';
+import { buildGltfGoldens, assertPinnedVersion, EXPECTED_VERSION, emitGoldens } from './gen_gltf_goldens.mjs';
 import {
   buildGltfFixtures,
   FIXTURE_SPECS,
@@ -37,6 +37,12 @@ const EXPECTED_FIXTURE_FILES = [
   'interleaved-attributes.glb',
   'bad-light.glb',
   'animation/animation-rig.glb',
+  'animation/skin4-normalized.glb',
+  'animation/skin8-interleaved.glb',
+  'animation/anim-error-rotation-arity.glb',
+  'animation/anim-error-cubic-layout.glb',
+  'animation/anim-error-nonmonotonic-input.glb',
+  'animation/anim-error-weights-arity.glb',
 ];
 
 function sha256(buf) {
@@ -185,4 +191,73 @@ test('animation rig fixture exposes skin, 6 morph targets and three clips', () =
   assert.deepEqual(json.meshes[1].extras.targetNames, ['smile', 'frown', 'wide', 'tall', 'puff', 'twist']);
   const attrs = json.meshes[0].primitives[0].attributes;
   for (const name of ['JOINTS_0', 'WEIGHTS_0', 'JOINTS_1', 'WEIGHTS_1']) assert.ok(attrs[name] !== undefined, name);
+});
+
+test('pinned version assertion and golden id uniqueness fail closed', async () => {
+  assert.equal(assertPinnedVersion({ version: '1.48.0' }), '1.48.0');
+  assert.throws(() => assertPinnedVersion({ version: '1.49.0' }), /pinned upstream version mismatch/);
+  assert.throws(() => assertPinnedVersion(null), /pinned upstream version mismatch/);
+  assert.throws(() => emitGoldens([{ id: 'dup', values: [1] }, { id: 'dup', values: [2] }]), /duplicate glTF golden id: dup/);
+  assert.throws(() => emitGoldens([{ id: 'x', values: [Number.NaN], text: '' }]), /non-finite golden value/);
+});
+
+test('independent skin4-normalized and skin8-interleaved fixtures and animation error fixtures', async () => {
+  const f = buildGltfFixtures();
+  const s4 = readGlbChunks(f.skin4_normalized);
+  assert.equal(s4.json.skins.length, 1);
+  assert.deepEqual(s4.json.skins[0].joints, [2, 3, 4, 5]);
+  assert.equal(s4.json.skins[0].inverseBindMatrices, undefined);
+  const p4 = s4.json.meshes[0].primitives[0];
+  assert.ok(p4.attributes.JOINTS_1 === undefined && p4.attributes.WEIGHTS_1 === undefined);
+  const j4 = s4.json.accessors[p4.attributes.JOINTS_0];
+  const w4 = s4.json.accessors[p4.attributes.WEIGHTS_0];
+  assert.equal(j4.componentType, 5123);
+  assert.notEqual(j4.normalized, true);
+  assert.equal(w4.componentType, 5121);
+  assert.equal(w4.normalized, true);
+  assert.equal(p4.targets.length, 3);
+  assert.equal(s4.json.animations.length, 2);
+
+  const s8 = readGlbChunks(f.skin8_interleaved);
+  assert.deepEqual(s8.json.skins[0].joints, [2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.ok(s8.json.skins[0].inverseBindMatrices !== undefined);
+  const p8 = s8.json.meshes[0].primitives[0];
+  const bvIdxs = new Set();
+  const offsets = [];
+  for (const name of ['POSITION', 'NORMAL', 'JOINTS_0', 'JOINTS_1', 'WEIGHTS_0', 'WEIGHTS_1']) {
+    const acc = s8.json.accessors[p8.attributes[name]];
+    bvIdxs.add(acc.bufferView);
+    offsets.push(acc.byteOffset);
+  }
+  assert.equal(bvIdxs.size, 1, 'all six attributes share one interleaved bufferView');
+  assert.deepEqual(offsets, [0, 12, 24, 28, 32, 40]);
+  const bv = s8.json.bufferViews[[...bvIdxs][0]];
+  assert.equal(bv.byteStride, 48);
+  assert.ok(bv.byteOffset > 0);
+  assert.equal(s8.json.accessors[p8.attributes.WEIGHTS_0].componentType, 5123);
+  assert.equal(s8.json.accessors[p8.attributes.WEIGHTS_0].normalized, true);
+  assert.equal(s8.json.accessors[p8.attributes.WEIGHTS_1].normalized, true);
+
+  const er = readGlbChunks(f.anim_error_rotation_arity).json;
+  assert.equal(er.accessors[er.animations[0].samplers[er.animations[0].channels[0].sampler].output].type, 'VEC3');
+  assert.equal(er.animations[0].channels[0].target.path, 'rotation');
+  const ec = readGlbChunks(f.anim_error_cubic_layout).json;
+  const cs = ec.animations[0].samplers[0];
+  assert.equal(cs.interpolation, 'CUBICSPLINE');
+  assert.equal(ec.accessors[cs.output].count, 2); // CUBICSPLINE needs 2*3 = 6 VEC4
+  assert.equal(ec.accessors[cs.input].count, 2);
+  const en = readGlbChunks(f.anim_error_nonmonotonic_input).json;
+  const ein = en.accessors[en.animations[0].samplers[0].input];
+  assert.equal(ein.count, 3);
+  const ew = readGlbChunks(f.anim_error_weights_arity).json;
+  assert.equal(ew.meshes[0].primitives[0].targets.length, 2);
+  assert.equal(ew.accessors[ew.animations[0].samplers[0].output].type, 'VEC3');
+
+  const entries = await buildGltfGoldens();
+  const ids = new Set(entries.map((e) => e.id));
+  assert.equal(ids.size, entries.length, 'no duplicate numeric/text golden ids');
+  for (const required of [
+    'skin4_joints', 'skin4_weights', 'skin4_ibm', 'skin4_bone_matrices', 'skin4_groups',
+    'skin8_joints1', 'skin8_weights1', 'skin8_morph_deltas', 'skin8_structure', 'skin8_groups',
+  ]) assert.ok(ids.has(required), required);
 });

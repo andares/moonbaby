@@ -106,7 +106,7 @@ test -z "$(git ls-files --others --exclude-standard -- demo/assets)"
 echo "== headless Chrome WebGPU smoke"
 tools/smoke_chrome.sh
 
-echo "== headless Chrome demos (01..06 all modes)"
+echo "== headless Chrome demos (01..07 all modes)"
 tools/check_demo.sh
 
 echo "== CI OK"

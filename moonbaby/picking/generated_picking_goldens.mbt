@@ -86,4 +86,510 @@ pub let picking_goldens : Array[PickingGolden] = [
     numbers: [1, 255, 256, 4096, 65535, 16777215],
     text: "",
   },
+  {
+    id: "s8_pick_wgsl_skin0_morph_reg_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} struct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(0)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(1)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @builtin(vertex_index) vertexIndex: u32)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nlet projectedTransform= mesh.world;\nlet projectedWorld=(mesh.world *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin0_morph_reg_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3",
+  },
+  { id: "s8_pick_layout_counts_skin0_morph", numbers: [4, 2], text: "", },
+  {
+    id: "s8_pick_wgsl_skin0_morph_reg_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} struct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(0)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(1)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @builtin(vertex_index) vertexIndex: u32)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nlet projectedTransform= mesh.world;\nlet projectedWorld=(mesh.world *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin0_morph_reg_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3",
+  },
+  {
+    id: "s8_pick_wgsl_skin0_morph_ti_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} struct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(0)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(1)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @builtin(vertex_index) vertexIndex: u32,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nlet projectedTransform= world;\nlet projectedWorld=(world *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin0_morph_ti_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3",
+  },
+  {
+    id: "s8_pick_wgsl_skin0_morph_ti_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} struct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(0)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(1)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @builtin(vertex_index) vertexIndex: u32,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nlet projectedTransform= world;\nlet projectedWorld=(world *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin0_morph_ti_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3",
+  },
+  {
+    id: "s8_pick_bgl_skin0_morph",
+    numbers: [],
+    text: "binding=0|visibility=1|buffer:read-only-storage;binding=1|visibility=1|buffer:read-only-storage",
+  },
+  {
+    id: "s8_pick_vbl_skin0_morph",
+    numbers: [],
+    text: "stride=12|step=vertex|attrs=0:0:float32x3",
+  },
+  { id: "s8_pick_bindseq_skin0_morph_d0", numbers: [], text: "bg:2;bg:3", },
+  { id: "s8_pick_bg_entries_skin0_morph_d0", numbers: [2, 2], text: "", },
+  { id: "s8_pick_bindseq_skin0_morph_d1", numbers: [], text: "bg:3", },
+  { id: "s8_pick_bg_entries_skin0_morph_d1", numbers: [2, 1], text: "", },
+  {
+    id: "s8_pick_wgsl_skin4_nomorph_reg_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var finalWorld= mesh.world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; finalWorld= mesh.world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(position,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin4_nomorph_reg_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  { id: "s8_pick_layout_counts_skin4_nomorph", numbers: [4, 1], text: "", },
+  {
+    id: "s8_pick_wgsl_skin4_nomorph_reg_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var finalWorld= mesh.world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; finalWorld= mesh.world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(position,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin4_nomorph_reg_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  {
+    id: "s8_pick_wgsl_skin4_nomorph_ti_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var finalWorld= world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; finalWorld= world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(position,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin4_nomorph_ti_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  {
+    id: "s8_pick_wgsl_skin4_nomorph_ti_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var finalWorld= world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; finalWorld= world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(position,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin4_nomorph_ti_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  {
+    id: "s8_pick_bgl_skin4_nomorph",
+    numbers: [],
+    text: "binding=0|visibility=1|texture:unfilterable-float",
+  },
+  {
+    id: "s8_pick_vbl_skin4_nomorph",
+    numbers: [],
+    text: "stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  {
+    id: "s8_pick_bindseq_skin4_nomorph_d0",
+    numbers: [],
+    text: "bg:2;bg:3;vb:1:joints;vb:2:weights",
+  },
+  { id: "s8_pick_bg_entries_skin4_nomorph_d0", numbers: [1, 4], text: "", },
+  {
+    id: "s8_pick_bindseq_skin4_nomorph_d1",
+    numbers: [],
+    text: "bg:3;vb:1:joints;vb:2:weights",
+  },
+  { id: "s8_pick_bg_entries_skin4_nomorph_d1", numbers: [1, 3], text: "", },
+  {
+    id: "s8_pick_wgsl_skin4_morph_reg_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>;\nstruct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(1)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(2)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @builtin(vertex_index) vertexIndex: u32)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nvar finalWorld= mesh.world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; finalWorld= mesh.world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin4_morph_reg_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  { id: "s8_pick_layout_counts_skin4_morph", numbers: [4, 3], text: "", },
+  {
+    id: "s8_pick_wgsl_skin4_morph_reg_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>;\nstruct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(1)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(2)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @builtin(vertex_index) vertexIndex: u32)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nvar finalWorld= mesh.world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; finalWorld= mesh.world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin4_morph_reg_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  {
+    id: "s8_pick_wgsl_skin4_morph_ti_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>;\nstruct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(1)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(2)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @builtin(vertex_index) vertexIndex: u32,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nvar finalWorld= world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; finalWorld= world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin4_morph_ti_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  {
+    id: "s8_pick_wgsl_skin4_morph_ti_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>;\nstruct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(1)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(2)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @builtin(vertex_index) vertexIndex: u32,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nvar finalWorld= world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; finalWorld= world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin4_morph_ti_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  {
+    id: "s8_pick_bgl_skin4_morph",
+    numbers: [],
+    text: "binding=0|visibility=1|texture:unfilterable-float;binding=1|visibility=1|buffer:read-only-storage;binding=2|visibility=1|buffer:read-only-storage",
+  },
+  {
+    id: "s8_pick_vbl_skin4_morph",
+    numbers: [],
+    text: "stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4",
+  },
+  {
+    id: "s8_pick_bindseq_skin4_morph_d0",
+    numbers: [],
+    text: "bg:2;bg:3;vb:1:joints;vb:2:weights",
+  },
+  { id: "s8_pick_bg_entries_skin4_morph_d0", numbers: [3, 4], text: "", },
+  {
+    id: "s8_pick_bindseq_skin4_morph_d1",
+    numbers: [],
+    text: "bg:3;vb:1:joints;vb:2:weights",
+  },
+  { id: "s8_pick_bg_entries_skin4_morph_d1", numbers: [3, 3], text: "", },
+  {
+    id: "s8_pick_wgsl_skin8_nomorph_reg_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @location(3) joints1: vec4<u32>, @location(4) weights1: vec4<f32>)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var finalWorld= mesh.world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[0]))*weights1[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[1]))*weights1[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[2]))*weights1[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[3]))*weights1[3]; finalWorld= mesh.world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(position,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin8_nomorph_reg_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  { id: "s8_pick_layout_counts_skin8_nomorph", numbers: [4, 1], text: "", },
+  {
+    id: "s8_pick_wgsl_skin8_nomorph_reg_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @location(3) joints1: vec4<u32>, @location(4) weights1: vec4<f32>)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var finalWorld= mesh.world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[0]))*weights1[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[1]))*weights1[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[2]))*weights1[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[3]))*weights1[3]; finalWorld= mesh.world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(position,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin8_nomorph_reg_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  {
+    id: "s8_pick_wgsl_skin8_nomorph_ti_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @location(3) joints1: vec4<u32>, @location(4) weights1: vec4<f32>,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var finalWorld= world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[0]))*weights1[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[1]))*weights1[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[2]))*weights1[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[3]))*weights1[3]; finalWorld= world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(position,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin8_nomorph_ti_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  {
+    id: "s8_pick_wgsl_skin8_nomorph_ti_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @location(3) joints1: vec4<u32>, @location(4) weights1: vec4<f32>,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var finalWorld= world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[0]))*weights1[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[1]))*weights1[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[2]))*weights1[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[3]))*weights1[3]; finalWorld= world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(position,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin8_nomorph_ti_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  {
+    id: "s8_pick_bgl_skin8_nomorph",
+    numbers: [],
+    text: "binding=0|visibility=1|texture:unfilterable-float",
+  },
+  {
+    id: "s8_pick_vbl_skin8_nomorph",
+    numbers: [],
+    text: "stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  {
+    id: "s8_pick_bindseq_skin8_nomorph_d0",
+    numbers: [],
+    text: "bg:2;bg:3;vb:1:joints;vb:2:weights;vb:3:joints1;vb:4:weights1",
+  },
+  { id: "s8_pick_bg_entries_skin8_nomorph_d0", numbers: [1, 6], text: "", },
+  {
+    id: "s8_pick_bindseq_skin8_nomorph_d1",
+    numbers: [],
+    text: "bg:3;vb:1:joints;vb:2:weights;vb:3:joints1;vb:4:weights1",
+  },
+  { id: "s8_pick_bg_entries_skin8_nomorph_d1", numbers: [1, 5], text: "", },
+  {
+    id: "s8_pick_wgsl_skin8_morph_reg_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>;\nstruct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(1)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(2)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @location(3) joints1: vec4<u32>, @location(4) weights1: vec4<f32>, @builtin(vertex_index) vertexIndex: u32)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nvar finalWorld= mesh.world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[0]))*weights1[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[1]))*weights1[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[2]))*weights1[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[3]))*weights1[3]; finalWorld= mesh.world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin8_morph_reg_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  { id: "s8_pick_layout_counts_skin8_morph", numbers: [4, 3], text: "", },
+  {
+    id: "s8_pick_wgsl_skin8_morph_reg_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>;\nstruct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(1)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(2)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct MeshUniforms{world:mat4x4f,pickId:u32,};@group(1)@binding(0)var<uniform>mesh:MeshUniforms;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @location(3) joints1: vec4<u32>, @location(4) weights1: vec4<f32>, @builtin(vertex_index) vertexIndex: u32)->VsOut{var out:VsOut;let vertexPayload= vec4f(0.0);let baseWorld=(mesh.world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nvar finalWorld= mesh.world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[0]))*weights1[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[1]))*weights1[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[2]))*weights1[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[3]))*weights1[3]; finalWorld= mesh.world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,vec4f(0.0),0xffffffffu,0u,vertexPayload));out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=mesh.pickId;out.worldPos=wp;out.thinInstanceIndex=0xffffffffu;out.hasThinInstance=0u;out.instanceExtras=vec4f(0.0);out.excluded=0u;out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin8_morph_reg_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  {
+    id: "s8_pick_wgsl_skin8_morph_ti_b",
+    numbers: [],
+    text: "   struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>;\nstruct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(1)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(2)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,};@fragment fn fs(input:VsOut)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z);} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @location(3) joints1: vec4<u32>, @location(4) weights1: vec4<f32>, @builtin(vertex_index) vertexIndex: u32,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nvar finalWorld= world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[0]))*weights1[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[1]))*weights1[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[2]))*weights1[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[3]))*weights1[3]; finalWorld= world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin8_morph_ti_b",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  {
+    id: "s8_pick_wgsl_skin8_morph_ti_d",
+    numbers: [],
+    text: "  enable primitive_index; struct SceneUniforms{viewProjection:mat4x4f,fragmentCoord:vec2f,};@group(0)@binding(0)var<uniform>scene:SceneUniforms; struct PickDiscardInput{worldPos:vec3f,fragmentCoord:vec2f,pickId:u32,thinInstanceIndex:u32,hasThinInstance:u32,instanceExtras:vec4f,};struct PickWorldInput{worldPos:vec3f,localPos:vec3f,basis0:vec3f,basis1:vec3f,basis2:vec3f,origin:vec3f,instanceExtras:vec4f,thinInstanceIndex:u32,hasThinInstance:u32,vertexData:vec4f,};  fn shouldDiscardPick(input:PickDiscardInput)->bool{return false;} fn adjustPickWorld(input:PickWorldInput)->vec3f{return input.worldPos;} fn readMatrixFromRawSampler(smp:texture_2d<f32>,index:f32)->mat4x4<f32>{let offset=i32(index)*4;let m0=textureLoad(smp,vec2<i32>(offset+0,0),0);let m1=textureLoad(smp,vec2<i32>(offset+1,0),0);let m2=textureLoad(smp,vec2<i32>(offset+2,0),0);let m3=textureLoad(smp,vec2<i32>(offset+3,0),0);return mat4x4f(m0,m1,m2,m3);}\n@group(3)@binding(0)var boneSampler:texture_2d<f32>;\nstruct morphUniforms{count:u32,vertexCount:u32,_p0:u32,_p1:u32,weights:array<f32>,}struct morphDeltasUniforms{d:array<f32>,}\n@group(3)@binding(1)var<storage,read>morphDeltas:morphDeltasUniforms;\n@group(3)@binding(2)var<storage,read>morph:morphUniforms; struct VsOut{@builtin(position)p:vec4f,@location(0)@interpolate(flat)pickId:u32,@location(1)worldPos:vec3f,@location(2)@interpolate(flat)thinInstanceIndex:u32,@location(3)@interpolate(flat)hasThinInstance:u32,@location(4)@interpolate(flat)instanceExtras:vec4f, @location(6)@interpolate(flat)excluded:u32,@location(7) localPos: vec3f,};struct FsOut{@location(0)color:vec4f,@location(1)depth:f32,@location(2) detail: vec4u,};@fragment fn fs(input:VsOut, @builtin(primitive_index) primitiveIndex: u32)->FsOut{if(input.excluded!=0u){discard;}if(shouldDiscardPick(PickDiscardInput(input.worldPos,scene.fragmentCoord,input.pickId,input.thinInstanceIndex,input.hasThinInstance,input.instanceExtras))){discard;}let id=input.pickId;let r=f32((id>>16u)&0xFFu)/255.0;let g=f32((id>>8u)&0xFFu)/255.0;let b=f32(id&0xFFu)/255.0;return FsOut(vec4f(r,g,b,1.0),input.p.z, vec4u(primitiveIndex, bitcast<u32>(input.localPos.x), bitcast<u32>(input.localPos.y), bitcast<u32>(input.localPos.z)));} struct TIMeshUniforms{world:mat4x4f,baseMeshPickId:u32,excludedThinInstanceStart:u32,excludedThinInstanceCount:u32,};@group(1)@binding(0)var<uniform>tiMesh:TIMeshUniforms;@group(1)@binding(1)var<storage,read>instances:array<mat4x4f>;@vertex fn vs(@location(0)position:vec3f, @location(1) joints: vec4<u32>, @location(2) weights: vec4<f32>, @location(3) joints1: vec4<u32>, @location(4) weights1: vec4<f32>, @builtin(vertex_index) vertexIndex: u32,@builtin(instance_index)instanceIndex:u32)->VsOut{let packed=instances[instanceIndex];let instanceWorld=mat4x4f(vec4f(packed[0].xyz,0.0),vec4f(packed[1].xyz,0.0),vec4f(packed[2].xyz,0.0),vec4f(packed[3].xyz,1.0),);let world=tiMesh.world*instanceWorld;let extras=vec4f(packed[0].w,packed[1].w,packed[2].w,packed[3].w);let baseWorld=(world*vec4f(position,1.0)).xyz;var morphedPos=position;for(var i=0u;i<morph.count;i=i+1u){let b=(i*morph.vertexCount+vertexIndex)*6u;morphedPos=morphedPos+morph.weights[i]*vec3<f32>(morphDeltas.d[b],morphDeltas.d[b+1u],morphDeltas.d[b+2u]);}\nvar finalWorld= world;\nvar influence:mat4x4<f32> =readMatrixFromRawSampler(boneSampler,f32(joints[0]))*weights[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[1]))*weights[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[2]))*weights[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints[3]))*weights[3]; influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[0]))*weights1[0];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[1]))*weights1[1];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[2]))*weights1[2];influence = influence +readMatrixFromRawSampler(boneSampler,f32(joints1[3]))*weights1[3]; finalWorld= world *influence;\nlet projectedTransform= finalWorld;\nlet projectedWorld=(finalWorld *vec4f(morphedPos,1.0)).xyz; let wp=adjustPickWorld(PickWorldInput(projectedWorld,position,projectedTransform[0].xyz,projectedTransform[1].xyz,projectedTransform[2].xyz,projectedTransform[3].xyz,extras,instanceIndex,1u,vec4f(0.0)));var out:VsOut;out.p=scene.viewProjection*vec4f(wp,1.0);out.pickId=tiMesh.baseMeshPickId+instanceIndex;out.worldPos=wp;out.thinInstanceIndex=instanceIndex;out.hasThinInstance=1u;out.instanceExtras=extras;let excludedOffset=instanceIndex-tiMesh.excludedThinInstanceStart;out.excluded=select(0u,1u,tiMesh.excludedThinInstanceCount>0u&&instanceIndex>=tiMesh.excludedThinInstanceStart&&excludedOffset<tiMesh.excludedThinInstanceCount);out.localPos = position;  return out;}",
+  },
+  {
+    id: "s8_pick_pipe_skin8_morph_ti_d",
+    numbers: [],
+    text: "targets=rgba8unorm,r32float,rgba32uint\ndepth=depth24plus:greater:true\nprimitive=triangle-list,cull=none\nmultisample=1\nvertex=stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  {
+    id: "s8_pick_bgl_skin8_morph",
+    numbers: [],
+    text: "binding=0|visibility=1|texture:unfilterable-float;binding=1|visibility=1|buffer:read-only-storage;binding=2|visibility=1|buffer:read-only-storage",
+  },
+  {
+    id: "s8_pick_vbl_skin8_morph",
+    numbers: [],
+    text: "stride=12|step=vertex|attrs=0:0:float32x3;stride=16|step=vertex|attrs=1:0:uint32x4;stride=16|step=vertex|attrs=2:0:float32x4;stride=16|step=vertex|attrs=3:0:uint32x4;stride=16|step=vertex|attrs=4:0:float32x4",
+  },
+  {
+    id: "s8_pick_bindseq_skin8_morph_d0",
+    numbers: [],
+    text: "bg:2;bg:3;vb:1:joints;vb:2:weights;vb:3:joints1;vb:4:weights1",
+  },
+  { id: "s8_pick_bg_entries_skin8_morph_d0", numbers: [3, 6], text: "", },
+  {
+    id: "s8_pick_bindseq_skin8_morph_d1",
+    numbers: [],
+    text: "bg:3;vb:1:joints;vb:2:weights;vb:3:joints1;vb:4:weights1",
+  },
+  { id: "s8_pick_bg_entries_skin8_morph_d1", numbers: [3, 5], text: "", },
+  {
+    id: "s8_deform_inputs_skin4morph",
+    numbers: [],
+    text: "{\"positions\":[0,0,0,1,0,0,0,1,0,0,0,1],\"normals\":[0,0,1,0,0,1,0,0,1,0,0,1],\"indices\":[0,1,2],\"t0pos\":[0.20000000298023224,0,0,0.10000000149011612,0.30000001192092896,0,-0.10000000149011612,0.10000000149011612,0.05000000074505806,0.05000000074505806,-0.10000000149011612,0.20000000298023224],\"t1pos\":[-0.15000000596046448,0.10000000149011612,0.05000000074505806,0.05000000074505806,-0.20000000298023224,0.10000000149011612,0.20000000298023224,0.05000000074505806,-0.15000000596046448,0.10000000149011612,0.10000000149011612,0],\"boneMatA\":[1,0,0,0,0,1,0,0,0,0,1,0,0.25,-0.125,0,1,1,0,0,0,0,1,0,0,0,0,1,0,0.550000011920929,0,-0.20000000298023224,1,1,0,0,0,0,1,0,0,0,0,1,0,0.8500000238418579,0.125,-0.4000000059604645,1,1,0,0,0,0,1,0,0,0,0,1,0,1.149999976158142,0.25,-0.6000000238418579,1,1,0,0,0,0,1,0,0,0,0,1,0,1.4500000476837158,0.375,-0.800000011920929,1,1,0,0,0,0,1,0,0,0,0,1,0,1.75,0.5,-1,1,1,0,0,0,0,1,0,0,0,0,1,0,2.049999952316284,0.625,-1.2000000476837158,1,1,0,0,0,0,1,0,0,0,0,1,0,2.3499999046325684,0.75,-1.399999976158142,1],\"boneMatB\":[1,0,0,0,0,1,0,0,0,0,1,0,1.5,-0.75,0,1,1,0,0,0,0,1,0,0,0,0,1,0,1.7999999523162842,-0.625,-0.20000000298023224,1,1,0,0,0,0,1,0,0,0,0,1,0,2.0999999046325684,-0.5,-0.4000000059604645,1,1,0,0,0,0,1,0,0,0,0,1,0,2.4000000953674316,-0.375,-0.6000000238418579,1,1,0,0,0,0,1,0,0,0,0,1,0,2.700000047683716,-0.25,-0.800000011920929,1,1,0,0,0,0,1,0,0,0,0,1,0,3,-0.125,-1,1,1,0,0,0,0,1,0,0,0,0,1,0,3.299999952316284,0,-1.2000000476837158,1,1,0,0,0,0,1,0,0,0,0,1,0,3.5999999046325684,0.125,-1.399999976158142,1],\"joints\":[0,1,2,3,1,2,3,0,2,3,0,1,3,0,1,2],\"weights\":[0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125],\"joints1\":null,\"weights1\":null,\"hasSk\":true,\"hasM\":true,\"has8\":false,\"mWeightsA\":[0.75,-0.35],\"mWeightsB\":[0.1,0.6],\"localPoint\":[0.33000001311302185,0.2800000011920929,0.019999999552965164],\"queryIndices\":[0,1,2,3,-1,4,99]}",
+  },
+  {
+    id: "s8_deform_cpu_skin4morph",
+    numbers: [
+      1, 0.7150000333786011, -0.05062500014901161, -0.1925000101327896, 1, 1.7200000286102295,
+      0.34187501668930054, -0.3100000023841858, 1, 0.6675000190734863, 1.1668750047683716,
+      -0.2849999964237213, 1, 0.8149999976158142, -0.0006249994039535522, 0.7749999761581421,
+      0, 9, 8, 7, 0, 9, 8, 7, 0, 9, 8, 7,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_n_skin4morph",
+    numbers: [
+      0.7150000333786011, -0.05062500014901161, -0.1925000101327896, 1.7200000286102295,
+      0.34187501668930054, -0.3100000023841858, 0.6675000190734863, 1.1668750047683716,
+      -0.2849999964237213,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_snap_on_liveB_skin4morph",
+    numbers: [
+      0.7150000333786011, -0.05062500014901161, -0.1925000101327896, 1.7200000286102295,
+      0.34187501668930054, -0.3100000023841858, 0.6675000190734863, 1.1668750047683716,
+      -0.2849999964237213,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_liveB_skin4morph",
+    numbers: [
+      1.6924999952316284, -0.5806249976158142, -0.14500001072883606, 2.9524998664855957,
+      -0.6681250333786011, -0.2150000035762787, 2.172499895095825, 0.5243749618530273,
+      -0.46000000834465027,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_detail_skin4morph",
+    numbers: [
+      0.38999998569488525, 0.33000001311302185, 0, 0, 1, 0, 0, 1, 0.08535235065484346,
+      0.0787910070242562, 0.9932305640936531, 0.08535235065484346, 0.0787910070242562,
+      0.9932305640936531,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_inputs_skin8morph",
+    numbers: [],
+    text: "{\"positions\":[0,0,0,1,0,0,0,1,0,0,0,1],\"normals\":[0,0,1,0,0,1,0,0,1,0,0,1],\"indices\":[0,1,2],\"t0pos\":[0.20000000298023224,0,0,0.10000000149011612,0.30000001192092896,0,-0.10000000149011612,0.10000000149011612,0.05000000074505806,0.05000000074505806,-0.10000000149011612,0.20000000298023224],\"t1pos\":[-0.15000000596046448,0.10000000149011612,0.05000000074505806,0.05000000074505806,-0.20000000298023224,0.10000000149011612,0.20000000298023224,0.05000000074505806,-0.15000000596046448,0.10000000149011612,0.10000000149011612,0],\"boneMatA\":[1,0,0,0,0,1,0,0,0,0,1,0,0.25,-0.125,0,1,1,0,0,0,0,1,0,0,0,0,1,0,0.550000011920929,0,-0.20000000298023224,1,1,0,0,0,0,1,0,0,0,0,1,0,0.8500000238418579,0.125,-0.4000000059604645,1,1,0,0,0,0,1,0,0,0,0,1,0,1.149999976158142,0.25,-0.6000000238418579,1,1,0,0,0,0,1,0,0,0,0,1,0,1.4500000476837158,0.375,-0.800000011920929,1,1,0,0,0,0,1,0,0,0,0,1,0,1.75,0.5,-1,1,1,0,0,0,0,1,0,0,0,0,1,0,2.049999952316284,0.625,-1.2000000476837158,1,1,0,0,0,0,1,0,0,0,0,1,0,2.3499999046325684,0.75,-1.399999976158142,1],\"boneMatB\":[1,0,0,0,0,1,0,0,0,0,1,0,1.5,-0.75,0,1,1,0,0,0,0,1,0,0,0,0,1,0,1.7999999523162842,-0.625,-0.20000000298023224,1,1,0,0,0,0,1,0,0,0,0,1,0,2.0999999046325684,-0.5,-0.4000000059604645,1,1,0,0,0,0,1,0,0,0,0,1,0,2.4000000953674316,-0.375,-0.6000000238418579,1,1,0,0,0,0,1,0,0,0,0,1,0,2.700000047683716,-0.25,-0.800000011920929,1,1,0,0,0,0,1,0,0,0,0,1,0,3,-0.125,-1,1,1,0,0,0,0,1,0,0,0,0,1,0,3.299999952316284,0,-1.2000000476837158,1,1,0,0,0,0,1,0,0,0,0,1,0,3.5999999046325684,0.125,-1.399999976158142,1],\"joints\":[0,1,2,3,1,2,3,0,2,3,0,1,3,0,1,2],\"weights\":[0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125],\"joints1\":[4,5,6,7,5,6,7,0,6,7,0,1,7,0,1,2],\"weights1\":[0.10000000149011612,-0.05000000074505806,0.20000000298023224,0,0.10000000149011612,-0.05000000074505806,0.20000000298023224,0,0.10000000149011612,-0.05000000074505806,0.20000000298023224,0,0.10000000149011612,-0.05000000074505806,0.20000000298023224,0],\"hasSk\":true,\"hasM\":true,\"has8\":true,\"mWeightsA\":[0.75,-0.35],\"mWeightsB\":[0.1,0.6],\"localPoint\":[0.33000001311302185,0.2800000011920929,0.019999999552965164],\"queryIndices\":[0,1,2,3,-1,4,99]}",
+  },
+  {
+    id: "s8_deform_cpu_skin8morph",
+    numbers: [
+      1, 1.2331249713897705, 0.078125, -0.46687501668930054, 1, 2.5268750190734863,
+      0.5843750238418579, -0.6387500166893005, 1, 0.768750011920929, 1.431249976158142,
+      -0.3125, 1, 1.1481249332427979, 0.05312500149011612, 0.8824999332427979, 0,
+      9, 8, 7, 0, 9, 8, 7, 0, 9, 8, 7,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_n_skin8morph",
+    numbers: [
+      1.2331249713897705, 0.078125, -0.46687501668930054, 2.5268750190734863, 0.5843750238418579,
+      -0.6387500166893005, 0.768750011920929, 1.431249976158142, -0.3125,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_snap_on_liveB_skin8morph",
+    numbers: [
+      1.2331249713897705, 0.078125, -0.46687501668930054, 2.5268750190734863, 0.5843750238418579,
+      -0.6387500166893005, 0.768750011920929, 1.431249976158142, -0.3125,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_liveB_skin8morph",
+    numbers: [
+      2.4549999237060547, -0.5843750238418579, -0.4075000286102295, 4.067500114440918,
+      -0.6781250238418579, -0.5199999809265137, 2.6500000953674316, 0.6281249523162842,
+      -0.53125,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_detail_skin8morph",
+    numbers: [
+      0.38999998569488525, 0.33000001311302185, 0, 0, 1, 0, 0, 1, 0.15432386100052936,
+      -0.05955413253978221, 0.9862238342401402, 0.1543238610005294, -0.059554132539782215,
+      0.9862238342401403,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_inputs_morphonly",
+    numbers: [],
+    text: "{\"positions\":[0,0,0,1,0,0,0,1,0,0,0,1],\"normals\":[0,0,1,0,0,1,0,0,1,0,0,1],\"indices\":[0,1,2],\"t0pos\":[0.20000000298023224,0,0,0.10000000149011612,0.30000001192092896,0,-0.10000000149011612,0.10000000149011612,0.05000000074505806,0.05000000074505806,-0.10000000149011612,0.20000000298023224],\"t1pos\":[-0.15000000596046448,0.10000000149011612,0.05000000074505806,0.05000000074505806,-0.20000000298023224,0.10000000149011612,0.20000000298023224,0.05000000074505806,-0.15000000596046448,0.10000000149011612,0.10000000149011612,0],\"boneMatA\":[1,0,0,0,0,1,0,0,0,0,1,0,0.25,-0.125,0,1,1,0,0,0,0,1,0,0,0,0,1,0,0.550000011920929,0,-0.20000000298023224,1,1,0,0,0,0,1,0,0,0,0,1,0,0.8500000238418579,0.125,-0.4000000059604645,1,1,0,0,0,0,1,0,0,0,0,1,0,1.149999976158142,0.25,-0.6000000238418579,1,1,0,0,0,0,1,0,0,0,0,1,0,1.4500000476837158,0.375,-0.800000011920929,1,1,0,0,0,0,1,0,0,0,0,1,0,1.75,0.5,-1,1,1,0,0,0,0,1,0,0,0,0,1,0,2.049999952316284,0.625,-1.2000000476837158,1,1,0,0,0,0,1,0,0,0,0,1,0,2.3499999046325684,0.75,-1.399999976158142,1],\"boneMatB\":[1,0,0,0,0,1,0,0,0,0,1,0,1.5,-0.75,0,1,1,0,0,0,0,1,0,0,0,0,1,0,1.7999999523162842,-0.625,-0.20000000298023224,1,1,0,0,0,0,1,0,0,0,0,1,0,2.0999999046325684,-0.5,-0.4000000059604645,1,1,0,0,0,0,1,0,0,0,0,1,0,2.4000000953674316,-0.375,-0.6000000238418579,1,1,0,0,0,0,1,0,0,0,0,1,0,2.700000047683716,-0.25,-0.800000011920929,1,1,0,0,0,0,1,0,0,0,0,1,0,3,-0.125,-1,1,1,0,0,0,0,1,0,0,0,0,1,0,3.299999952316284,0,-1.2000000476837158,1,1,0,0,0,0,1,0,0,0,0,1,0,3.5999999046325684,0.125,-1.399999976158142,1],\"joints\":[0,1,2,3,1,2,3,0,2,3,0,1,3,0,1,2],\"weights\":[0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125],\"joints1\":null,\"weights1\":null,\"hasSk\":false,\"hasM\":true,\"has8\":false,\"mWeightsA\":[0.75,-0.35],\"mWeightsB\":[0.1,0.6],\"localPoint\":[0.33000001311302185,0.2800000011920929,0.019999999552965164],\"queryIndices\":[0,1,2,3,-1,4,99]}",
+  },
+  {
+    id: "s8_deform_cpu_morphonly",
+    numbers: [
+      1, 0.20250000059604645, -0.03500000014901161, -0.017500000074505806, 1, 1.0575000047683716,
+      0.29500001668930054, -0.03500000014901161, 1, -0.14499999582767487, 1.0575000047683716,
+      0.09000000357627869, 1, 0.0025000006426125765, -0.10999999940395355, 1.149999976158142,
+      0, 9, 8, 7, 0, 9, 8, 7, 0, 9, 8, 7,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_n_morphonly",
+    numbers: [
+      0.20250000059604645, -0.03500000014901161, -0.017500000074505806, 1.0575000047683716,
+      0.29500001668930054, -0.03500000014901161, -0.14499999582767487, 1.0575000047683716,
+      0.09000000357627869,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_snap_on_liveB_morphonly",
+    numbers: [
+      0.20250000059604645, -0.03500000014901161, -0.017500000074505806, 1.0575000047683716,
+      0.29500001668930054, -0.03500000014901161, -0.14499999582767487, 1.0575000047683716,
+      0.09000000357627869,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_liveB_morphonly",
+    numbers: [
+      -0.07000000774860382, 0.06000000238418579, 0.030000001192092896, 1.0399999618530273,
+      -0.09000000357627869, 0.06000000238418579, 0.11000000685453415, 1.0399999618530273,
+      -0.08500000834465027,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_detail_morphonly",
+    numbers: [
+      0.38999998569488525, 0.33000001311302185, 0, 0, 1, 0, 0, 1, 0.05181225616205578,
+      -0.08145823724053873, 0.9953291142617409, 0.05181225616205578, -0.08145823724053873,
+      0.9953291142617409,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_inputs_skin8only",
+    numbers: [],
+    text: "{\"positions\":[0,0,0,1,0,0,0,1,0,0,0,1],\"normals\":[0,0,1,0,0,1,0,0,1,0,0,1],\"indices\":[0,1,2],\"t0pos\":[0.20000000298023224,0,0,0.10000000149011612,0.30000001192092896,0,-0.10000000149011612,0.10000000149011612,0.05000000074505806,0.05000000074505806,-0.10000000149011612,0.20000000298023224],\"t1pos\":[-0.15000000596046448,0.10000000149011612,0.05000000074505806,0.05000000074505806,-0.20000000298023224,0.10000000149011612,0.20000000298023224,0.05000000074505806,-0.15000000596046448,0.10000000149011612,0.10000000149011612,0],\"boneMatA\":[1,0,0,0,0,1,0,0,0,0,1,0,0.25,-0.125,0,1,1,0,0,0,0,1,0,0,0,0,1,0,0.550000011920929,0,-0.20000000298023224,1,1,0,0,0,0,1,0,0,0,0,1,0,0.8500000238418579,0.125,-0.4000000059604645,1,1,0,0,0,0,1,0,0,0,0,1,0,1.149999976158142,0.25,-0.6000000238418579,1,1,0,0,0,0,1,0,0,0,0,1,0,1.4500000476837158,0.375,-0.800000011920929,1,1,0,0,0,0,1,0,0,0,0,1,0,1.75,0.5,-1,1,1,0,0,0,0,1,0,0,0,0,1,0,2.049999952316284,0.625,-1.2000000476837158,1,1,0,0,0,0,1,0,0,0,0,1,0,2.3499999046325684,0.75,-1.399999976158142,1],\"boneMatB\":[1,0,0,0,0,1,0,0,0,0,1,0,1.5,-0.75,0,1,1,0,0,0,0,1,0,0,0,0,1,0,1.7999999523162842,-0.625,-0.20000000298023224,1,1,0,0,0,0,1,0,0,0,0,1,0,2.0999999046325684,-0.5,-0.4000000059604645,1,1,0,0,0,0,1,0,0,0,0,1,0,2.4000000953674316,-0.375,-0.6000000238418579,1,1,0,0,0,0,1,0,0,0,0,1,0,2.700000047683716,-0.25,-0.800000011920929,1,1,0,0,0,0,1,0,0,0,0,1,0,3,-0.125,-1,1,1,0,0,0,0,1,0,0,0,0,1,0,3.299999952316284,0,-1.2000000476837158,1,1,0,0,0,0,1,0,0,0,0,1,0,3.5999999046325684,0.125,-1.399999976158142,1],\"joints\":[0,1,2,3,1,2,3,0,2,3,0,1,3,0,1,2],\"weights\":[0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125,0.5,0.25,0.125,0.125],\"joints1\":[4,5,6,7,5,6,7,0,6,7,0,1,7,0,1,2],\"weights1\":[0.10000000149011612,-0.05000000074505806,0.20000000298023224,0,0.10000000149011612,-0.05000000074505806,0.20000000298023224,0,0.10000000149011612,-0.05000000074505806,0.20000000298023224,0,0.10000000149011612,-0.05000000074505806,0.20000000298023224,0],\"hasSk\":true,\"hasM\":false,\"has8\":true,\"mWeightsA\":[0.75,-0.35],\"mWeightsB\":[0.1,0.6],\"localPoint\":[0.33000001311302185,0.2800000011920929,0.019999999552965164],\"queryIndices\":[0,1,2,3,-1,4,99]}",
+  },
+  {
+    id: "s8_deform_cpu_skin8only",
+    numbers: [
+      1, 0.9800000190734863, 0.12187500298023224, -0.445000022649765, 1, 2.4549999237060547,
+      0.21562500298023224, -0.5950000286102295, 1, 0.949999988079071, 1.359375, -0.42500001192092896,
+      1, 1.1449999809265137, 0.19062499701976776, 0.6949999928474426, 0, 9, 8, 7,
+      0, 9, 8, 7, 0, 9, 8, 7,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_n_skin8only",
+    numbers: [
+      0.9800000190734863, 0.12187500298023224, -0.445000022649765, 2.4549999237060547,
+      0.21562500298023224, -0.5950000286102295, 0.949999988079071, 1.359375, -0.42500001192092896,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_snap_on_liveB_skin8only",
+    numbers: [
+      0.9800000190734863, 0.12187500298023224, -0.445000022649765, 2.4549999237060547,
+      0.21562500298023224, -0.5950000286102295, 0.949999988079071, 1.359375, -0.42500001192092896,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_tri_liveB_skin8only",
+    numbers: [
+      2.5425000190734863, -0.659375011920929, -0.445000022649765, 4.017499923706055,
+      -0.565625011920929, -0.5950000286102295, 2.512500047683716, 0.578125, -0.42500001192092896,
+    ],
+    text: "",
+  },
+  {
+    id: "s8_deform_detail_skin8only",
+    numbers: [
+      0.38999998569488525, 0.33000001311302185, 0, 0, 1, 0, 0, 1, 0.10201943670216093,
+      -0.013602595930378752, 0.9946894007271458, 0.10201943670216093, -0.013602595930378752,
+      0.9946894007271458,
+    ],
+    text: "",
+  },
 ]

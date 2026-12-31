@@ -17,4 +17,5 @@ import {
   "andares/moonbaby/gpu/mock",
   "andares/moonbaby/core",
   "andares/moonbaby/material",
+  "moonbitlang/core/json",
 } for "wbtest"

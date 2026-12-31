@@ -48,7 +48,12 @@ fn animation_scene_tick(group : AnimationGroup, delta_ms : Double) -> Unit {
 }
 
 ///|
-pub fn go_to_frame(group : AnimationGroup, frame : Double) -> Unit {
+pub fn go_to_frame(
+  group : AnimationGroup,
+  frame : Double,
+  engine? : EngineContext,
+) -> Unit {
+  let _ = engine
   let rate = if group.frame_rate != 0.0 { group.frame_rate } else { 60.0 }
   group.current_time = frame / rate
   group.is_playing = false

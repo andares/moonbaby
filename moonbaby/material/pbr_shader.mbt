@@ -645,13 +645,13 @@ fn create_pbr_template(
     None => "input.uv"
   }
   let spec_aa_block = if has_specular_aa { pbr_specular_aa_wgsl } else { "" }
-  let fragment_template = "/*SU*/" +
+  let fragment_template = "/*SU*/ " +
     (if esm_shadow_output {
       "struct shadowParamsUniforms { biasAndScale: vec4<f32>, depthValues: vec4<f32>, }"
     } else {
       ""
     }) +
-    "  /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms; /*HF*/ /*FB*/ /*FI*/ " +
+    " /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms; /*HF*/ /*FB*/ /*FI*/ " +
     pbr_brdf_wgsl +
     " " +
     "" +
@@ -681,9 +681,9 @@ fn create_pbr_template(
     emissive_default +
     " /*AT*/" +
     (if no_color_output {
-      "return;"
+      " return;"
     } else if esm_shadow_output {
-      "let depthMetricSM=(input.clipPos.z+shadowParams.depthValues.x)/shadowParams.depthValues.y+shadowParams.biasAndScale.x;let depthSM=clamp(exp(-min(87.0,shadowParams.biasAndScale.z*depthMetricSM)),0.0,1.0);return vec4<f32>(depthSM,1.0,1.0,1.0);"
+      " let depthMetricSM=(input.clipPos.z+shadowParams.depthValues.x)/shadowParams.depthValues.y+shadowParams.biasAndScale.x;let depthSM=clamp(exp(-min(87.0,shadowParams.biasAndScale.z*depthMetricSM)),0.0,1.0);return vec4<f32>(depthSM,1.0,1.0,1.0);"
     } else {
       " " +
       normal_block +

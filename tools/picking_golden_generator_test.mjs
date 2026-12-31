@@ -39,7 +39,8 @@ test('picking goldens are deterministic, unique and contain pipeline/shader cont
   assert.equal(first.text, second.text);
   const ids = first.entries.map((e) => e.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 14);
+  assert.ok(ids.length > 80);
+  assert.ok(first.entries.filter((e) => e.id.startsWith('s8_pick_wgsl_')).length === 20);
   for (const id of [
     'pick_vp_center', 'pick_vp_edge', 'pipeline_basic', 'pipeline_detailed',
     'shader_basic_tokens', 'shader_detail_tokens', 'shader_basic_reference',
@@ -63,4 +64,34 @@ test('picking goldens are deterministic, unique and contain pipeline/shader cont
   const bary = first.entries.find((e) => e.id === 'detailed_barycentric');
   assert.ok(Math.abs(bary.numbers[0] - 0.5) < 1e-6);
   assert.ok(Math.abs(bary.numbers[1] - 0.25) < 1e-6);
+});
+
+test('deformed picking goldens cover all projections and CPU/snapshot/detailed cases', async () => {
+  const { entries } = await generate({ write: false });
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const variants = ['skin0_morph', 'skin4_nomorph', 'skin4_morph', 'skin8_nomorph', 'skin8_morph'];
+  for (const tag of variants) {
+    assert.ok(byId.has(`s8_pick_bgl_${tag}`), `bgl ${tag}`);
+    assert.ok(byId.has(`s8_pick_vbl_${tag}`), `vbl ${tag}`);
+    assert.ok(byId.has(`s8_pick_layout_counts_${tag}`), `layout ${tag}`);
+    for (const tf of ['reg_b', 'reg_d', 'ti_b', 'ti_d']) {
+      const w = byId.get(`s8_pick_wgsl_${tag}_${tf}`);
+      assert.ok(w && w.text.length > 500, `wgsl ${tag} ${tf}`);
+      assert.ok(w.text.includes('let projectedWorld=('), 'uses upstream projectedWorld');
+    }
+  }
+  assert.ok(byId.get('s8_pick_wgsl_skin8_morph_ti_d').text.includes('joints1'));
+  assert.ok(!byId.get('s8_pick_wgsl_skin4_morph_reg_b').text.includes('joints1'));
+  for (const v of ['skin4morph', 'skin8morph', 'morphonly', 'skin8only']) {
+    assert.equal(byId.get(`s8_deform_cpu_${v}`).numbers.length, 7 * 4);
+    assert.equal(byId.get(`s8_deform_detail_${v}`).numbers.length, 14);
+    // Snapshot pose N applied to mesh B differs from live pose B on animated vertex.
+    const tn = byId.get(`s8_deform_tri_n_${v}`).numbers;
+    const tl = byId.get(`s8_deform_tri_liveB_${v}`).numbers;
+    assert.ok(tn.some((x, i) => Math.abs(x - tl[i]) > 0.01), `pose N and live B must diverge for ${v}`);
+    assert.deepEqual(byId.get(`s8_deform_tri_snap_on_liveB_${v}`).numbers, tn, 'snapshot pose N overrides live B');
+  }
+  for (const e of entries) {
+    assert.ok(e.numbers.every(Number.isFinite), `finite numbers in ${e.id}`);
+  }
 });

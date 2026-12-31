@@ -49,6 +49,8 @@ pub fn animation_f32(Double) -> Double
 
 pub fn animation_find_keyframe(FixedArray[Double], Double) -> Int32
 
+pub let animation_golden_cases : Array[AnimationGoldenCase]
+
 pub let animation_golden_numbers : Array[AnimationGoldenNumber]
 
 pub let animation_golden_samplers : Array[AnimationGoldenSampler]
@@ -86,6 +88,8 @@ pub fn capture_screenshot(SurfaceContext, on_done~ : (Screenshot) -> Unit, on_er
 pub fn circle_ease(Double) -> Double
 
 pub fn clear_animation_manager(AnimationManager) -> Unit
+
+pub fn compute_deformed_parts_to_ref(FixedArray[Double], Int32, MorphTargetData?, FixedArray[Double]?, SkeletonData?, FixedArray[Double]?, FixedArray[Double]) -> Bool
 
 pub fn compute_deformed_position_to_ref(Mesh, Int32, FixedArray[Double]) -> Bool
 
@@ -243,7 +247,7 @@ pub fn get_view_matrix(ArcRotateCamera) -> FixedArray[Double]
 
 pub fn get_view_projection_matrix(ArcRotateCamera, Double) -> FixedArray[Double]
 
-pub fn go_to_frame(AnimationGroup, Double) -> Unit
+pub fn go_to_frame(AnimationGroup, Double, engine? : EngineContext) -> Unit
 
 pub let golden_hdr_sky_ubo_bytes : Bytes
 
@@ -432,10 +436,19 @@ pub struct AnimationController {
   excluded_node_indices : Array[Int32]
   node_names : Array[String?]
   skeleton_bindings : Array[SkeletonBinding]
+  all_skeletons : Array[SkeletonBinding]
+  skeleton_ibms : Array[FixedArray[Double]]
   morph_bindings : Array[MorphBinding]
+  node_trs_nodes : Array[Int32]
+  node_trs_mask : Array[Int32]
+  morph_node_indices : Array[Int32]
+  morph_node_tc : Array[Int32]
+  morph_node_bindings : Array[Array[Int32]]
+  morph_steps : Array[(Int32, Int32)]
   trs : FixedArray[Double]
   local_matrices : FixedArray[Double]
   world_matrices : FixedArray[Double]
+  topo_order : Array[Int32]
   has_trs_channel : Array[Bool]
   start_time : Double
   mut time : Double
@@ -464,6 +477,13 @@ pub(all) struct AnimationCurveTrack {
   easing : ((Double) -> Double)?
   shared_sampler : Bool
   keys : Array[AnimationCurveKey]
+}
+
+pub(all) struct AnimationGoldenCase {
+  id : String
+  kind : String
+  input_json : String
+  expected_json : String
 }
 
 pub(all) struct AnimationGoldenNumber {

@@ -1,12 +1,24 @@
 // Per-clip animation controller: node TRS writeback, skeleton bone-matrix
 // computation/upload and morph weight updates (ported from pinned upstream
-// src/skeleton/skeleton-updater.ts).
+// src/skeleton/skeleton-updater.ts). Per-frame scratch is preallocated once;
+// only a larger morph targetCount grows the morph upload scratch.
 
 ///|
 fn controller_root_transform() -> FixedArray[Double] {
   [
     -1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
   ]
+}
+
+///|
+fn f32_round_slice(
+  buf : FixedArray[Double],
+  off : Int32,
+  count : Int32,
+) -> Unit {
+  for c in 0..<count {
+    buf[off + c] = animation_f32(buf[off + c])
+  }
 }
 
 ///|
@@ -33,6 +45,53 @@ fn clip_uses_skeleton(
 }
 
 ///|
+fn compute_node_topo_order(nodes : Array[NodeRest]) -> Array[Int32] {
+  let n = nodes.length()
+  let order = FixedArray::make(n, 0)
+  let visited = FixedArray::make(n, false)
+  let cursor = Ref::{ val: 0, }
+  fn visit(idx : Int32) -> Unit {
+    if idx < 0 || idx >= n || visited[idx] {
+      return
+    }
+    visited[idx] = true
+    let p = nodes[idx].parent_idx
+    if p >= 0 {
+      visit(p)
+    }
+    order[cursor.val] = idx
+    cursor.val = cursor.val + 1
+  }
+  for i in 0..<n {
+    visit(i)
+  }
+  let out : Array[Int32] = []
+  for i in 0..<n {
+    out.push(order[i])
+  }
+  out
+}
+
+///|
+fn precompute_binding_ibm(binding : SkeletonBinding) -> FixedArray[Double] {
+  let out = FixedArray::make(binding.bone_count * 16, 0.0)
+  for j in 0..<binding.bone_count {
+    let off = j * 16
+    for c in 0..<16 {
+      let v = if off + c < binding.inverse_bind_matrices.length() {
+        binding.inverse_bind_matrices[off + c]
+      } else if c == 0 || c == 5 || c == 10 || c == 15 {
+        1.0
+      } else {
+        0.0
+      }
+      out[off + c] = animation_f32(v)
+    }
+  }
+  out
+}
+
+///|
 pub fn create_animation_controller(
   clip : AnimationClip,
   nodes : Array[NodeRest],
@@ -46,21 +105,87 @@ pub fn create_animation_controller(
   let excluded = excluded_node_indices.unwrap_or([])
   let names = node_names.unwrap_or([])
   let active_skeletons : Array[SkeletonBinding] = []
+  let skeleton_ibms : Array[FixedArray[Double]] = []
   for skeleton in skeletons {
     if clip_uses_skeleton(clip, nodes, skeleton) {
       active_skeletons.push(skeleton)
+      skeleton_ibms.push(precompute_binding_ibm(skeleton))
     }
   }
   let start = clip.start_time.unwrap_or(0.0)
   let has_trs : Array[Bool] = []
+  let trs_mask = Array::make(nodes.length(), 0)
   for i = 0; i < nodes.length(); i = i + 1 {
     has_trs.push(false)
   }
   for channel in clip.channels {
-    if channel.node_idx >= 0 &&
-      channel.node_idx < has_trs.length() &&
-      channel.path != Weights {
+    let bit = match channel.path {
+      Translation => 1
+      Rotation => 2
+      Scale => 4
+      Weights => 0
+    }
+    if bit != 0 && channel.node_idx >= 0 && channel.node_idx < has_trs.length() {
       has_trs[channel.node_idx] = true
+      trs_mask[channel.node_idx] = trs_mask[channel.node_idx] | bit
+    }
+  }
+  // Upstream nodeTrsBindings: Map insertion order of first seen TRS channel,
+  // skipping excluded indices and missing nodeTargets.
+  let node_trs_nodes : Array[Int32] = []
+  let node_trs_mask : Array[Int32] = []
+  for channel in clip.channels {
+    let ni = channel.node_idx
+    if ni < 0 || ni >= nodes.length() || channel.path == Weights {
+      continue
+    }
+    if excluded.contains(ni) || ni >= targets.length() || targets[ni] is None {
+      continue
+    }
+    let mut seen = false
+    for existing in node_trs_nodes {
+      if existing == ni {
+        seen = true
+        break
+      }
+    }
+    if !seen {
+      node_trs_nodes.push(ni)
+      node_trs_mask.push(trs_mask[ni])
+    }
+  }
+  // Upstream morphBindingsByNode: group morph bindings by nodeIdx, and drive
+  // each group once per matching weights channel with bindings[0].targetCount.
+  let morph_node_indices : Array[Int32] = []
+  let morph_node_tc : Array[Int32] = []
+  let morph_node_bindings : Array[Array[Int32]] = []
+  for mi, mb in morph_bindings {
+    let ni = mb.node_idx
+    let mut found = -1
+    for gi, existing in morph_node_indices {
+      if existing == ni {
+        found = gi
+      }
+    }
+    if found >= 0 {
+      morph_node_bindings[found].push(mi)
+    } else {
+      morph_node_indices.push(ni)
+      morph_node_tc.push(mb.target_count)
+      morph_node_bindings.push([mi])
+    }
+  }
+  // Keep groups that have at least one weights channel, and precompute the
+  // exact per-tick (channel, group) steps in upstream channel iteration order.
+  let morph_steps : Array[(Int32, Int32)] = []
+  for ci, channel in clip.channels {
+    if channel.path != Weights {
+      continue
+    }
+    for gi, ni in morph_node_indices {
+      if ni == channel.node_idx {
+        morph_steps.push((ci, gi))
+      }
     }
   }
   {
@@ -70,28 +195,35 @@ pub fn create_animation_controller(
     excluded_node_indices: excluded,
     node_names: names,
     skeleton_bindings: active_skeletons,
+    all_skeletons: skeletons,
+    skeleton_ibms,
     morph_bindings,
+    node_trs_nodes,
+    node_trs_mask,
+    morph_node_indices,
+    morph_node_tc,
+    morph_node_bindings,
+    morph_steps,
     trs: FixedArray::make(nodes.length() * 12, 0.0),
     local_matrices: FixedArray::make(nodes.length() * 16, 0.0),
     world_matrices: FixedArray::make(nodes.length() * 16, 0.0),
+    topo_order: compute_node_topo_order(nodes),
     has_trs_channel: has_trs,
     start_time: start,
     time: start,
     playing: true,
     speed_ratio: 1.0,
     looping: true,
+    scratch_morph: FixedArray::make(16, 0.0),
+    scratch_sample: FixedArray::make(4, 0.0),
+    bone_tmp_a: FixedArray::make(16, 0.0),
+    bone_tmp_b: FixedArray::make(16, 0.0),
+    root_transform: controller_root_transform(),
+    uploaded_scratch: [],
     cached_mask: None,
     mask_active: false,
-    mask_node_skip: [],
+    mask_node_skip: Array::make(nodes.length().max(names.length()), false),
   }
-}
-
-///|
-fn AnimationController::node_is_excluded(
-  self : AnimationController,
-  node_idx : Int32,
-) -> Bool {
-  self.excluded_node_indices.contains(node_idx)
 }
 
 ///|
@@ -116,10 +248,6 @@ fn AnimationController::sync_mask(
     Some(m) => !m.disabled
     None => false
   }
-  let new_names = match mask {
-    Some(m) => Some(m.names)
-    None => None
-  }
   let same = match (self.cached_mask, mask) {
     (Some(a), Some(b)) =>
       physical_equal(a, b) &&
@@ -129,23 +257,26 @@ fn AnimationController::sync_mask(
     (None, None) => true
     _ => false
   }
-  let _ = new_names
   if same && self.mask_active == new_active {
     return
   }
   self.cached_mask = mask
   self.mask_active = new_active
+  for i in 0..<self.mask_node_skip.length() {
+    self.mask_node_skip[i] = false
+  }
   if new_active {
     let mask_unwrapped = mask.unwrap()
-    let skip = Array::make(self.node_names.length(), false)
-    for i = 0; i < self.node_names.length(); i = i + 1 {
-      match self.node_names[i] {
-        Some(name) =>
-          skip[i] = !animation_group_mask_retains_target(mask_unwrapped, name)
-        None => ()
+    for i = 0; i < self.mask_node_skip.length(); i = i + 1 {
+      let name = if i < self.node_names.length() {
+        self.node_names[i].unwrap_or("")
+      } else {
+        ""
       }
+      self.mask_node_skip[i] = !animation_group_mask_retains_target(
+        mask_unwrapped, name,
+      )
     }
-    self.mask_node_skip = skip
   }
 }
 
@@ -170,7 +301,7 @@ fn AnimationController::reset_trs(self : AnimationController) -> Unit {
 
 ///|
 fn AnimationController::apply_node_channels(self : AnimationController) -> Unit {
-  let scratch = FixedArray::make(4, 0.0)
+  let scratch = self.scratch_sample
   for channel in self.clip.channels {
     let node_idx = channel.node_idx
     if node_idx < 0 || node_idx >= self.nodes.length() {
@@ -187,40 +318,11 @@ fn AnimationController::apply_node_channels(self : AnimationController) -> Unit 
         for c = 0; c < 3; c = c + 1 {
           self.trs[off + c] = animation_f32(scratch[c])
         }
-        if !self.node_is_excluded(node_idx) &&
-          node_idx < self.node_targets.length() {
-          match self.node_targets[node_idx] {
-            Some(target) =>
-              target.node
-              .position()
-              .set(
-                animation_f32(scratch[0]),
-                animation_f32(scratch[1]),
-                animation_f32(scratch[2]),
-              )
-            None => ()
-          }
-        }
       }
       Rotation => {
         evaluate_sampler(sampler, self.time, 4, true, scratch, 0)
         for c = 0; c < 4; c = c + 1 {
           self.trs[off + 3 + c] = animation_f32(scratch[c])
-        }
-        if !self.node_is_excluded(node_idx) &&
-          node_idx < self.node_targets.length() {
-          match self.node_targets[node_idx] {
-            Some(target) =>
-              target.node
-              .rotation_quaternion()
-              .set(
-                animation_f32(scratch[0]),
-                animation_f32(scratch[1]),
-                animation_f32(scratch[2]),
-                animation_f32(scratch[3]),
-              )
-            None => ()
-          }
         }
       }
       Scale => {
@@ -228,61 +330,85 @@ fn AnimationController::apply_node_channels(self : AnimationController) -> Unit 
         for c = 0; c < 3; c = c + 1 {
           self.trs[off + 7 + c] = animation_f32(scratch[c])
         }
-        if !self.node_is_excluded(node_idx) &&
-          node_idx < self.node_targets.length() {
-          match self.node_targets[node_idx] {
-            Some(target) =>
-              target.node
-              .scaling()
-              .set(
-                animation_f32(scratch[0]),
-                animation_f32(scratch[1]),
-                animation_f32(scratch[2]),
-              )
-            None => ()
-          }
-        }
       }
       Weights => ()
     }
   }
-  // Morph weights are per binding (multiple primitives may share a node).
-  for binding in self.morph_bindings {
-    let node_idx = binding.node_idx
-    if node_idx < 0 ||
-      node_idx >= self.nodes.length() ||
-      self.node_is_masked(node_idx) ||
-      binding.runtime_morph is None ||
-      binding.target_count <= 0 {
+  // Upstream writes live node targets from currentTRS once per bound node.
+  for bi in 0..<self.node_trs_nodes.length() {
+    let ni = self.node_trs_nodes[bi]
+    let mask = self.node_trs_mask[bi]
+    let o = ni * 12
+    // Invariant: create_animation_controller only lists ni in node_trs_nodes
+    // when node_targets[ni] is Some.
+    let target = self.node_targets[ni].unwrap()
+    if (mask & 1) != 0 {
+      target.node
+      .position()
+      .set(
+        animation_f32(self.trs[o]),
+        animation_f32(self.trs[o + 1]),
+        animation_f32(self.trs[o + 2]),
+      )
+    }
+    if (mask & 2) != 0 {
+      target.node
+      .rotation_quaternion()
+      .set(
+        animation_f32(self.trs[o + 3]),
+        animation_f32(self.trs[o + 4]),
+        animation_f32(self.trs[o + 5]),
+        animation_f32(self.trs[o + 6]),
+      )
+    }
+    if (mask & 4) != 0 {
+      target.node
+      .scaling()
+      .set(
+        animation_f32(self.trs[o + 7]),
+        animation_f32(self.trs[o + 8]),
+        animation_f32(self.trs[o + 9]),
+      )
+    }
+  }
+  // Morph weights follow upstream channel loop order over grouped bindings.
+  for step in self.morph_steps {
+    let ci = step.0
+    let gi = step.1
+    let node_idx = self.morph_node_indices[gi]
+    if self.node_is_masked(node_idx) {
       continue
     }
-    let morph = binding.runtime_morph.unwrap()
-    let mut channel : AnimationChannel? = None
-    for candidate in self.clip.channels {
-      if candidate.node_idx == node_idx && candidate.path == Weights {
-        channel = Some(candidate)
-      }
+    let tc = self.morph_node_tc[gi]
+    if tc <= 0 {
+      continue
     }
-    match channel {
-      Some(ch) => {
-        let sampler = self.clip.samplers[ch.sampler_idx]
-        let values = FixedArray::make(binding.target_count, 0.0)
-        evaluate_sampler(
-          sampler,
-          self.time,
-          binding.target_count,
-          false,
-          values,
-          0,
-        )
-        if morph_apply_animation_weights(morph, values, binding.target_count) {
-          match binding.mesh {
-            Some(mesh) => mesh.mark_deformation_changed()
-            None => ()
+    if self.scratch_morph.length() < tc {
+      self.scratch_morph = FixedArray::make(tc, 0.0)
+    }
+    for i in 0..<self.scratch_morph.length() {
+      self.scratch_morph[i] = 0.0
+    }
+    evaluate_sampler(
+      self.clip.samplers[self.clip.channels[ci].sampler_idx],
+      self.time,
+      tc,
+      false,
+      self.scratch_morph,
+      0,
+    )
+    for binding_index in self.morph_node_bindings[gi] {
+      let binding = self.morph_bindings[binding_index]
+      match binding.runtime_morph {
+        Some(morph) =>
+          if morph_apply_animation_weights(morph, self.scratch_morph, tc) {
+            match binding.mesh {
+              Some(mesh) => mesh.mark_deformation_changed()
+              None => ()
+            }
           }
-        }
+        None => ()
       }
-      None => ()
     }
   }
 }
@@ -291,8 +417,6 @@ fn AnimationController::apply_node_channels(self : AnimationController) -> Unit 
 fn AnimationController::compute_world_matrices(
   self : AnimationController,
 ) -> Unit {
-  let identity = @math.create_identity_mat4()
-  let root = controller_root_transform()
   for i = 0; i < self.nodes.length(); i = i + 1 {
     let node = self.nodes[i]
     let off = i * 12
@@ -318,8 +442,9 @@ fn AnimationController::compute_world_matrices(
             self.trs[off + 8],
             self.trs[off + 9],
           )
+          f32_round_slice(self.local_matrices, local_off, 16)
         }
-      None =>
+      None => {
         @math.compose_mat4_into_buffer(
           self.local_matrices,
           local_off,
@@ -334,75 +459,36 @@ fn AnimationController::compute_world_matrices(
           self.trs[off + 8],
           self.trs[off + 9],
         )
+        f32_round_slice(self.local_matrices, local_off, 16)
+      }
     }
   }
-  // Topological order (parents before children).
-  let visited = Array::make(self.nodes.length(), false)
-  let order : Array[Int32] = []
-  fn visit(
-    controller : AnimationController,
-    idx : Int32,
-    seen : Array[Bool],
-    out : Array[Int32],
-  ) -> Unit {
-    if idx < 0 || idx >= controller.nodes.length() || seen[idx] {
-      return
-    }
-    seen[idx] = true
-    let parent = controller.nodes[idx].parent_idx
-    if parent >= 0 {
-      visit(controller, parent, seen, out)
-    }
-    out.push(idx)
-  }
-  for i = 0; i < self.nodes.length(); i = i + 1 {
-    visit(self, i, visited, order)
-  }
-  for idx in order {
+  for k in 0..<self.topo_order.length() {
+    let idx = self.topo_order[k]
     let local_off = idx * 16
     let world_off = idx * 16
     let parent = self.nodes[idx].parent_idx
     if parent < 0 || parent >= self.nodes.length() {
-      let result = @math.multiply_mat4(root, self.local_matrix_copy(idx))
-      for c = 0; c < 16; c = c + 1 {
-        self.world_matrices[world_off + c] = animation_f32(result[c])
-      }
-    } else {
-      let result = @math.multiply_mat4(
-        self.world_matrix_copy(parent),
-        self.local_matrix_copy(idx),
+      @math.multiply_mat4_into_buffer(
+        self.world_matrices,
+        world_off,
+        self.root_transform,
+        0,
+        self.local_matrices,
+        local_off,
       )
-      for c = 0; c < 16; c = c + 1 {
-        self.world_matrices[world_off + c] = animation_f32(result[c])
-      }
+    } else {
+      @math.multiply_mat4_into_buffer(
+        self.world_matrices,
+        world_off,
+        self.world_matrices,
+        parent * 16,
+        self.local_matrices,
+        local_off,
+      )
     }
-    let _ = local_off
+    f32_round_slice(self.world_matrices, world_off, 16)
   }
-  let _ = identity
-}
-
-///|
-fn AnimationController::local_matrix_copy(
-  self : AnimationController,
-  idx : Int32,
-) -> FixedArray[Double] {
-  let out = FixedArray::make(16, 0.0)
-  for c = 0; c < 16; c = c + 1 {
-    out[c] = self.local_matrices[idx * 16 + c]
-  }
-  out
-}
-
-///|
-fn AnimationController::world_matrix_copy(
-  self : AnimationController,
-  idx : Int32,
-) -> FixedArray[Double] {
-  let out = FixedArray::make(16, 0.0)
-  for c = 0; c < 16; c = c + 1 {
-    out[c] = self.world_matrices[idx * 16 + c]
-  }
-  out
 }
 
 ///|
@@ -410,41 +496,42 @@ fn AnimationController::update_skeletons(self : AnimationController) -> Unit {
   if self.skeleton_bindings.length() == 0 {
     return
   }
-  let uploaded : Array[SkeletonData] = []
-  for binding in self.skeleton_bindings {
+  for si, binding in self.skeleton_bindings {
     match binding.runtime_skeleton {
       None => ()
       Some(skeleton) => {
         let mut changed = false
         let bone_count = binding.bone_count
-        for j = 0; j < bone_count; j = j + 1 {
+        let ibm = self.skeleton_ibms[si]
+        for j in 0..<bone_count {
           let joint_idx = if j < binding.joint_nodes.length() {
             binding.joint_nodes[j]
           } else {
             -1
           }
-          let world = if joint_idx >= 0 && joint_idx < self.nodes.length() {
-            self.world_matrix_copy(joint_idx)
-          } else {
-            @math.create_identity_mat4()
-          }
-          let ibm = FixedArray::make(16, 0.0)
-          let ibm_off = j * 16
-          for c = 0; c < 16; c = c + 1 {
-            ibm[c] = if ibm_off + c < binding.inverse_bind_matrices.length() {
-              binding.inverse_bind_matrices[ibm_off + c]
-            } else if c == 0 || c == 5 || c == 10 || c == 15 {
-              1.0
-            } else {
-              0.0
-            }
-          }
-          let mesh_joint = @math.multiply_mat4(binding.inv_mesh_world, world)
-          let bone = @math.multiply_mat4(mesh_joint, ibm)
-          let dst = j * 16
-          if dst + 16 <= skeleton.bone_matrices.length() {
-            for c = 0; c < 16; c = c + 1 {
-              let rounded = animation_f32(bone[c])
+          if joint_idx >= 0 &&
+            joint_idx < self.nodes.length() &&
+            j * 16 + 16 <= skeleton.bone_matrices.length() {
+            @math.multiply_mat4_into_buffer(
+              self.bone_tmp_a,
+              0,
+              binding.inv_mesh_world,
+              0,
+              self.world_matrices,
+              joint_idx * 16,
+            )
+            f32_round_slice(self.bone_tmp_a, 0, 16)
+            @math.multiply_mat4_into_buffer(
+              self.bone_tmp_b,
+              0,
+              self.bone_tmp_a,
+              0,
+              ibm,
+              j * 16,
+            )
+            let dst = j * 16
+            for c in 0..<16 {
+              let rounded = animation_f32(self.bone_tmp_b[c])
               if skeleton.bone_matrices[dst + c] != rounded {
                 skeleton.bone_matrices[dst + c] = rounded
                 changed = true
@@ -459,21 +546,22 @@ fn AnimationController::update_skeletons(self : AnimationController) -> Unit {
             None => ()
           }
           let mut seen = false
-          for existing in uploaded {
+          for existing in self.uploaded_scratch {
             if physical_equal(existing, skeleton) {
               seen = true
             }
           }
           if !seen {
-            uploaded.push(skeleton)
+            self.uploaded_scratch.push(skeleton)
           }
         }
       }
     }
   }
-  for skeleton in uploaded {
+  for skeleton in self.uploaded_scratch {
     let _ = skeleton.upload_bone_texture()
   }
+  self.uploaded_scratch.clear()
 }
 
 ///|

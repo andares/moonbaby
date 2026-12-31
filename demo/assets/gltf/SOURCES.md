@@ -31,7 +31,13 @@ uncompressed RGBA8 KTX2 containers verified with the pinned `demo/assets/ktx2-de
 - `normal-scale.glb` — `normalTexture.scale` 0.35 without UV transform/UV2/vertex color (S6 spec normal scale path).
 - `interleaved-attributes.glb` — all six float32 vertex attributes (position/normal/tangent/UV0/UV1/VEC4 color) in one 72-byte-stride bufferView shared by two glTF nodes.
 - `bad-light.glb` — intentional error fixture: valid mesh/material before an invalid punctual light `type:"area"` (rollback test).
-- `animation/animation-rig.glb` — S8 synthetic rig: 8-bone skinned cube, 6-target morph cube and TRS-animated node with three clips.
+- `animation/animation-rig.glb` — S8 synthetic rig: 2-joint 8-influence skinned cube, 6-target morph cube and TRS-animated node with three clips.
+- `animation/skin4-normalized.glb` — S8 independent 4-joint skin (u16 JOINTS_0, normalized u8 WEIGHTS_0, no JOINTS_1, default identity IBM) + 3 morph targets + CUBICSPLINE/non-zero-time-domain clips.
+- `animation/skin8-interleaved.glb` — S8 independent 8-joint skin with POSITION/NORMAL/JOINTS_0/JOINTS_1 and normalized u16 WEIGHTS_0/1 interleaved in one 48-byte-stride bufferView + non-identity IBM.
+- `animation/anim-error-rotation-arity.glb` — S8 intentional animation error fixture: rotation channel output is VEC3 instead of VEC4 (loader rollback).
+- `animation/anim-error-cubic-layout.glb` — S8 intentional animation error fixture: CUBICSPLINE output length misses tangent triplets (loader rollback).
+- `animation/anim-error-nonmonotonic-input.glb` — S8 intentional animation error fixture: sampler input times [0, 1, 0.5] not monotonic (loader rollback).
+- `animation/anim-error-weights-arity.glb` — S8 intentional animation error fixture: morph weights channel output is VEC3 instead of SCALAR (loader rollback).
 - `SOURCES.md` — this provenance manifest.
 
 ## BoomBox model (fetched, not generated)

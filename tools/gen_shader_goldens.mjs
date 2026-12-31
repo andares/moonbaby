@@ -30,7 +30,7 @@ export function assertPinnedVersion(pkg) {
   return pkg.version;
 }
 
-async function loadUpstream() {
+export async function loadUpstream() {
   const pkg = JSON.parse(fs.readFileSync(path.join(upstreamRoot, 'package.json'), 'utf8'));
   assertPinnedVersion(pkg);
   async function imp(rel) {
@@ -67,6 +67,13 @@ async function loadUpstream() {
   const thinInstance = await imp('shader/fragments/thin-instance-fragment.js');
   const pbrTemplate = await imp('material/pbr/pbr-template.js');
   const reflectance = await imp('material/pbr/fragments/reflectance-fragment.js');
+  const pbrMorph = await imp('material/pbr/fragments/morph-fragment.js');
+  const pbrSkel = await imp('material/pbr/fragments/skeleton-fragment.js');
+  const stdSkel = await imp('material/standard/fragments/std-skeleton-fragment.js');
+  const morphCore = await imp('shader/fragments/morph-fragment-core.js');
+  const stdEsmView = await imp('material/standard/esm-shadow-view.js');
+  const pbrFlagBits = await imp('material/pbr/pbr-flag-bits.js');
+  const pbrEsmView = await imp('material/pbr/esm-shadow-view.js');
   pbrFlags._registerPbrExt(ibl.pbrExt);
   pbrFlags._registerPbrExt(unlit.pbrExt);
   pbrFlags._registerPbrExt(reflectance.pbrExt);
@@ -76,6 +83,7 @@ async function loadUpstream() {
     pbrCompose, pbrTemplateExt, pbrFlags, pbrMaterial,
     setEmissive, setAlphaCutoff, enableUv, multiLight, singleLight, cotangent, ibl, stdCube, tm,
     flatNormal, tangentNormal, unlit, thinInstance, pbrTemplate, reflectance,
+    pbrMorph, pbrSkel, stdSkel, morphCore, stdEsmView, pbrFlagBits, pbrEsmView,
   };
 }
 
@@ -804,6 +812,109 @@ export function s6PbrCaseSpecs() {
   ];
 }
 
+
+// ── S8 morph / skeleton WGSL golden cases ────────────────────────────────────
+
+export function composePbrS8Raw(upstream, input) {
+  const { pbrCompose, pbrTemplateExt, pbrFlags, multiLight, lightTypes, flatNormal, tangentNormal, cotangent, thinInstance, pbrMorph, pbrSkel } = upstream;
+  pbrFlags._registerPbrExt(pbrMorph.pbrExt);
+  pbrFlags._registerPbrExt(pbrSkel.pbrExt);
+  const mat = input.mat ?? { alpha: 1, doubleSided: false, alphaBlend: false };
+  const { features, features2 } = pbrFlags._computePbrMaterialFeatures(mat);
+  const f2 = (features2 | (input.features2Extra ?? 0));
+  const lightMode = input.lightMode ?? 0;
+  const singleType = input.singleType ?? '';
+  const meshFeatures = input.meshFeatures ?? 0;
+  const lights = input.lights ?? 16;
+  lightTypes.setMaxLights(lights);
+  try {
+    const esmCode = (f2 & 65536) ? upstream.pbrEsmView.createPbrEsmShadowMaterialView({ _renderFeatures: { features, features2: f2 } }, {})._esmShadowDepthCode : '';
+  const single = lightMode === 1 ? upstream.singleLight[singleType] : null;
+    const composer = pbrCompose.createPbrComposer({
+      _singleLightWGSL: single ? single.SINGLE_LIGHT_STRUCTS : '',
+      _getSingleLightBlock: single ? () => single.getSingleLightBlock() : null,
+      _multiLightWGSL: multiLight.MULTI_LIGHT_STRUCTS() + multiLight.COMPUTE_PBR_LIGHT,
+      _multiLightLoop: multiLight.getMultiLightLoop(),
+      _tm: undefined,
+      _fogHelper: '',
+      _fogBlock: '',
+      _createPbrTemplateExt: pbrTemplateExt.createPbrTemplateExt,
+      _flatNormalWgsl: flatNormal.FLAT_NORMAL_WGSL,
+      _tangentNormal: tangentNormal,
+      _cotangentNormal: cotangent,
+      _specGloss: undefined,
+      _createPbrShadowFragment: null,
+      _shadowLights: [],
+      _createThinInstanceFragment: (hasColor) => thinInstance.createThinInstanceFragment(hasColor),
+    });
+    return composer(
+      features, f2, meshFeatures, input.sceneFeatures ?? 0, lightMode, singleType,
+      esmCode,
+      undefined, '', input.uv2Mask ?? 0, 0, undefined,
+    );
+  } finally {
+    lightTypes.setMaxLights(16);
+  }
+}
+
+function composeStdS8Raw(upstream, input) {
+  const { stdPipeline, stdFlags, morphCore, stdSkel, thinInstance, stdEsmView } = upstream;
+  // Always register stdSkeletonExt so sortedExts shape is upstream's post-enable state;
+  // the enabledStdSkel=false case filters it out exactly as pre-opt-in upstream does.
+  stdFlags._registerStdExt(stdSkel.stdSkeletonExt);
+  const meshFeatures = input.meshFeatures ?? 0;
+  const mat = input.mat ?? { alpha: 1, backFaceCulling: true };
+  let features = stdFlags._computeStandardMaterialFeatures(mat);
+  if (input.noColor) features |= stdFlags.NO_COLOR_OUTPUT;
+  if (input.esm) features |= stdFlags.ESM_SHADOW_OUTPUT;
+  if (input.extraFeatures) features |= input.extraFeatures;
+  const frags = [];
+  if (meshFeatures & 8) frags.push(morphCore.createMorphFragment());
+  for (const ext of stdFlags._getStdExtsSorted()) {
+    if (input.enabledStdSkel === false && ext._id === 'std-skeleton') continue;
+    features |= ext._meshFeatures?.(meshFeatures, mat) ?? 0;
+    if (features & ext._feature) {
+      const f = ext._frag(features, meshFeatures, mat);
+      if (f) frags.push(f);
+    }
+  }
+  if (meshFeatures & 16) frags.push(thinInstance.createThinInstanceFragment((meshFeatures & 32) !== 0));
+  const esmDepth = input.esm ? stdEsmView.createStandardEsmShadowMaterialView({ _renderFeatures: { features: 0, features2: 0 } }, {})._esmShadowDepthCode : '';
+  return stdPipeline.composeStandardShader(features, meshFeatures, frags, esmDepth, null, undefined);
+}
+
+export function s8ShaderCaseSpecs() {
+  const MF_SKEL = 2, MF_SKEL8 = 4, MF_MORPH = 8, MF_THIN = 16, MF_NRM = 1;
+  const nc2 = 32768; // PBR2_NO_COLOR_OUTPUT
+  const esm2 = 65536; // PBR2_ESM_SHADOW_OUTPUT
+  return [
+    { id: 's8pbr_sk4', build: () => ({ meshFeatures: MF_SKEL, lightMode: 0 }), kind: 'pbr' },
+    { id: 's8pbr_sk8', build: () => ({ meshFeatures: MF_SKEL | MF_SKEL8, lightMode: 0 }), kind: 'pbr' },
+    { id: 's8pbr_morph', build: () => ({ meshFeatures: MF_MORPH, lightMode: 0 }), kind: 'pbr' },
+    { id: 's8pbr_morph_sk8_multi', build: () => ({ meshFeatures: MF_SKEL | MF_SKEL8 | MF_MORPH, lightMode: 2 }), kind: 'pbr' },
+    {
+      id: 's8pbr_morph_sk4_tangent_multi',
+      build: () => ({ mat: { ...defaultPbrMat(), normalTexture: {} }, meshFeatures: MF_NRM | MF_SKEL | MF_MORPH, lightMode: 2 }),
+      kind: 'pbr',
+    },
+    {
+      id: 's8pbr_morph_sk4_cotangent_dir',
+      build: () => ({ mat: { ...defaultPbrMat(), normalTexture: {} }, meshFeatures: MF_SKEL | MF_MORPH, lightMode: 1, singleType: 'directional' }),
+      kind: 'pbr',
+    },
+    { id: 's8pbr_caster_nc_morph_sk4', build: () => ({ meshFeatures: MF_SKEL | MF_MORPH, lightMode: 0, features2Extra: nc2 }), kind: 'pbr' },
+    { id: 's8pbr_caster_esm_sk8_morph', build: () => ({ meshFeatures: MF_SKEL | MF_SKEL8 | MF_MORPH, lightMode: 0, features2Extra: esm2 }), kind: 'pbr' },
+    { id: 's8std_sk4_disabled', build: () => ({ meshFeatures: MF_SKEL, enabledStdSkel: false }), kind: 'std' },
+    { id: 's8std_sk4_enabled', build: () => ({ meshFeatures: MF_SKEL, enabledStdSkel: true }), kind: 'std' },
+    { id: 's8std_sk8_enabled', build: () => ({ meshFeatures: MF_SKEL | MF_SKEL8, enabledStdSkel: true }), kind: 'std' },
+    { id: 's8std_morph_enabled', build: () => ({ meshFeatures: MF_MORPH, enabledStdSkel: true }), kind: 'std' },
+    { id: 's8std_morph_sk8_enabled', build: () => ({ meshFeatures: MF_SKEL | MF_SKEL8 | MF_MORPH, enabledStdSkel: true }), kind: 'std' },
+    { id: 's8std_sk4_thin_guard', build: () => ({ meshFeatures: MF_SKEL | MF_THIN, enabledStdSkel: true }), kind: 'std' },
+    { id: 's8std_caster_nc_morph_sk4', build: () => ({ meshFeatures: MF_SKEL | MF_MORPH, enabledStdSkel: true, noColor: true }), kind: 'std' },
+    { id: 's8std_caster_esm_sk8_morph', build: () => ({ meshFeatures: MF_SKEL | MF_SKEL8 | MF_MORPH, enabledStdSkel: true, esm: true }), kind: 'std' },
+  ];
+}
+
 // ── rendering ────────────────────────────────────────────────────────────────
 
 function goldenLiteral(entry, typeName = 'ShaderGolden', indent = '  ') {
@@ -956,8 +1067,14 @@ export async function generate({ write = true } = {}) {
     shaderGoldens.push(goldenEntry(spec.id, composed));
   }
 
-  for (const spec of [...pbrCaseSpecs(), ...s5PbrCaseSpecs(), ...s6PbrCaseSpecs()]) {
-    const composed = spec.custom ? spec.custom(upstream, spec) : composePbr(upstream, spec.build());
+  for (const spec of [...pbrCaseSpecs(), ...s5PbrCaseSpecs(), ...s6PbrCaseSpecs(), ...s8ShaderCaseSpecs()]) {
+    const composed = spec.custom
+      ? spec.custom(upstream, spec)
+      : spec.kind === 'pbr'
+        ? composePbrS8Raw(upstream, spec.build())
+        : spec.kind === 'std'
+          ? composeStdS8Raw(upstream, spec.build())
+          : composePbr(upstream, spec.build());
     shaderGoldens.push(goldenEntry(spec.id, composed));
   }
 

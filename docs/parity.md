@@ -19,12 +19,12 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 208 |
-| partial | 150 |
+| ported | 206 |
+| partial | 152 |
 | skipped | 0 |
 | deferred | 1904 |
 
-Divergences registered: 180 (`docs/divergences.md`)
+Divergences registered: 183 (`docs/divergences.md`)
 
 Library packages scanned: 10
 
@@ -359,7 +359,7 @@ Library packages scanned: 10
 | createAnimationController | function | @andares/moonbaby/core.create_animation_controller | partial | andares/moonbaby/core | docs/divergences.md#DIV-177 |
 | createAnimationController | function | @andares/moonbaby/core.create_animation_controller | partial | andares/moonbaby/core | docs/divergences.md#DIV-177 |
 | createAnimationGroupMask | function | @andares/moonbaby/core.create_animation_group_mask | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
-| createAnimationGroups | function | @andares/moonbaby/core.create_animation_groups | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| createAnimationGroups | function | @andares/moonbaby/core.create_animation_groups | partial | andares/moonbaby/core | docs/divergences.md#DIV-190 |
 | createAnimationManager | function | @andares/moonbaby/core.create_animation_manager | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createAnimationTask | function | @andares/moonbaby/core.create_animation_task | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createArcRotateCamera | function | @andares/moonbaby/core.create_arc_rotate_camera | ported | andares/moonbaby/core | moonbaby/core/engine_test.mbt |
@@ -778,7 +778,7 @@ Library packages scanned: 10
 | EffectWrapperOptions | interface | — | deferred:S3+ | — | — |
 | elasticEase | function | @andares/moonbaby/core.elastic_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | enableAnalyzer | function | — | deferred:S3+ | — | — |
-| enableAnimationBlending | function | @andares/moonbaby/core.enable_animation_blending | ported | andares/moonbaby/core | moonbaby/core/animation_blending.mbt |
+| enableAnimationBlending | function | @andares/moonbaby/core.enable_animation_blending | ported | andares/moonbaby/core | moonbaby/core/s8_golden_mixer_prop_curve_wbtest.mbt |
 | enableArcRotateKeyboardControls | function | — | deferred:S3+ | — | docs/divergences.md#DIV-014 |
 | enableAsyncShaderPipelineCompilation | function | — | deferred:S3+ | — | — |
 | enableBentNormals | function | — | deferred:S3+ | — | — |
@@ -810,7 +810,7 @@ Library packages scanned: 10
 | enableMaterialUvTransform | function | @andares/moonbaby/material.enable_material_uv_transform | partial | andares/moonbaby/material | docs/divergences.md#DIV-093 |
 | enableMaterialUvTransform | function | @andares/moonbaby/material.enable_material_uv_transform | partial | andares/moonbaby/material | docs/divergences.md#DIV-093 |
 | enableMirroredMeshes | function | — | deferred:S3+ | — | — |
-| enableMorphTargetShadows | function | @andares/moonbaby/core.enable_morph_target_shadows | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
+| enableMorphTargetShadows | function | @andares/moonbaby/core.enable_morph_target_shadows | ported | andares/moonbaby/core | moonbaby/core/s8_shadow_bounds_golden_wbtest.mbt |
 | enableNodeParticleBlendModes | function | — | deferred:S3+ | — | — |
 | enableOrthographicCamera | function | — | deferred:S3+ | — | — |
 | enablePbrLightmap | function | — | deferred:S3+ | — | — |
@@ -818,7 +818,7 @@ Library packages scanned: 10
 | enablePbrMaterialPluginVertexData | function | — | deferred:S3+ | — | — |
 | enablePbrSsao | function | — | deferred:S3+ | — | — |
 | enablePcfReceiverPlaneBias | function | — | deferred:S3+ | — | — |
-| enablePropertyAnimationBlending | function | @andares/moonbaby/core.enable_property_animation_blending | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| enablePropertyAnimationBlending | function | @andares/moonbaby/core.enable_property_animation_blending | ported | andares/moonbaby/core | moonbaby/core/s8_golden_mixer_prop_curve_wbtest.mbt |
 | enableRectAreaLights | function | — | deferred:S3+ | — | — |
 | enableRenderTaskMeshRefresh | function | — | deferred:S3+ | — | — |
 | enableRenderTaskTransmission | function | — | deferred:S3+ | — | — |
@@ -830,7 +830,7 @@ Library packages scanned: 10
 | enableShaderMaterialUniformCaching | function | — | deferred:S3+ | — | — |
 | enableShaderMaterialVisiblePacketUpdates | function | — | deferred:S3+ | — | — |
 | enableShaderUniformRangeUpdates | function | — | deferred:S3+ | — | — |
-| enableSkeletonShadows | function | @andares/moonbaby/core.enable_skeleton_shadows | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
+| enableSkeletonShadows | function | @andares/moonbaby/core.enable_skeleton_shadows | ported | andares/moonbaby/core | moonbaby/core/s8_shadow_bounds_golden_wbtest.mbt |
 | enableSpatial | function | — | deferred:S3+ | — | — |
 | enableSprite2DInstanceParams | function | — | deferred:S3+ | — | — |
 | enableSprite2DYSort | function | — | deferred:S3+ | — | — |
@@ -1102,7 +1102,7 @@ Library packages scanned: 10
 | GlyphCurves | type | — | deferred:S3+ | — | — |
 | GlyphRun | type | — | deferred:S3+ | — | — |
 | GlyphStorage | interface | — | deferred:S3+ | — | — |
-| goToFrame | function | @andares/moonbaby/core.go_to_frame | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| goToFrame | function | @andares/moonbaby/core.go_to_frame | partial | andares/moonbaby/core | docs/divergences.md#DIV-189 |
 | GpuPicker | interface | @andares/moonbaby/picking.GpuPicker | partial | andares/moonbaby/picking | docs/divergences.md#DIV-157 |
 | GridAtlasOptions | interface | — | deferred:S3+ | — | — |
 | GridMaterialOptions | interface | — | deferred:S3+ | — | — |
@@ -1208,7 +1208,7 @@ Library packages scanned: 10
 | loadFont | function | — | deferred:S3+ | — | — |
 | loadFontWeightOffset | function | — | deferred:S3+ | — | — |
 | loadGaussianSplatStream | function | — | deferred:S3+ | — | — |
-| loadGltf | function | @andares/moonbaby/web.load_gltf | partial | andares/moonbaby/web | docs/divergences.md#DIV-125, DIV-126, DIV-138, DIV-186 |
+| loadGltf | function | @andares/moonbaby/web.load_gltf | partial | andares/moonbaby/web | docs/divergences.md#DIV-125, DIV-126, DIV-138, DIV-186, DIV-188 |
 | loadHdrEnvironment | function | @andares/moonbaby/web.load_hdr_environment | partial | andares/moonbaby/web | docs/divergences.md#DIV-102, DIV-103, DIV-104, DIV-124 |
 | loadImageToArrayLayer | function | — | deferred:S3+ | — | — |
 | loadKtx2Texture2D | function | @andares/moonbaby/web.load_ktx2_texture_2d | partial | andares/moonbaby/web | docs/divergences.md#DIV-111, DIV-112 |
@@ -1850,7 +1850,7 @@ Library packages scanned: 10
 | setMeshOpacity | function | — | deferred:S3+ | — | — |
 | setMeshoptBaseUrl | function | — | deferred:S3+ | — | — |
 | setMorphTargetWeight | function | @andares/moonbaby/core.set_morph_target_weight | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
-| setMorphTargetWeights | function | @andares/moonbaby/core.set_morph_target_weights | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
+| setMorphTargetWeights | function | @andares/moonbaby/core.set_morph_target_weights | ported | andares/moonbaby/core | moonbaby/core/s8_golden_resource_ctrl_wbtest.mbt |
 | setNavcatFilter | function | — | deferred:S3+ | — | — |
 | setNavigationRandomSeed | function | — | deferred:S3+ | — | — |
 | setNodeSoftTransparentShadow | function | — | deferred:S3+ | — | — |

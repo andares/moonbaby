@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { formatMoonBitText } from './gen_environment_fixtures.mjs';
+import { composePbrS8Raw, loadUpstream as loadShaderUpstream } from './gen_shader_goldens.mjs';
 
 // Node has no WebGPU globals; provide the standard flag constants so pinned
 // runtime factory modules can execute their resource setup.
@@ -187,7 +188,168 @@ async function loadUpstream() {
     shadowBindings: await imp('shadow/material-shadow-bindings.js'),
     stdPipeline: await imp('material/standard/standard-pipeline.js'),
     stdFlags: await imp('material/standard/standard-flags.js'),
+    enableMorphShadows: await imp('shadow/enable-morph-target-shadows.js'),
+    enableSkelShadows: await imp('shadow/enable-skeleton-shadows.js'),
   };
+}
+
+
+function buildDeformBoundsGoldens(up) {
+  const out = [];
+  // Base 6-vertex non-axis-aligned cloud -> non-trivial AABB.
+  const positions = [
+    -0.5, -0.25, 0.1, 0.6, -0.2, 0.2, 0.1, 0.5, -0.3, -0.4, 0.3, 0.25, 0.4, 0.45, 0.2, -0.2, -0.4, -0.1,
+  ];
+  // 4 bones, vertex influences (weights > 0 only for chosen bones; bone 3 unused by some steps? keep bone 3 weights 0 on half).
+  const joints = [
+    0, 1, 2, 3, 1, 2, 0, 3, 2, 0, 1, 3, 3, 2, 1, 0, 0, 2, 3, 1, 1, 0, 2, 3,
+  ];
+  const weights = [
+    0.5, 0.5, 0, 0, 1, 0, 0, 0, 0.25, 0.75, 0, 0, 0.4, 0.6, 0, 0, 0.2, 0, 0.8, 0, 0, 1, 0, 0,
+  ];
+  // Initial bone matrices: pure translations/axis swaps (exact in f32/Double).
+  const bone0 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const bone1 = [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0.5, 0, 0, 1]; // +90 deg around Z + tx
+  const bone2 = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, -0.5, 0, 1]; // rot X
+  const bone3 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -1.25, 0.75, 0.5, 1];
+  const initBones = [...bone0, ...bone1, ...bone2, ...bone3];
+  const targetA = [0.5, 0, 0, -0.3, 0.4, 0, 0, -0.2, 0.6, 0.1, 0.1, 0, 0.2, -0.1, 0.3, -0.4, 0.2, 0];
+  const targetB = [-0.4, 0.1, 0.2, 0.2, -0.3, 0, 0.5, 0.2, -0.1, -0.2, 0.3, 0.1, 0.1, -0.5, 0, 0.3, 0.1, -0.2];
+  const morphSpec = {
+    count: 2,
+    weights: [0.25, -0.5],
+    targets: [{ positions: targetA }, { positions: targetB }],
+  };
+
+  const specs = [
+    {
+      id: 's8_bounds_morph_only',
+      input: {
+        positions, boundMin: [-2, -2, -2], boundMax: [2, 2, 2],
+        morph: morphSpec, morphShadows: true, skeletonShadows: false,
+        steps: [
+          {}, // initial weights [0.25, -0.5]
+          { weights: [1, 0] },
+          { weights: [-0.75, 0.5] }, // negative weight swaps target min/max per upstream
+          { weights: [-0.75, 0.5] }, // unchanged -> version delta must NOT increment
+          { weights: [0, 0] },
+        ],
+      },
+    },
+    {
+      id: 's8_bounds_skeleton_only',
+      input: {
+        positions, boundMin: [-2, -2, -2], boundMax: [2, 2, 2],
+        skeleton: { boneCount: 4, joints, weights, boneMatrices: initBones },
+        morphShadows: false, skeletonShadows: true,
+        steps: [
+          {},
+          { boneEdits: [[28, 2.0], [29, 0.5]] }, // alter bone 1 translation
+          { boneEdits: [[28, 2.0], [29, 0.5]] }, // unchanged repeat
+          { boneEdits: [[0, 0], [5, 0], [1, 1], [4, 1]] }, // rotate bone 0 90 deg
+        ],
+      },
+    },
+    {
+      id: 's8_bounds_morph_then_skeleton',
+      input: {
+        positions, boundMin: [-2, -2, -2], boundMax: [2, 2, 2],
+        morph: morphSpec,
+        skeleton: { boneCount: 4, joints, weights, boneMatrices: initBones },
+        morphShadows: true, skeletonShadows: true,
+        steps: [
+          {},
+          { weights: [0.8, -0.4] },
+          { boneEdits: [[12, 2.0]] }, // move bone 0 translation
+          { weights: [0.8, -0.4], boneEdits: [[12, 2.0]] }, // unchanged repeat
+        ],
+      },
+    },
+    {
+      id: 's8_bounds_fallback_no_providers',
+      input: {
+        positions, boundMin: [-1.25, -1.5, -0.75], boundMax: [1.75, 2.25, 1.125],
+        morphShadows: true, skeletonShadows: true,
+        steps: [{}, {}],
+      },
+    },
+    {
+      id: 's8_bounds_unused_bone_excluded',
+      input: {
+        positions,
+        boundMin: [-2, -2, -2], boundMax: [2, 2, 2],
+        skeleton: {
+          boneCount: 4,
+          joints: [0, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1],
+          weights: [1, 0, 0, 0, 1, 0, 0, 0, 0.5, 0.5, 0, 0, 0.5, 0.5, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+          // bones 2 and 3 have no positive influences -> bone_used false!
+          boneMatrices: [...bone0, ...bone1, ...bone2, ...bone3],
+        },
+        morphShadows: false, skeletonShadows: true,
+        steps: [{}, { boneEdits: [[48, 99], [52, 99]] }], // editing UNUSED bone 3 must not change bounds or version!
+      },
+    },
+  ];
+
+  for (const spec of specs) {
+    const input = JSON.parse(JSON.stringify(spec.input));
+    const mesh = {
+      _cpuPositions: Float32Array.from(input.positions),
+      boundMin: input.boundMin.slice(),
+      boundMax: input.boundMax.slice(),
+      worldMatrixVersion: 10,
+      thinInstances: null,
+    };
+    if (input.morph) {
+      mesh.morphTargets = {
+        count: input.morph.count,
+        weights: Float32Array.from(input.morph.weights),
+        targets: input.morph.targets.map((t) => ({ positions: Float32Array.from(t.positions) })),
+      };
+    }
+    if (input.skeleton) {
+      mesh.skeleton = {
+        boneCount: input.skeleton.boneCount,
+        weights: Float32Array.from(input.skeleton.weights),
+        joints: Uint16Array.from(input.skeleton.joints),
+        boneMatrices: Float32Array.from(input.skeleton.boneMatrices),
+      };
+    }
+    const gen = {
+      _preloadShadowTask(meshes) { return meshes; },
+      _ensureShadowTaskState(_e, _s, meshes) { return { _casterMeshes: meshes }; },
+      _renderShadowMap() {},
+    };
+    if (input.morphShadows) up.enableMorphShadows.enableMorphTargetShadows(gen);
+    if (input.skeletonShadows) up.enableSkelShadows.enableSkeletonShadows(gen);
+    const shadowMeshes = gen._preloadShadowTask([mesh]);
+    const taskState = { _casterMeshes: shadowMeshes };
+    const rows = [];
+    for (const step of input.steps) {
+      if (step.weights && mesh.morphTargets) mesh.morphTargets.weights.set(step.weights);
+      if (step.boneEdits && mesh.skeleton) {
+        for (const [off, val] of step.boneEdits) mesh.skeleton.boneMatrices[off] = val;
+      }
+      gen._renderShadowMap(null, taskState);
+      const sm = shadowMeshes[0];
+      rows.push([
+        Number(sm.boundMin[0]), Number(sm.boundMin[1]), Number(sm.boundMin[2]),
+        Number(sm.boundMax[0]), Number(sm.boundMax[1]), Number(sm.boundMax[2]),
+        Number(sm.worldMatrixVersion - 10),
+      ]);
+    }
+    const numbers = [];
+    for (let i = 0; i < rows.length; i++) {
+      const prev = i === 0 ? null : rows[i - 1];
+      const changed = prev === null || prev.some((v, k) => k < 6 && v !== rows[i][k]) ? 1 : 0;
+      numbers.push(...rows[i], changed);
+    }
+    for (const n of numbers) {
+      if (!Number.isFinite(n)) throw new Error(`${spec.id}: non-finite bounds golden number`);
+    }
+    out.push({ id: spec.id, numbers, text: JSON.stringify(input) });
+  }
+  return out;
 }
 
 export async function buildShadowGoldens() {
@@ -365,6 +527,19 @@ export async function buildShadowGoldens() {
     );
     pushText('std_caster_soft_fragment', stdSoft._fragmentWGSL);
   }
+
+  // S8 deformed caster WGSL from real upstream PBR/Standard composers.
+  {
+    const upFull = await import(pathToFileURL(path.join(upstreamLib, 'shader/fragments/morph-fragment-core.js')).href);
+    const morphFrag = upFull.createMorphFragment();
+    const stdCaster = up.stdPipeline.composeStandardShader(
+      up.stdFlags.NO_COLOR_OUTPUT, 8, [morphFrag], '', null, undefined,
+    );
+    pushText('std_caster_morph_nc_vertex', stdCaster._vertexWGSL);
+    const pbrSk8Caster = composePbrS8Raw(await loadShaderUpstream(), { meshFeatures: 2 | 4, lightMode: 0, features2Extra: 32768 });
+    pushText('pbr_caster_sk8_nc_vertex', pbrSk8Caster._vertexWGSL);
+  }
+  for (const e of buildDeformBoundsGoldens(up)) entries.push(e);
 
   const ids = new Set();
   for (const e of entries) {

@@ -27,7 +27,7 @@ moonbaby is a MoonBit port of [Babylon Lite](https://doc.babylonjs.com/lite/) �
 - `andares/moonbaby/gltf` — pure glTF 2.0/GLB loader (js + wasm-gc): container/JSON parser, multi-buffer/data-URI resolution, accessor extraction (sparse/interleaved/stride/normalized), primitive geometry, hierarchy world matrices (RH→LH root), PBR material/sampler/channel assembly with common extensions (KHR_texture_transform, EXT_texture_webp, KHR_texture_basisu, KHR_materials_emissive_strength/unlit, KHR_lights_punctual, KHR_node_visibility, EXT_mesh_gpu_instancing) and `build_gltf_asset`.
 - `andares/moonkit/js` — utility package (`JsValue` and `JsPromise` bridge).
 
-Demos: `demo/00-smoke` (clear + pixel readback), `demo/01-clear` (lit sphere and box, 4× MSAA, orbit camera), `demo/02-lit-sphere` (textured Standard sphere + ground + torus, four light kinds, orbit/pan/pinch with limits), `demo/03-pbr-sphere` (PBR metallic/roughness matrix + composite sphere), `demo/04-environment` (CC0 `studio_small_09` HDR IBL + HDR skybox, `.env` + solid skybox, Standard six-face skybox + cube reflection, and KTX1/KTX2 self-test modes — all offline with self-hosted decoder assets), **`demo/05-gltf-viewer`** (BoomBox GLB PBR viewer + `?mode=instancing` EXT/manual thin-instance controls), **`demo/06-shadows`** (default directional ESM + `?mode=pcf|spot|point|pick`: soft-transparent caster, caster override, GPU picking and lifecycle), and **`demo/07-animated-gltf`** (default animation + skeleton/morph shadows + fixed seek; `?mode=blend|property|pick` for weight/additive/mask blending, property/curve/frame interpolation, and deformed GPU picking). API coverage: **208 `ported` + 150 `partial`** symbols in [docs/parity.md](../docs/parity.md) (registered differences in [docs/divergences.md](../docs/divergences.md), 180 rows). Other lists: utilities [docs/toolkit.md](../docs/toolkit.md), demos [docs/demos.md](../docs/demos.md). Port conventions: [PORTING.md](./PORTING.md).
+Demos: `demo/00-smoke` (clear + pixel readback), `demo/01-clear` (lit sphere and box, 4× MSAA, orbit camera), `demo/02-lit-sphere` (textured Standard sphere + ground + torus, four light kinds, orbit/pan/pinch with limits), `demo/03-pbr-sphere` (PBR metallic/roughness matrix + composite sphere), `demo/04-environment` (CC0 `studio_small_09` HDR IBL + HDR skybox, `.env` + solid skybox, Standard six-face skybox + cube reflection, and KTX1/KTX2 self-test modes — all offline with self-hosted decoder assets), **`demo/05-gltf-viewer`** (BoomBox GLB PBR viewer + `?mode=instancing` EXT/manual thin-instance controls), **`demo/06-shadows`** (default directional ESM + `?mode=pcf|spot|point|pick`: soft-transparent caster, caster override, GPU picking and lifecycle), and **`demo/07-animated-gltf`** (default animation + skeleton/morph shadows + fixed seek; `?mode=blend|property|pick|std-skel|std-skel` for weight/additive/mask blending, property/curve/frame interpolation, deformed GPU picking, and Standard skeleton late opt-in). API coverage: **206 `ported` + 152 `partial`** symbols in [docs/parity.md](../docs/parity.md) (registered differences in [docs/divergences.md](../docs/divergences.md), 183 rows). Other lists: utilities [docs/toolkit.md](../docs/toolkit.md), demos [docs/demos.md](../docs/demos.md). Port conventions: [PORTING.md](./PORTING.md).
 
 The port follows the ten-stage plan in [docs/plan-v2.md](../docs/plan-v2.md) (S0–S9). Next: S9 (see `specs/PLAN.md`).
 
@@ -63,7 +63,7 @@ node --test tools/picking_golden_generator_test.mjs && node tools/gen_picking_go
 node --test tools/animation_golden_generator_test.mjs && node tools/gen_animation_goldens.mjs   # S8 animation goldens (easing/evaluation)
 tools/check_demo_assets.sh   # offline sha256 verification of committed CC0 HDR and self-hosted KTX2 decoder
 tools/smoke_chrome.sh          # headless Chrome: demo/00-smoke clear + pixel readback
-tools/check_demo.sh            # headless Chrome: every demo (01–06 and all 04-environment/05/06 modes); pass a demo name to run just one
+tools/check_demo.sh            # headless Chrome: every demo (01–07 and all 04/05/06/07 modes); pass a demo name to run just one
 tools/ci.sh                    # every gate: fmt, check, test, pure layers, wasm-gc, coverage, parity, generated files, smoke, check_demo
 ```
 
@@ -79,12 +79,12 @@ python3 -m http.server -d _site 8080
 #   http://localhost:8080/04-environment/  S5: CC0 HDR IBL spheres + HDR skybox, rotation & blur sliders (also ?mode=env, ?mode=standard, ?mode=ktx, ?mode=lighting)
 #   http://localhost:8080/05-gltf-viewer/  S6: BoomBox GLB PBR viewer; ?mode=instancing for EXT + manual thin instances
 #   http://localhost:8080/06-shadows/      S7: ESM/PCF/spot/point shadows, soft casters, GPU picking; ?mode=pcf|spot|point|pick
-#   http://localhost:8080/07-animated-gltf/ S8: animated glTF, skeleton/morph, deformed shadows/picking; ?mode=blend|property|pick
+#   http://localhost:8080/07-animated-gltf/ S8: animated glTF, skeleton/morph, deformed shadows/picking; ?mode=blend|property|pick|std-skel
 tools/check_demo.sh                 # headless Chrome check for all demos and 04 modes (pixels, GPU/decoder checks, local-only network, CDP drag)
 tools/check_demo.sh 04-environment  # run only demo 04 (all five modes)
 tools/check_demo.sh 05-gltf-viewer  # run only demo 05 (default + instancing modes)
 tools/check_demo.sh 06-shadows       # run only demo 06 (ESM/PCF/spot/point/pick modes)
-tools/check_demo.sh 07-animated-gltf # run only demo 07 (default/blend/property/pick modes)
+tools/check_demo.sh 07-animated-gltf # run only demo 07 (default/blend/property/pick/std-skel modes)
 ```
 
 Each demo is pure MoonBit + a static `index.html`; `tools/check_demo.sh` verifies the same pages headlessly (DOM status, centre pixel vs corner pixel, real CDP drag changing the frame hash; `02-lit-sphere` checks chromatic centre pixel; `03-pbr-sphere` checks smooth vs rough metal difference and composite chroma/brightness; `04-environment` runs five URL modes, checks GPU prefilter copy/dispatch execution, reversible rotation/blur sliders, `.env` defaults, Standard reflection clear/rebuild and real KTX2 decoder ASTC/BC7/RGBA8 uploads with a local-origin-only, zero-HTTP-error network log).

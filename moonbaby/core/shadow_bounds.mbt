@@ -79,147 +79,343 @@ priv struct ShadowCasterBox {
 }
 
 ///|
-fn shadow_expand_morph_bounds(
-  mesh : Mesh,
-  bmin : @math.Vec3Tuple,
-  bmax : @math.Vec3Tuple,
+
+///|
+/// Upstream `computeAabb` (local, non-world) — returns +/-Inf bounds for empty input.
+fn shadow_aabb_of(
+  positions : FixedArray[Double],
 ) -> (@math.Vec3Tuple, @math.Vec3Tuple) {
-  let morph = match mesh.morph_targets {
-    Some(m) => m
-    None => return (bmin, bmax)
-  }
-  let mut min = bmin
-  let mut max = bmax
-  for t, target in morph.targets {
-    let mut dmin = (@double.infinity, @double.infinity, @double.infinity)
-    let mut dmax = (
-      @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
-    )
-    let count = target.positions.length() / 3
-    for v = 0; v < count; v = v + 1 {
-      let base = v * 3
-      for c = 0; c < 3; c = c + 1 {
-        let value = target.positions[base + c]
-        if c == 0 {
-          dmin = (dmin.0.min(value), dmin.1, dmin.2)
-          dmax = (dmax.0.max(value), dmax.1, dmax.2)
-        } else if c == 1 {
-          dmin = (dmin.0, dmin.1.min(value), dmin.2)
-          dmax = (dmax.0, dmax.1.max(value), dmax.2)
-        } else {
-          dmin = (dmin.0, dmin.1, dmin.2.min(value))
-          dmax = (dmax.0, dmax.1, dmax.2.max(value))
-        }
-      }
+  let mut min_x = @double.infinity
+  let mut min_y = @double.infinity
+  let mut min_z = @double.infinity
+  let mut max_x = @double.neg_infinity
+  let mut max_y = @double.neg_infinity
+  let mut max_z = @double.neg_infinity
+  for i = 0; i + 2 < positions.length(); i = i + 3 {
+    let x = positions[i]
+    let y = positions[i + 1]
+    let z = positions[i + 2]
+    if x < min_x {
+      min_x = x
     }
-    if !dmin.0.is_finite() || !dmax.0.is_finite() {
-      continue
+    if y < min_y {
+      min_y = y
     }
-    let weight = if t < morph.weights.length() { morph.weights[t] } else { 0.0 }
-    let lo = (
-      if weight >= 0.0 {
-        dmin.0 * weight
-      } else {
-        dmax.0 * weight
-      },
-      if weight >= 0.0 {
-        dmin.1 * weight
-      } else {
-        dmax.1 * weight
-      },
-      if weight >= 0.0 {
-        dmin.2 * weight
-      } else {
-        dmax.2 * weight
-      },
-    )
-    let hi = (
-      if weight >= 0.0 {
-        dmax.0 * weight
-      } else {
-        dmin.0 * weight
-      },
-      if weight >= 0.0 {
-        dmax.1 * weight
-      } else {
-        dmin.1 * weight
-      },
-      if weight >= 0.0 {
-        dmax.2 * weight
-      } else {
-        dmin.2 * weight
-      },
-    )
-    min = (min.0 + lo.0, min.1 + lo.1, min.2 + lo.2)
-    max = (max.0 + hi.0, max.1 + hi.1, max.2 + hi.2)
+    if z < min_z {
+      min_z = z
+    }
+    if x > max_x {
+      max_x = x
+    }
+    if y > max_y {
+      max_y = y
+    }
+    if z > max_z {
+      max_z = z
+    }
   }
-  (min, max)
+  ((min_x, min_y, min_z), (max_x, max_y, max_z))
 }
 
 ///|
-fn shadow_transform_box(
+/// Exact `morphBoundsProvider.getLocalBounds` semantics from upstream
+/// `enable-morph-target-shadows.ts`.
+fn shadow_morph_provider_bounds(
+  mesh : Mesh,
+  fallback : (@math.Vec3Tuple, @math.Vec3Tuple)?,
+) -> (@math.Vec3Tuple, @math.Vec3Tuple)? {
+  let morph = match mesh.morph_targets {
+    Some(m) => m
+    None => return None
+  }
+  let base = match mesh.cpu_positions() {
+    Some(p) =>
+      if p.length() > 0 {
+        Some(shadow_aabb_of(p))
+      } else {
+        match fallback {
+          Some(f) => Some(f)
+          None =>
+            match (mesh.bound_min, mesh.bound_max) {
+              (Some(lo), Some(hi)) => Some((lo, hi))
+              _ => None
+            }
+        }
+      }
+    None =>
+      match fallback {
+        Some(f) => Some(f)
+        None =>
+          match (mesh.bound_min, mesh.bound_max) {
+            (Some(lo), Some(hi)) => Some((lo, hi))
+            _ => None
+          }
+      }
+  }
+  let (bmin, bmax) = match base {
+    Some(b) => b
+    None => return None
+  }
+  let mut min = bmin
+  let mut max = bmax
+  for t in 0..<morph.count {
+    if t >= morph.targets.length() {
+      continue
+    }
+    let range = shadow_aabb_of(morph.targets[t].positions)
+    let weight = if t < morph.weights.length() { morph.weights[t] } else { 0.0 }
+    if weight == 0.0 {
+      continue
+    }
+    let target_min = if weight < 0.0 { range.1 } else { range.0 }
+    let target_max = if weight < 0.0 { range.0 } else { range.1 }
+    min = (
+      min.0 + target_min.0 * weight,
+      min.1 + target_min.1 * weight,
+      min.2 + target_min.2 * weight,
+    )
+    max = (
+      max.0 + target_max.0 * weight,
+      max.1 + target_max.1 * weight,
+      max.2 + target_max.2 * weight,
+    )
+  }
+  Some((min, max))
+}
+
+///|
+fn shadow_grow_corners(
+  corners : FixedArray[Double],
   matrix : @math.Mat4,
+  offset : Int32,
   min : @math.Vec3Tuple,
   max : @math.Vec3Tuple,
 ) -> (@math.Vec3Tuple, @math.Vec3Tuple) {
-  let mins = [min.0, min.1, min.2]
-  let maxs = [max.0, max.1, max.2]
+  let m0 = matrix[offset]
+  let m1 = matrix[offset + 1]
+  let m2 = matrix[offset + 2]
+  let m4 = matrix[offset + 4]
+  let m5 = matrix[offset + 5]
+  let m6 = matrix[offset + 6]
+  let m8 = matrix[offset + 8]
+  let m9 = matrix[offset + 9]
+  let m10 = matrix[offset + 10]
+  let m12 = matrix[offset + 12]
+  let m13 = matrix[offset + 13]
+  let m14 = matrix[offset + 14]
+  let mut nmin = min
+  let mut nmax = max
+  for i in 0..<8 {
+    let lx = corners[i * 3]
+    let ly = corners[i * 3 + 1]
+    let lz = corners[i * 3 + 2]
+    let x = m0 * lx + m4 * ly + m8 * lz + m12
+    let y = m1 * lx + m5 * ly + m9 * lz + m13
+    let z = m2 * lx + m6 * ly + m10 * lz + m14
+    if x < nmin.0 {
+      nmin = (x, nmin.1, nmin.2)
+    }
+    if y < nmin.1 {
+      nmin = (nmin.0, y, nmin.2)
+    }
+    if z < nmin.2 {
+      nmin = (nmin.0, nmin.1, z)
+    }
+    if x > nmax.0 {
+      nmax = (x, nmax.1, nmax.2)
+    }
+    if y > nmax.1 {
+      nmax = (nmax.0, y, nmax.2)
+    }
+    if z > nmax.2 {
+      nmax = (nmax.0, nmax.1, z)
+    }
+  }
+  (nmin, nmax)
+}
+
+///|
+fn shadow_fill_extent_corners(
+  corners : FixedArray[Double],
+  lo : @math.Vec3Tuple,
+  hi : @math.Vec3Tuple,
+) -> Unit {
+  for i in 0..<8 {
+    let x = if (i & 1) != 0 { hi.0 } else { lo.0 }
+    let y = if (i & 2) != 0 { hi.1 } else { lo.1 }
+    let z = if (i & 4) != 0 { hi.2 } else { lo.2 }
+    corners[i * 3] = animation_f32(x)
+    corners[i * 3 + 1] = animation_f32(y)
+    corners[i * 3 + 2] = animation_f32(z)
+  }
+}
+
+///|
+/// Exact `createSkeletonBoundsProvider` getLocalBounds math from upstream
+/// `enable-skeleton-shadows.ts`: per-bone influenced-vertex bind boxes, or the
+/// previous stage's composed corners when morph bounds preceded this stage.
+fn shadow_skeleton_provider_bounds(
+  mesh : Mesh,
+  prev : (@math.Vec3Tuple, @math.Vec3Tuple)?,
+) -> (@math.Vec3Tuple, @math.Vec3Tuple)? {
+  let skeleton = match mesh.skeleton {
+    Some(s) => s
+    None => return prev
+  }
+  let positions = match mesh.cpu_positions() {
+    Some(p) => if p.length() == 0 { return prev } else { p }
+    None => return prev
+  }
+  let bone_count = skeleton.bone_count
+  let bone_min = FixedArray::make(bone_count * 3, @double.infinity)
+  let bone_max = FixedArray::make(bone_count * 3, @double.neg_infinity)
+  let bone_used = Array::make(bone_count, false)
+  let vertex_count = positions.length() / 3
+  for v in 0..<vertex_count {
+    for set in 0..<2 {
+      let (joints, weights) = if set == 0 {
+        (Some(skeleton.joints), Some(skeleton.weights))
+      } else {
+        (skeleton.joints1, skeleton.weights1)
+      }
+      match (joints, weights) {
+        (Some(js), Some(ws)) =>
+          for k in 0..<4 {
+            let idx = v * 4 + k
+            let w = if idx < ws.length() { ws[idx] } else { 0.0 }
+            if w > 0.0 {
+              let bone = if idx < js.length() { js[idx] } else { 0 }
+              if bone >= 0 && bone < bone_count {
+                let bo = bone * 3
+                let vo = v * 3
+                let px = positions[vo]
+                let py = positions[vo + 1]
+                let pz = positions[vo + 2]
+                if px < bone_min[bo] {
+                  bone_min[bo] = px
+                }
+                if py < bone_min[bo + 1] {
+                  bone_min[bo + 1] = py
+                }
+                if pz < bone_min[bo + 2] {
+                  bone_min[bo + 2] = pz
+                }
+                if px > bone_max[bo] {
+                  bone_max[bo] = px
+                }
+                if py > bone_max[bo + 1] {
+                  bone_max[bo + 1] = py
+                }
+                if pz > bone_max[bo + 2] {
+                  bone_max[bo + 2] = pz
+                }
+                bone_used[bone] = true
+              }
+            }
+          }
+        _ => ()
+      }
+    }
+  }
+  // Union of all per-bone boxes (`cache.base` in upstream; +/-Inf when no bone used).
+  let mut base_min = (@double.infinity, @double.infinity, @double.infinity)
+  let mut base_max = (
+    @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
+  )
+  for b in 0..<bone_count {
+    if bone_used[b] {
+      let o = b * 3
+      base_min = (
+        base_min.0.min(bone_min[o]),
+        base_min.1.min(bone_min[o + 1]),
+        base_min.2.min(bone_min[o + 2]),
+      )
+      base_max = (
+        base_max.0.max(bone_max[o]),
+        base_max.1.max(bone_max[o + 1]),
+        base_max.2.max(bone_max[o + 2]),
+      )
+    }
+  }
+  let bones = skeleton.bone_matrices
+  let composed = FixedArray::make(24, 0.0)
+  if prev is Some(b) {
+    shadow_fill_extent_corners(
+      composed,
+      (b.0.0.min(base_min.0), b.0.1.min(base_min.1), b.0.2.min(base_min.2)),
+      (b.1.0.max(base_max.0), b.1.1.max(base_max.1), b.1.2.max(base_max.2)),
+    )
+  }
   let mut out_min = (@double.infinity, @double.infinity, @double.infinity)
   let mut out_max = (
     @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
   )
-  for i = 0; i < 8; i = i + 1 {
-    let x = if (i & 1) == 0 { mins[0] } else { maxs[0] }
-    let y = if (i & 2) == 0 { mins[1] } else { maxs[1] }
-    let z = if (i & 4) == 0 { mins[2] } else { maxs[2] }
-    let tx = matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]
-    let ty = matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]
-    let tz = matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14]
-    out_min = (out_min.0.min(tx), out_min.1.min(ty), out_min.2.min(tz))
-    out_max = (out_max.0.max(tx), out_max.1.max(ty), out_max.2.max(tz))
+  let box_corners = FixedArray::make(24, 0.0)
+  for b in 0..<bone_count {
+    if bone_used[b] {
+      let o = b * 3
+      if (b + 1) * 16 <= bones.length() {
+        if prev is Some(_) {
+          let grown = shadow_grow_corners(
+            composed,
+            bones,
+            b * 16,
+            out_min,
+            out_max,
+          )
+          out_min = grown.0
+          out_max = grown.1
+        } else {
+          shadow_fill_extent_corners(
+            box_corners,
+            (bone_min[o], bone_min[o + 1], bone_min[o + 2]),
+            (bone_max[o], bone_max[o + 1], bone_max[o + 2]),
+          )
+          let grown = shadow_grow_corners(
+            box_corners,
+            bones,
+            b * 16,
+            out_min,
+            out_max,
+          )
+          out_min = grown.0
+          out_max = grown.1
+        }
+      }
+    }
   }
-  (out_min, out_max)
+  if out_min.0.is_finite() {
+    Some((out_min, out_max))
+  } else {
+    prev
+  }
 }
 
 ///|
-fn shadow_expand_skeleton_bounds(
+fn shadow_local_bounds_expanded(
   mesh : Mesh,
-  bmin : @math.Vec3Tuple,
-  bmax : @math.Vec3Tuple,
+  morph_shadows : Bool,
+  skeleton_shadows : Bool,
 ) -> (@math.Vec3Tuple, @math.Vec3Tuple) {
-  let skeleton = match mesh.skeleton {
-    Some(s) => s
-    None => return (bmin, bmax)
-  }
-  let mut overall_min = (@double.infinity, @double.infinity, @double.infinity)
-  let mut overall_max = (
-    @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
-  )
-  for bone = 0; bone < skeleton.bone_count; bone = bone + 1 {
-    let base = bone * 16
-    if base + 16 > skeleton.bone_matrices.length() {
-      continue
+  let default_min = mesh.bound_min.unwrap_or((-0.5, -0.5, -0.5))
+  let default_max = mesh.bound_max.unwrap_or((0.5, 0.5, 0.5))
+  let has_skel = skeleton_shadows && mesh.skeleton is Some(_)
+  let has_morph = morph_shadows && mesh.morph_targets is Some(_)
+  let bounds = if has_skel {
+    let prev = if has_morph {
+      shadow_morph_provider_bounds(mesh, None)
+    } else {
+      None
     }
-    let mat = FixedArray::make(16, 0.0)
-    for c = 0; c < 16; c = c + 1 {
-      mat[c] = skeleton.bone_matrices[base + c]
-    }
-    let (m, x) = shadow_transform_box(mat, bmin, bmax)
-    overall_min = (
-      overall_min.0.min(m.0),
-      overall_min.1.min(m.1),
-      overall_min.2.min(m.2),
-    )
-    overall_max = (
-      overall_max.0.max(x.0),
-      overall_max.1.max(x.1),
-      overall_max.2.max(x.2),
-    )
-  }
-  if !overall_min.0.is_finite() {
-    (bmin, bmax)
+    shadow_skeleton_provider_bounds(mesh, prev)
+  } else if has_morph {
+    shadow_morph_provider_bounds(mesh, None)
   } else {
-    (overall_min, overall_max)
+    None
+  }
+  match bounds {
+    Some(b) => b
+    None => (default_min, default_max)
   }
 }
 
@@ -277,18 +473,9 @@ fn shadow_mesh_caster_boxes_expanded(
   if !morph_shadows && !skeleton_shadows {
     return shadow_mesh_caster_boxes(mesh)
   }
-  let mut bmin = mesh.bound_min.unwrap_or((-0.5, -0.5, -0.5))
-  let mut bmax = mesh.bound_max.unwrap_or((0.5, 0.5, 0.5))
-  if morph_shadows {
-    let (m, x) = shadow_expand_morph_bounds(mesh, bmin, bmax)
-    bmin = m
-    bmax = x
-  }
-  if skeleton_shadows {
-    let (m, x) = shadow_expand_skeleton_bounds(mesh, bmin, bmax)
-    bmin = m
-    bmax = x
-  }
+  let (bmin, bmax) = shadow_local_bounds_expanded(
+    mesh, morph_shadows, skeleton_shadows,
+  )
   shadow_mesh_caster_boxes_with_bounds(mesh, bmin, bmax)
 }
 

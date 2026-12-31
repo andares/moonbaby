@@ -860,6 +860,353 @@ function animationRigGlb() {
   return makeGlb(json, bin);
 }
 
+
+function quatAxisZ(angle) {
+  return [0, 0, Math.sin(angle * 0.5), Math.cos(angle * 0.5)];
+}
+
+function quatMul(a, b) {
+  return [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+}
+
+function makeRigBinaryBuilder() {
+  const parts = [];
+  const views = [];
+  const accessors = [];
+  let total = 0;
+  function addAccessor(buf, componentType, count, type, extra = {}, viewExtra = {}) {
+    const offset = total;
+    total += align4(buf.length);
+    parts.push({ buf, offset });
+    views.push({ buffer: 0, byteOffset: offset, byteLength: buf.length, ...viewExtra });
+    accessors.push({ bufferView: views.length - 1, componentType, count, type, ...extra });
+    return accessors.length - 1;
+  }
+  function addInterleavedView(interleavedBuf, stride, viewOffsetInBuf = 0) {
+    const offset = total;
+    total += align4(interleavedBuf.length);
+    parts.push({ buf: interleavedBuf, offset });
+    // view starts after prefix bytes inside interleavedBuf so both view.byteOffset
+    // and accessor.byteOffset are non-zero and independently exercised.
+    views.push({
+      buffer: 0,
+      byteOffset: offset + viewOffsetInBuf,
+      byteLength: interleavedBuf.length - viewOffsetInBuf,
+      byteStride: stride,
+    });
+    return { viewIndex: views.length - 1, viewOffsetInBin: offset };
+  }
+  function addViewAccessor(viewIndex, byteOffset, componentType, count, type, extra = {}) {
+    accessors.push({ bufferView: viewIndex, byteOffset, componentType, count, type, ...extra });
+    return accessors.length - 1;
+  }
+  function finish(jsonExtra) {
+    const bin = Buffer.alloc(total);
+    for (const part of parts) part.buf.copy(bin, part.offset);
+    return makeGlb({ accessors, bufferViews: views, buffers: [{ byteLength: bin.length }], ...jsonExtra }, bin);
+  }
+  return { addAccessor, addInterleavedView, addViewAccessor, finish };
+}
+
+function skin4NormalizedGlb() {
+  const g = cubeGeometry();
+  const b = makeRigBinaryBuilder();
+  const posAcc = b.addAccessor(g.pos, 5126, 24, 'VEC3');
+  const normAcc = b.addAccessor(g.norm, 5126, 24, 'VEC3');
+  const uvAcc = b.addAccessor(g.uv, 5126, 24, 'VEC2');
+  const idxAcc = b.addAccessor(g.idx, 5123, 36, 'SCALAR');
+  const joints0 = [];
+  const weights0 = [];
+  const wRows = [[128, 64, 32, 31], [112, 72, 32, 39], [96, 80, 32, 47], [80, 88, 32, 55]];
+  wRows[0] = [255, 0, 0, 0];
+  for (let v = 0; v < 24; v++) {
+    const baseJ = v % 4;
+    joints0.push(baseJ, (baseJ + 1) % 4, (baseJ + 2) % 4, (baseJ + 3) % 4);
+    const row = wRows[v % 4];
+    weights0.push(row[0], row[1], row[2], row[3]);
+  }
+  const joints0Acc = b.addAccessor(u16Array(joints0), 5123, 24, 'VEC4');
+  const weights0Acc = b.addAccessor(u8Array(weights0), 5121, 24, 'VEC4', { normalized: true });
+  const morphTargets = [];
+  for (let t = 0; t < 3; t++) {
+    const dp = [];
+    const dn = [];
+    for (let v = 0; v < 24; v++) {
+      dp.push((t + 1) * 0.03 * (1 + (v % 3) * 0.25), t * 0.02, -0.01 * t);
+      dn.push(0, 0.05 * (t + 1), 0.1);
+    }
+    const target = { POSITION: b.addAccessor(f32Array(dp), 5126, 24, 'VEC3') };
+    if (t !== 1) target.NORMAL = b.addAccessor(f32Array(dn), 5126, 24, 'VEC3');
+    morphTargets.push(target);
+  }
+  const in3 = b.addAccessor(f32Array([0, 0.5, 1]), 5126, 3, 'SCALAR');
+  const tLin = b.addAccessor(f32Array([0, 0, 0, 0.25, 0.1, 0, -0.1, 0.2, 0]), 5126, 3, 'VEC3');
+  const rotKeys = [0, 0.45, -0.35];
+  const cubicOut = [];
+  for (let k = 0; k < 3; k++) {
+    const q = quatAxisZ(rotKeys[k]);
+    const qNext = quatAxisZ(rotKeys[Math.min(2, k + 1)]);
+    const qPrev = quatAxisZ(rotKeys[Math.max(0, k - 1)]);
+    // Finite-difference style cubic tangents scaled by dt/3.
+    const m = [0, 0, 0, 0];
+    for (let c = 0; c < 4; c++) m[c] = ((qNext[c] - qPrev[c]) * 0.25) / 3;
+    cubicOut.push(...m, ...q, ...m);
+  }
+  const rCubic = b.addAccessor(f32Array(cubicOut), 5126, 3 * 3, 'VEC4');
+  const wLin = b.addAccessor(f32Array([
+    0.1, 0.2, 0.3,
+    0.5, -0.25, 0.1,
+    0.0, 0.75, 0.4,
+  ]), 5126, 9, 'SCALAR');
+  const inStep = b.addAccessor(f32Array([0.25, 1.25]), 5126, 2, 'SCALAR');
+  const rStep = b.addAccessor(f32Array([
+    ...quatAxisZ(0), ...quatAxisZ(1.2),
+  ]), 5126, 2, 'VEC4');
+  return b.finish({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [
+      { name: 'Root4', children: [1, 2, 6] },
+      { name: 'Skin4Mesh', mesh: 0, skin: 0 },
+      { name: 'J0', translation: [0, 0.4, 0], children: [3] },
+      { name: 'J1', translation: [0, 0.3, 0], rotation: quatAxisZ(0.26), children: [4] },
+      { name: 'J2', translation: [0, 0.3, 0], children: [5] },
+      { name: 'J3', translation: [0, 0.3, 0] },
+      { name: 'Spin4Node', mesh: 1, translation: [1.5, 0, 0] },
+    ],
+    meshes: [
+      {
+        name: 'Skin4MorphCube',
+        weights: [0.25, -0.5, 0.75],
+        extras: { targetNames: ['squash4', 'twist4', 'lift4'] },
+        primitives: [{
+          attributes: {
+            POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc,
+            JOINTS_0: joints0Acc, WEIGHTS_0: weights0Acc,
+          },
+          indices: idxAcc, material: 0, targets: morphTargets,
+        }],
+      },
+      {
+        name: 'Spin4Cube',
+        primitives: [{ attributes: { POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc }, indices: idxAcc, material: 0 }],
+      },
+    ],
+    materials: [{ name: 'Skin4Mat', pbrMetallicRoughness: { baseColorFactor: [0.8, 0.5, 0.3, 1], metallicFactor: 0.2, roughnessFactor: 0.4 } }],
+    skins: [{ joints: [2, 3, 4, 5] }], // no inverseBindMatrices: identity IBM default path
+    animations: [
+      {
+        name: 'Skin4Wave',
+        samplers: [
+          { input: in3, output: tLin, interpolation: 'LINEAR' },
+          { input: in3, output: rCubic, interpolation: 'CUBICSPLINE' },
+          { input: in3, output: wLin, interpolation: 'LINEAR' },
+        ],
+        channels: [
+          { sampler: 0, target: { node: 2, path: 'translation' } },
+          { sampler: 1, target: { node: 3, path: 'rotation' } },
+          { sampler: 2, target: { node: 1, path: 'weights' } },
+        ],
+      },
+      {
+        name: 'Spin4Step',
+        samplers: [{ input: inStep, output: rStep, interpolation: 'STEP' }],
+        channels: [{ sampler: 0, target: { node: 6, path: 'rotation' } }],
+      },
+    ],
+  });
+}
+
+function skin8InterleavedGlb() {
+  const g = cubeGeometry();
+  const b = makeRigBinaryBuilder();
+  const inter = Buffer.alloc(64 + 24 * 48, 0);
+  for (let v = 0; v < 24; v++) {
+    const row = 64 + v * 48;
+    for (let c = 0; c < 3; c++) {
+      inter.writeFloatLE(g.pos.readFloatLE((v * 3 + c) * 4), row + c * 4);
+      inter.writeFloatLE(g.norm.readFloatLE((v * 3 + c) * 4), row + 12 + c * 4);
+    }
+    const j0 = [v % 8, (v + 1) % 8, (v + 2) % 8, (v + 3) % 8];
+    const j1 = [(v + 4) % 8, (v + 5) % 8, (v + 6) % 8, (v + 7) % 8];
+    for (let c = 0; c < 4; c++) {
+      inter.writeUInt8(j0[c], row + 24 + c);
+      inter.writeUInt8(j1[c], row + 28 + c);
+    }
+    const w0 = v % 2 === 0
+      ? [30000 - (v % 4) * 1000, 20000, 10000, 5535 + (v % 4) * 1000]
+      : [20000, 10000, 5000, 535];
+    const w1 = v % 2 === 0
+      ? [0, 0, 0, 0]
+      : [5000, 10000, 15000, 20000];
+    for (let c = 0; c < 4; c++) {
+      inter.writeUInt16LE(w0[c], row + 32 + c * 2);
+      inter.writeUInt16LE(w1[c], row + 40 + c * 2);
+    }
+  }
+  const iv = b.addInterleavedView(inter, 48, 64);
+  const vi = iv.viewIndex;
+  const posAcc = b.addViewAccessor(vi, 0, 5126, 24, 'VEC3');
+  const normAcc = b.addViewAccessor(vi, 12, 5126, 24, 'VEC3');
+  const joints0Acc = b.addViewAccessor(vi, 24, 5121, 24, 'VEC4');
+  const joints1Acc = b.addViewAccessor(vi, 28, 5121, 24, 'VEC4');
+  const weights0Acc = b.addViewAccessor(vi, 32, 5123, 24, 'VEC4', { normalized: true });
+  const weights1Acc = b.addViewAccessor(vi, 40, 5123, 24, 'VEC4', { normalized: true });
+  const uvAcc = b.addAccessor(g.uv, 5126, 24, 'VEC2');
+  const idxAcc = b.addAccessor(g.idx, 5123, 36, 'SCALAR');
+  const ibmBuf = [];
+  // Rest joint positions (pure translations along two chains) -> IBM = inverse translation.
+  const restJ = [
+    [0, 0.3, 0], [0, 0.5, 0], [0, 0.7, 0], [0, 0.9, 0],
+    [0.4, 0, 0], [0.6, 0, 0], [0.8, 0, 0], [1.0, 0, 0],
+  ];
+  for (const [x, y, z] of restJ) ibmBuf.push(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1);
+  const ibmAcc = b.addAccessor(f32Array(ibmBuf), 5126, 8, 'MAT4');
+  const morphTargets = [];
+  for (let t = 0; t < 2; t++) {
+    const dp = [];
+    const dn = [];
+    for (let v = 0; v < 24; v++) {
+      dp.push(0, (t + 1) * 0.06, 0.03 * t);
+      dn.push(0.05, 0, 0.02);
+    }
+    morphTargets.push({
+      POSITION: b.addAccessor(f32Array(dp), 5126, 24, 'VEC3'),
+      NORMAL: b.addAccessor(f32Array(dn), 5126, 24, 'VEC3'),
+    });
+  }
+  const in2 = b.addAccessor(f32Array([0, 1]), 5126, 2, 'SCALAR');
+  const in3 = b.addAccessor(f32Array([0, 0.5, 1]), 5126, 3, 'SCALAR');
+  const rotA = b.addAccessor(f32Array([...quatAxisZ(0.2), ...quatAxisZ(1.1)]), 5126, 2, 'VEC4');
+  const rotB = b.addAccessor(f32Array([...quatMul(quatAxisZ(0.1), [0.70710678, 0, 0, 0.70710678]), ...quatMul(quatAxisZ(0.9), [0.70710678, 0, 0, 0.70710678])]), 5126, 2, 'VEC4');
+  const scaleCubic = [];
+  for (let k = 0; k < 3; k++) scaleCubic.push(0.1, 0, 0, 1 + k * 0.25, 1 + k * 0.1, 1, 0.1, 0, 0);
+  const scaleOut = b.addAccessor(f32Array(scaleCubic), 5126, 9, 'VEC3');
+  const trOut = b.addAccessor(f32Array([0, 0, 0, -1.25, 0.5, 0]), 5126, 2, 'VEC3');
+  return b.finish({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [
+      { name: 'Root8', children: [1, 2, 6, 10] },
+      { name: 'Skin8Mesh', mesh: 0, skin: 0 },
+      { name: 'A0', translation: [0, 0.3, 0], children: [3] },
+      { name: 'A1', translation: [0, 0.2, 0], children: [4] },
+      { name: 'A2', translation: [0, 0.2, 0], children: [5] },
+      { name: 'A3', translation: [0, 0.2, 0] },
+      { name: 'B0', translation: [0.4, 0, 0], children: [7] },
+      { name: 'B1', translation: [0.2, 0, 0], children: [8] },
+      { name: 'B2', translation: [0.2, 0, 0], children: [9] },
+      { name: 'B3', translation: [0.2, 0, 0] },
+      { name: 'Prop8Node', mesh: 1, translation: [0, -1, 0] },
+    ],
+    meshes: [
+      {
+        name: 'Skin8InterleaveCube',
+        weights: [0, 0.5],
+        extras: { targetNames: ['inflate8', 'rise8'] },
+        primitives: [{
+          attributes: {
+            POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc,
+            JOINTS_0: joints0Acc, WEIGHTS_0: weights0Acc,
+            JOINTS_1: joints1Acc, WEIGHTS_1: weights1Acc,
+          },
+          indices: idxAcc, material: 0, targets: morphTargets,
+        }],
+      },
+      {
+        name: 'Prop8Cube',
+        primitives: [{ attributes: { POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc }, indices: idxAcc, material: 0 }],
+      },
+    ],
+    materials: [{ name: 'Skin8Mat', pbrMetallicRoughness: { baseColorFactor: [0.3, 0.75, 0.55, 1], metallicFactor: 0.15, roughnessFactor: 0.5 } }],
+    skins: [{ joints: [2, 3, 4, 5, 6, 7, 8, 9], inverseBindMatrices: ibmAcc }],
+    animations: [
+      {
+        name: 'EightBlend',
+        samplers: [
+          { input: in2, output: rotA, interpolation: 'LINEAR' },
+          { input: in2, output: rotB, interpolation: 'STEP' },
+          { input: in3, output: scaleOut, interpolation: 'CUBICSPLINE' },
+          { input: in2, output: trOut, interpolation: 'LINEAR' },
+        ],
+        channels: [
+          { sampler: 0, target: { node: 2, path: 'rotation' } },
+          { sampler: 1, target: { node: 6, path: 'rotation' } },
+          { sampler: 2, target: { node: 3, path: 'scale' } },
+          { sampler: 3, target: { node: 10, path: 'translation' } },
+        ],
+      },
+    ],
+  });
+}
+
+function animErrorGlb(kind) {
+  const g = cubeGeometry();
+  const b = makeRigBinaryBuilder();
+  const posAcc = b.addAccessor(g.pos, 5126, 24, 'VEC3');
+  const normAcc = b.addAccessor(g.norm, 5126, 24, 'VEC3');
+  const jointsAcc = b.addAccessor(u8Array(Array.from({ length: 96 }, (_, i) => i % 4)), 5121, 24, 'VEC4');
+  const weightsAcc = b.addAccessor(f32Array(Array.from({ length: 96 }, (_, i) => (i % 4 === 0 ? 1 : 0))), 5126, 24, 'VEC4');
+  const ibmAcc = b.addAccessor(f32Array([
+    1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+  ]), 5126, 1, 'MAT4');
+  const idxAcc = b.addAccessor(g.idx, 5123, 36, 'SCALAR');
+  const t0 = b.addAccessor(f32Array(Array.from({ length: 72 }, (_, i) => (i % 3 === 0 ? 0.1 : 0))), 5126, 24, 'VEC3');
+  const t1 = b.addAccessor(f32Array(Array.from({ length: 72 }, (_, i) => (i % 3 === 1 ? 0.1 : 0))), 5126, 24, 'VEC3');
+  const inputTimes = kind === 'nonmonotonic_input' ? [0, 1, 0.5] : [0, 1];
+  const inAcc = b.addAccessor(f32Array(inputTimes), 5126, inputTimes.length, 'SCALAR');
+  let outAcc;
+  let target;
+  let interpolation = 'LINEAR';
+  if (kind === 'rotation_arity') {
+    outAcc = b.addAccessor(f32Array([0, 0, 0, 0, 0, 1]), 5126, 2, 'VEC3');
+    target = { node: 2, path: 'rotation' };
+  } else if (kind === 'cubic_layout') {
+    outAcc = b.addAccessor(f32Array([0, 0, 0, 1, 0, 0, 0.70710678, 0.70710678]), 5126, 2, 'VEC4');
+    target = { node: 2, path: 'rotation' };
+    interpolation = 'CUBICSPLINE';
+  } else if (kind === 'nonmonotonic_input') {
+    outAcc = b.addAccessor(f32Array([0, 0, 0, 1, 0, 0, 2, 0, 0]), 5126, 3, 'VEC3');
+    target = { node: 2, path: 'translation' };
+  } else if (kind === 'weights_arity') {
+    outAcc = b.addAccessor(f32Array([0, 0, 0, 1, 0, 0]), 5126, 2, 'VEC3');
+    target = { node: 1, path: 'weights' };
+  } else {
+    throw new Error('unknown anim error kind ' + kind);
+  }
+  return b.finish({
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [
+      { name: 'ErrRoot', children: [1, 2] },
+      { name: 'ErrMeshNode', mesh: 0, skin: 0 },
+      { name: 'ErrBone' },
+    ],
+    meshes: [{
+      name: 'ErrMesh',
+      primitives: [{
+        attributes: { POSITION: posAcc, NORMAL: normAcc, JOINTS_0: jointsAcc, WEIGHTS_0: weightsAcc },
+        indices: idxAcc, material: 0, targets: [{ POSITION: t0 }, { POSITION: t1 }],
+      }],
+    }],
+    materials: [{ name: 'ErrMat', pbrMetallicRoughness: { baseColorFactor: [0.6, 0.6, 0.6, 1] } }],
+    skins: [{ joints: [2], inverseBindMatrices: ibmAcc }],
+    animations: [{
+      name: 'BrokenClip',
+      samplers: [{ input: inAcc, output: outAcc, interpolation }],
+      channels: [{ sampler: 0, target }],
+    }],
+  });
+}
+
 export const FIXTURE_SPECS = [
   { key: 'core_triangle', file: 'core-triangle.glb', constName: 'fixture_core_triangle', kind: 'glb', note: 'minimal indexed triangle with PBR factors' },
   { key: 'interleaved_quad', file: 'interleaved-quad.glb', constName: 'fixture_interleaved_quad', kind: 'glb', note: 'interleaved vertex buffer quad' },
@@ -883,7 +1230,13 @@ export const FIXTURE_SPECS = [
   { key: 'normal_scale', file: 'normal-scale.glb', constName: 'fixture_normal_scale', kind: 'glb', note: '`normalTexture.scale` 0.35 without UV transform/UV2/vertex color (S6 spec normal scale path)' },
   { key: 'interleaved_attributes', file: 'interleaved-attributes.glb', constName: 'fixture_interleaved_attributes', kind: 'glb', note: 'all six float32 vertex attributes (position/normal/tangent/UV0/UV1/VEC4 color) in one 72-byte-stride bufferView shared by two glTF nodes' },
   { key: 'bad_light', file: 'bad-light.glb', constName: 'fixture_bad_light', kind: 'glb', note: 'intentional error fixture: valid mesh/material before an invalid punctual light `type:"area"` (rollback test)' },
-  { key: 'animation_rig', file: 'animation/animation-rig.glb', constName: 'fixture_animation_rig', kind: 'glb', note: 'S8 synthetic rig: 8-bone skinned cube, 6-target morph cube and TRS-animated node with three clips' },
+  { key: 'animation_rig', file: 'animation/animation-rig.glb', constName: 'fixture_animation_rig', kind: 'glb', note: 'S8 synthetic rig: 2-joint 8-influence skinned cube, 6-target morph cube and TRS-animated node with three clips' },
+  { key: 'skin4_normalized', file: 'animation/skin4-normalized.glb', constName: 'fixture_skin4_normalized', kind: 'glb', note: 'S8 independent 4-joint skin (u16 JOINTS_0, normalized u8 WEIGHTS_0, no JOINTS_1, default identity IBM) + 3 morph targets + CUBICSPLINE/non-zero-time-domain clips' },
+  { key: 'skin8_interleaved', file: 'animation/skin8-interleaved.glb', constName: 'fixture_skin8_interleaved', kind: 'glb', note: 'S8 independent 8-joint skin with POSITION/NORMAL/JOINTS_0/JOINTS_1 and normalized u16 WEIGHTS_0/1 interleaved in one 48-byte-stride bufferView + non-identity IBM' },
+  { key: 'anim_error_rotation_arity', file: 'animation/anim-error-rotation-arity.glb', constName: 'fixture_anim_error_rotation_arity', kind: 'glb', note: 'S8 intentional animation error fixture: rotation channel output is VEC3 instead of VEC4 (loader rollback)' },
+  { key: 'anim_error_cubic_layout', file: 'animation/anim-error-cubic-layout.glb', constName: 'fixture_anim_error_cubic_layout', kind: 'glb', note: 'S8 intentional animation error fixture: CUBICSPLINE output length misses tangent triplets (loader rollback)' },
+  { key: 'anim_error_nonmonotonic_input', file: 'animation/anim-error-nonmonotonic-input.glb', constName: 'fixture_anim_error_nonmonotonic_input', kind: 'glb', note: 'S8 intentional animation error fixture: sampler input times [0, 1, 0.5] not monotonic (loader rollback)' },
+  { key: 'anim_error_weights_arity', file: 'animation/anim-error-weights-arity.glb', constName: 'fixture_anim_error_weights_arity', kind: 'glb', note: 'S8 intentional animation error fixture: morph weights channel output is VEC3 instead of SCALAR (loader rollback)' },
 ];
 
 export function buildGltfFixtures() {
@@ -915,6 +1268,12 @@ export function buildGltfFixtures() {
     interleaved_attributes: fullInterleaveGlb(),
     bad_light: badLightGlb(),
     animation_rig: animationRigGlb(),
+    skin4_normalized: skin4NormalizedGlb(),
+    skin8_interleaved: skin8InterleavedGlb(),
+    anim_error_rotation_arity: animErrorGlb('rotation_arity'),
+    anim_error_cubic_layout: animErrorGlb('cubic_layout'),
+    anim_error_nonmonotonic_input: animErrorGlb('nonmonotonic_input'),
+    anim_error_weights_arity: animErrorGlb('weights_arity'),
   };
 }
 

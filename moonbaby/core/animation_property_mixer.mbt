@@ -1,75 +1,129 @@
-// Property weighted mixer (ported behaviour from
-// @babylonjs/lite@1.48.0 src/animation/weighted-pointer-mixer.ts).
+// Property weighted mixer (ported from pinned upstream
+// src/animation/weighted-pointer-mixer.ts). Per-manager scratch buckets, sample
+// buffer and afterWrite list are reused across ticks without re-allocation.
 
 ///|
 priv struct PropertyMixBucket {
-  owner_id : Int32
-  property : String
-  stride : Int32
-  quaternion : Bool
-  values : FixedArray[Double]
-  mut quat_reference : FixedArray[Double]?
+  mut owner_id : Int32
+  mut property : String
+  mut stride : Int32
+  mut quaternion : Bool
+  mut values : FixedArray[Double]
+  quat_ref : FixedArray[Double]
+  mut has_ref : Bool
   mut binding : PropertyAnimationBinding
   mut contested : Bool
   mut active : Bool
 }
 
 ///|
-fn property_track_masked_out(
-  group : AnimationGroup,
-  track_index : Int32,
-) -> Bool {
-  let target = if track_index < group.targeted_animations.length() {
-    Some(group.targeted_animations[track_index])
-  } else {
-    None
-  }
-  match (group.mask, target) {
-    (Some(mask), Some(t)) =>
-      match t.target_name {
-        Some(name) => !animation_group_mask_retains_target(mask, name)
-        None => false
-      }
-    _ => false
+priv struct PropertyMixScratch {
+  groups : Array[AnimationGroup]
+  buckets : Array[PropertyMixBucket]
+  mut bucket_count : Int32
+  after_writes : Array[() -> Unit]
+  sample : FixedArray[Double]
+}
+
+///|
+fn property_mix_scratch_new() -> PropertyMixScratch {
+  {
+    groups: [],
+    buckets: [],
+    bucket_count: 0,
+    after_writes: [],
+    sample: FixedArray::make(16, 0.0),
   }
 }
 
 ///|
-fn property_mix_bucket(
-  buckets : Array[PropertyMixBucket],
+/// Upstream `trackMaskedOut`: property runtime tracks have no `_targetName`,
+/// so mask lookup uses `track._targetName ?? ""` (no implicit bone name).
+fn property_track_masked_out(
+  group : AnimationGroup,
+  _track_index : Int32,
+) -> Bool {
+  match group.mask {
+    Some(mask) =>
+      if mask.disabled {
+        false
+      } else {
+        !animation_group_mask_retains_target(mask, "")
+      }
+    None => false
+  }
+}
+
+///|
+/// Upstream `findTrackBucket` (read-only over buckets created in pass 1).
+fn property_find_bucket(
+  scratch : PropertyMixScratch,
   track : PropertyRuntimeTrack,
-) -> Int32 raise MoonbabyError {
-  let owner_id = (track.binding.mix_target_id)()
-  let property = track.binding.mix_property
-  for i, bucket in buckets {
-    if bucket.owner_id == owner_id && bucket.property == property {
-      if bucket.stride != track.stride {
-        raise animation_error(
-          "Weighted animation channels for the same property must use the same value size",
-        )
-      }
-      if bucket.quaternion != track.quaternion {
-        raise animation_error(
-          "Weighted animation channels for the same property must use the same mixing strategy",
-        )
-      }
-      bucket.binding = track.binding
+) -> Int32 {
+  let target = (track.binding.mix_target_id)()
+  for i in 0..<scratch.bucket_count {
+    let bucket = scratch.buckets[i]
+    if bucket.owner_id == target &&
+      bucket.property == track.binding.mix_property {
       return i
     }
   }
-  let bucket = PropertyMixBucket::{
-    owner_id,
-    property,
-    stride: track.stride,
-    quaternion: track.quaternion,
-    values: FixedArray::make(track.stride, 0.0),
-    quat_reference: None,
-    binding: track.binding,
-    contested: false,
-    active: false,
+  -1
+}
+
+///|
+/// Upstream `getTrackBucket`: reuses a slot in `buckets` by `bucket_count`
+/// index, resetting accumulators; throws upstream code 43 on arity mismatch.
+fn property_mix_bucket_get(
+  scratch : PropertyMixScratch,
+  track : PropertyRuntimeTrack,
+) -> Int32 raise MoonbabyError {
+  let target = (track.binding.mix_target_id)()
+  let property = track.binding.mix_property
+  let arity = track.stride
+  for i in 0..<scratch.bucket_count {
+    let candidate = scratch.buckets[i]
+    if candidate.owner_id == target && candidate.property == property {
+      if candidate.stride != arity {
+        raise MoonbabyError::lite(43, args=[])
+      }
+      candidate.binding = track.binding
+      candidate.quaternion = track.quaternion
+      return i
+    }
   }
-  buckets.push(bucket)
-  buckets.length() - 1
+  let index = scratch.bucket_count
+  if index < scratch.buckets.length() {
+    let b = scratch.buckets[index]
+    b.owner_id = target
+    b.property = property
+    b.stride = arity
+    b.quaternion = track.quaternion
+    b.binding = track.binding
+    b.contested = false
+    b.active = false
+    b.has_ref = false
+    if b.values.length() == arity {
+      b.values.fill(0.0)
+    } else {
+      b.values = FixedArray::make(arity, 0.0)
+    }
+  } else {
+    scratch.buckets.push({
+      owner_id: target,
+      property,
+      stride: arity,
+      quaternion: track.quaternion,
+      values: FixedArray::make(arity, 0.0),
+      quat_ref: FixedArray::make(4, 0.0),
+      has_ref: false,
+      binding: track.binding,
+      contested: false,
+      active: false,
+    })
+  }
+  scratch.bucket_count = index + 1
+  index
 }
 
 ///|
@@ -91,43 +145,78 @@ fn property_after_write_once(
 }
 
 ///|
+/// Upstream `accumulateWeightedTrack` with Float32Array bucket.values writes.
 fn property_accumulate_bucket(
   bucket : PropertyMixBucket,
   track : PropertyRuntimeTrack,
   sample : FixedArray[Double],
   weight : Double,
 ) -> Unit {
-  if track.quaternion {
-    match bucket.quat_reference {
-      None => {
-        let reference = FixedArray::make(track.stride, 0.0)
-        for c = 0; c < track.stride; c = c + 1 {
-          reference[c] = sample[c]
-          bucket.values[c] += weight * sample[c]
-        }
-        bucket.quat_reference = Some(reference)
+  bucket.active = true
+  let mut sign = 1.0
+  if bucket.quaternion && track.stride == 4 {
+    if !bucket.has_ref {
+      bucket.quat_ref[0] = sample[0]
+      bucket.quat_ref[1] = sample[1]
+      bucket.quat_ref[2] = sample[2]
+      bucket.quat_ref[3] = sample[3]
+      bucket.has_ref = true
+    } else {
+      let dot = bucket.quat_ref[0] * sample[0] +
+        bucket.quat_ref[1] * sample[1] +
+        bucket.quat_ref[2] * sample[2] +
+        bucket.quat_ref[3] * sample[3]
+      sign = if dot < 0.0 { -1.0 } else { 1.0 }
+    }
+  }
+  for i in 0..<track.stride {
+    bucket.values[i] = animation_f32(
+      bucket.values[i] + sample[i] * weight * sign,
+    )
+  }
+}
+
+///|
+/// Upstream `advancePropertyGroupTime` in weighted-pointer-mixer.ts (distinct
+/// from the direct property controller tick: paused groups clamp currentTime
+/// into the full clip domain and still write the evaluated pose).
+fn property_mixer_advance_time(
+  group : AnimationGroup,
+  delta_ms : Double,
+  from_time : Double,
+  to_time : Double,
+  clip_duration : Double,
+) -> Double {
+  if group.is_playing {
+    group.current_time = group.current_time +
+      delta_ms / 1000.0 * group.speed_ratio
+  }
+  let clip_start = 0.0
+  let clip_end = clip_start + clip_duration
+  let from_t = clip_start.max(from_time.min(clip_end))
+  let to_t = if to_time > from_t { to_time.min(clip_end) } else { clip_end }
+  let duration = (to_t - from_t).max(0.0)
+  if duration <= 0.0 {
+    group.current_time = from_t
+    return group.current_time
+  }
+  if group.is_playing {
+    if group.loop_animation {
+      group.current_time = from_t + (group.current_time - from_t) % duration
+      if group.current_time < from_t {
+        group.current_time = group.current_time + duration
       }
-      Some(reference) => {
-        let dot = if track.stride == 4 {
-          reference[0] * sample[0] +
-          reference[1] * sample[1] +
-          reference[2] * sample[2] +
-          reference[3] * sample[3]
-        } else {
-          1.0
-        }
-        let sign = if dot < 0.0 { -1.0 } else { 1.0 }
-        for c = 0; c < track.stride; c = c + 1 {
-          bucket.values[c] += weight * sign * sample[c]
-        }
+    } else {
+      group.current_time = group.current_time.max(from_t).min(to_t)
+      if group.speed_ratio >= 0.0 && group.current_time >= to_t {
+        group.is_playing = false
+        group.stopped = true
       }
     }
   } else {
-    for c = 0; c < track.stride; c = c + 1 {
-      bucket.values[c] += weight * sample[c]
-    }
+    group.current_time = group.current_time.max(clip_start).min(clip_end)
   }
-  bucket.active = true
+  group.current_time
 }
 
 ///|
@@ -144,11 +233,15 @@ fn animation_property_weighted_update(
   manager : AnimationManager,
   delta_ms : Double,
 ) -> Bool raise MoonbabyError {
-  let buckets : Array[PropertyMixBucket] = []
-  let groups = manager.animation_groups.copy()
-  // Discover contested targets only from non-unit-weight groups. Weight zero
-  // still contests a property but never contributes or clears its current value.
-  for group in groups {
+  let scratch = manager.property_mix_scratch
+  scratch.after_writes.clear()
+  scratch.bucket_count = 0
+  scratch.groups.clear()
+  for group in manager.animation_groups {
+    scratch.groups.push(group)
+  }
+  // Pass 1: discover contested buckets from non-unit-weight groups.
+  for group in scratch.groups {
     if group.stopped || group.weight == 1.0 {
       continue
     }
@@ -158,46 +251,49 @@ fn animation_property_weighted_update(
           if property_track_masked_out(group, ti) {
             continue
           }
-          let index = property_mix_bucket(buckets, tracks[ti])
-          buckets[index].contested = true
+          let bi = property_mix_bucket_get(scratch, tracks[ti])
+          if !scratch.buckets[bi].contested {
+            scratch.buckets[bi].contested = true
+          }
         }
       _ => ()
     }
   }
-  if buckets.length() == 0 {
-    // No mixing is needed: let the manager's ordinary animation-group tasks run.
+  if scratch.bucket_count == 0 {
+    // Upstream returns false so ordinary animation-group tasks run directly.
     return false
   }
-  let after_writes : Array[() -> Unit] = []
-  for group in groups {
+  let mut handled_groups = 0
+  // Pass 2: advance/write groups and accumulate contested samples.
+  for group in scratch.groups {
     if group.stopped {
       continue
     }
     match group.driver {
-      PropertyDriver(tracks, _, _, _) => {
-        let mut mix_group = group.weight != 1.0
-        if !mix_group {
-          for ti = 0; ti < tracks.length(); ti = ti + 1 {
-            if property_track_masked_out(group, ti) {
-              continue
-            }
-            let index = property_mix_bucket(buckets, tracks[ti])
-            if buckets[index].contested {
-              mix_group = true
-            }
+      PropertyDriver(tracks, from_time, to_time, clip_duration) => {
+        let mut any_contested = false
+        for ti = 0; ti < tracks.length(); ti = ti + 1 {
+          if property_track_masked_out(group, ti) {
+            continue
+          }
+          let bi = property_find_bucket(scratch, tracks[ti])
+          if bi >= 0 && scratch.buckets[bi].contested {
+            any_contested = true
           }
         }
-        if !mix_group {
+        if !(group.weight != 1.0 || any_contested) {
           animation_tick_core(group, delta_ms)
           continue
         }
-        let active = animation_advance_property_group(group, delta_ms)
+        handled_groups += 1
+        let t = property_mixer_advance_time(
+          group, delta_ms, from_time, to_time, clip_duration,
+        )
         let weight = group.weight
-        if !active || weight == 0.0 {
+        if weight == 0.0 {
           continue
         }
-        let time = group.current_time
-        let scratch = FixedArray::make(16, 0.0)
+        let sample = scratch.sample
         for ti = 0; ti < tracks.length(); ti = ti + 1 {
           if property_track_masked_out(group, ti) {
             continue
@@ -205,30 +301,36 @@ fn animation_property_weighted_update(
           let track = tracks[ti]
           evaluate_property_sampler(
             track.sampler_cell.val,
-            time,
+            t,
             track.stride,
             track.quaternion,
             track.easing,
-            scratch,
+            sample,
             0,
           )
-          let index = property_mix_bucket(buckets, track)
-          let bucket = buckets[index]
-          if bucket.contested {
-            property_accumulate_bucket(bucket, track, scratch, weight)
+          let bi = property_find_bucket(scratch, track)
+          if bi < 0 || !scratch.buckets[bi].contested {
+            (track.binding.write)(sample, 0)
+            property_after_write_once(
+              scratch.after_writes,
+              track.binding.after_write,
+            )
           } else {
-            (track.binding.write)(scratch, 0)
-            property_after_write_once(after_writes, track.binding.after_write)
+            property_accumulate_bucket(
+              scratch.buckets[bi],
+              track,
+              sample,
+              weight,
+            )
           }
         }
       }
-      GltfDriver(_) =>
-        // Enabling property blending must not freeze manager-owned glTF groups.
-        animation_tick_core(group, delta_ms)
-      EmptyDriver => ()
+      _ => animation_tick_core(group, delta_ms)
     }
   }
-  for bucket in buckets {
+  // Final pass: publish weighted bucket sums and deduplicated afterWrite.
+  for bi in 0..<scratch.bucket_count {
+    let bucket = scratch.buckets[bi]
     if !bucket.active {
       continue
     }
@@ -245,10 +347,10 @@ fn animation_property_weighted_update(
       }
     }
     (bucket.binding.write)(bucket.values, 0)
-    property_after_write_once(after_writes, bucket.binding.after_write)
+    property_after_write_once(scratch.after_writes, bucket.binding.after_write)
   }
-  for after in after_writes {
+  for after in scratch.after_writes {
     after()
   }
-  true
+  handled_groups > 0
 }

@@ -2,7 +2,7 @@
 # Checks one or more demos in headless Chrome (WebGPU on SwiftShader) via the
 # DevTools protocol.
 #
-#   tools/check_demo.sh                 # every registered demo (01..06 all modes)
+#   tools/check_demo.sh                 # every registered demo (01..07 all modes)
 #   tools/check_demo.sh 01-clear        # one demo
 #   tools/check_demo.sh 04-environment  # all 04-environment modes
 #   tools/check_demo.sh 05-gltf-viewer  # default + instancing modes
@@ -162,6 +162,7 @@ const DEMO07_CASES = [
   { label: '07-animated-gltf?mode=blend', sub: 'blend', urlPath: '/07-animated-gltf/?mode=blend&probe=1', prefix: 'demo07', ok: 'MOONBABY_DEMO07_BLEND_OK', kind: 'animation', shot: false, netStrict: true },
   { label: '07-animated-gltf?mode=property', sub: 'property', urlPath: '/07-animated-gltf/?mode=property&probe=1', prefix: 'demo07', ok: 'MOONBABY_DEMO07_PROPERTY_OK', kind: 'animation', shot: false, netStrict: true },
   { label: '07-animated-gltf?mode=pick', sub: 'pick', urlPath: '/07-animated-gltf/?mode=pick&probe=1', prefix: 'demo07', ok: 'MOONBABY_DEMO07_PICK_OK', kind: 'animation', shot: false, netStrict: true },
+  { label: '07-animated-gltf?mode=std-skel', sub: 'std-skel', urlPath: '/07-animated-gltf/?mode=std-skel&probe=1', prefix: 'demo07', ok: 'MOONBABY_DEMO07_STD_SKEL_OK', kind: 'animation', shot: false, netStrict: true },
 ];
 
 const DEMO06_CASES = [
@@ -503,6 +504,35 @@ async function main() {
         cur = await readDom();
         if (!String(cur.control || '').includes('disposed')) await fail(`${cfg.label}: disposed picker late callback missing (${cur.control})`);
         console.log(`check_demo: ${cfg.label} ignore/deform/dispose OK (${cur.control})`);
+      } else if (cfg.sub === 'std-skel') {
+        const click = async (idStr) => evalText(`(() => { document.getElementById(${JSON.stringify(idStr)}).click(); return 'clicked'; })()`);
+        let prevSeq = Number((await readDom()).seq || 0);
+        const runStage = async (buttonId, label) => {
+          await click(buttonId);
+          let cur = await readDom();
+          for (let i = 0; i < 80; i++) {
+            cur = await readDom();
+            if (String(cur.status || '').includes('_FAIL')) await fail(`${cfg.label}: FAIL during ${label} (${cur.status})`);
+            if (Number(cur.seq || 0) >= prevSeq + 2 && String(cur.control || '').startsWith(label + ',')) break;
+            await sleep(100);
+          }
+          prevSeq = Number(cur.seq || 0);
+          if (!String(cur.control || '').startsWith(label + ',')) await fail(`${cfg.label}: stage ${label} did not reach HUD (${cur.control})`);
+          if (!String(cur.control || '').includes('errors=0')) await fail(`${cfg.label}: WebGPU error during ${label} (${cur.control})`);
+          return cur;
+        };
+        const d0 = await runStage('demo07-stdskel-seek0', 'seek0');
+        if (!d0.control.includes('enabled=false')) await fail(`${cfg.label}: expected disabled at start (${d0.control})`);
+        const d30 = await runStage('demo07-stdskel-seek30', 'seek30');
+        if (d0.hash !== d30.hash) await fail(`${cfg.label}: disabled Standard mesh changed with bone seek (${d0.hash} -> ${d30.hash})`);
+        const e30 = await runStage('demo07-stdskel-enable', 'optin');
+        if (!e30.control.includes('enabled=true')) await fail(`${cfg.label}: opt-in did not enable Standard skeleton (${e30.control})`);
+        if (e30.hash === d30.hash) await fail(`${cfg.label}: late opt-in did not apply skeletal pose to image (${e30.hash})`);
+        const e0 = await runStage('demo07-stdskel-seek0', 'seek0');
+        if (e0.hash === e30.hash) await fail(`${cfg.label}: enabled Standard mesh did not react to bone seek (${e0.hash})`);
+        const ec = await runStage('demo07-stdskel-check', 'check');
+        if (!ec.control.includes('enabled=true') || ec.hash !== e0.hash) await fail(`${cfg.label}: repeated opt-in not idempotent (${ec.control}, ${ec.hash} vs ${e0.hash})`);
+        console.log(`check_demo: ${cfg.label} Standard skeleton disabled/late-optin OK (disabledHash=${d30.hash}, enabled30=${e30.hash}, enabled0=${e0.hash})`);
       }
     }
 

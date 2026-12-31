@@ -90,7 +90,13 @@ test('generate produces the expected upstream cases without writing', async () =
   assert.equal(material.filter((g) => g.id.startsWith('std_')).length, 17);
   assert.equal(material.filter((g) => g.id.startsWith('std_cube_')).length, 5);
   assert.equal(material.filter((g) => g.id.startsWith('pbr_')).length, 60);
-  assert.equal(assertUniqueGoldenIds(material), 77);
+  assert.equal(assertUniqueGoldenIds(material), 93);
+  const s8Ids = material.map((m) => m.id).filter((id) => id.startsWith('s8pbr_') || id.startsWith('s8std_'));
+  assert.equal(s8Ids.length, 16);
+  for (const m of material.filter((m) => m.id.startsWith('s8pbr_') || m.id.startsWith('s8std_'))) {
+    assert.ok(m.vertex_wgsl.length > 200, m.id);
+    assert.ok(!m.vertex_wgsl.includes('var<uniform> morphDeltas'), m.id + ' morph storage patched');
+  }
 
   const s5Ids = material
     .filter((g) => g.id.startsWith('std_cube_') || g.id.startsWith('pbr_ibl_') || g.id.startsWith('pbr_tonemap_'))

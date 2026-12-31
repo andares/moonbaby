@@ -130,7 +130,7 @@ pub fn create_skeleton_data(
     Some(
       runtime_vertex_buffer(
         device,
-        (w1.unwrap().length() * 8).to_int64(),
+        (w1.unwrap().length() * 4).to_int64(),
         "skeleton-weights1",
       ),
     )
@@ -144,7 +144,7 @@ pub fn create_skeleton_data(
   )
   let weights_buffer = runtime_vertex_buffer(
     device,
-    (weights.length() * 8).to_int64(),
+    (weights.length() * 4).to_int64(),
     "skeleton-weights",
   )
   queue.write_buffer(joints_buffer, 0L, u32_bytes(joints_u32))

@@ -47,7 +47,7 @@ test('shadow goldens are deterministic, unique and cover every upstream area', a
   assert.equal(first.text, second.text);
   const ids = first.entries.map((e) => e.id);
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 38);
+  assert.equal(ids.length, 45);
   for (const id of [
     'esm_default', 'esm_blur_kernel1', 'esm_blur_kernel5',
     'pcf_directional_default', 'pcf_spot_default', 'pcf_point_default',
@@ -71,4 +71,27 @@ test('shadow goldens are deterministic, unique and cover every upstream area', a
   assert.equal(omni.numbers.length, 16 + 96 + 96);
   const stdSoft = first.entries.find((e) => e.id === 'soft_dither_std_diffuse');
   assert.ok(stdSoft.text.includes('alpha*_ds.a*64.0'));
+});
+
+test('S8 deformable shadow bounds goldens cover morph, skeleton, combined and fallback', async () => {
+  const { entries } = await generate({ write: false });
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  for (const id of [
+    's8_bounds_morph_only', 's8_bounds_skeleton_only', 's8_bounds_morph_then_skeleton',
+    's8_bounds_fallback_no_providers', 's8_bounds_unused_bone_excluded',
+  ]) {
+    const g = byId.get(id);
+    assert.ok(g, id);
+    const input = JSON.parse(g.text);
+    assert.equal(g.numbers.length, input.steps.length * 8, `${id} 8 slots per step`);
+    assert.ok(g.numbers.every(Number.isFinite));
+  }
+  // Unchanged repeat step produces identical bounds and 0 changed flag, and unchanged version delta.
+  const sk = byId.get('s8_bounds_skeleton_only');
+  assert.equal(sk.numbers[8 * 1 + 7], 1); // step 0 -> step 1 changed = 1
+  assert.equal(sk.numbers[8 * 2 + 7], 0); // step 2 repeat unchanged = 0
+  assert.equal(sk.numbers[8 * 2 + 6], sk.numbers[8 * 1 + 6]); // version delta stays flat
+  const ub = byId.get('s8_bounds_unused_bone_excluded');
+  assert.equal(ub.numbers[8 + 7], 0); // editing unused bone 3 does not change bounds
+  assert.equal(ub.numbers[6], ub.numbers[8 + 6]); // version unchanged for unused bone edit
 });

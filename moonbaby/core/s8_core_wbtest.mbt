@@ -2,6 +2,17 @@
 // built-in property targets.
 
 ///|
+
+///|
+fn s8_blend_manager() -> AnimationManager {
+  create_animation_manager(options=AnimationManagerOptions::{
+    engine: Some(s8_engine()),
+    fixed_delta_ms: None,
+    on_update: None,
+  })
+}
+
+///|
 fn s8_engine() -> EngineContext {
   let res : Ref[EngineContext?] = { val: None, }
   let mock = @mock.MockBackend::new()
