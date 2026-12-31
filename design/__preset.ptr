@@ -1,0 +1,463 @@
+{
+  "version": "2.22",
+  "fileToken": "09ef5d85-86fc-41d0-8758-b4b1fbd95de5",
+  "variables": {
+    "color-c1-bg0": {
+      "type": "color",
+      "value": "#0B0E1A"
+    },
+    "color-c1-bg1": {
+      "type": "color",
+      "value": "#12162A"
+    },
+    "color-c1-bg2": {
+      "type": "color",
+      "value": "#1B2140"
+    },
+    "color-c1-line": {
+      "type": "color",
+      "value": "#2A3157"
+    },
+    "color-c1-ink": {
+      "type": "color",
+      "value": "#F4F1EA"
+    },
+    "color-c1-ink2": {
+      "type": "color",
+      "value": "#B9C0D6"
+    },
+    "color-c1-ink3": {
+      "type": "color",
+      "value": "#7D86A3"
+    },
+    "color-c1-accent": {
+      "type": "color",
+      "value": "#FF8FA3"
+    },
+    "color-c1-accent2": {
+      "type": "color",
+      "value": "#8FB8FF"
+    },
+    "color-c1-moon": {
+      "type": "color",
+      "value": "#F6E3A1"
+    },
+    "color-c1-block1": {
+      "type": "color",
+      "value": "#8FB8FF"
+    },
+    "color-c1-block2": {
+      "type": "color",
+      "value": "#FF8FA3"
+    },
+    "color-c1-paper": {
+      "type": "color",
+      "value": "#F7F4EE"
+    },
+    "color-c1-paper-accent": {
+      "type": "color",
+      "value": "#C9306A"
+    },
+    "color-c2-bg0": {
+      "type": "color",
+      "value": "#0F1014"
+    },
+    "color-c2-bg1": {
+      "type": "color",
+      "value": "#17181F"
+    },
+    "color-c2-bg2": {
+      "type": "color",
+      "value": "#23262F"
+    },
+    "color-c2-line": {
+      "type": "color",
+      "value": "#2E323D"
+    },
+    "color-c2-ink": {
+      "type": "color",
+      "value": "#F4F1EA"
+    },
+    "color-c2-ink2": {
+      "type": "color",
+      "value": "#B8BECB"
+    },
+    "color-c2-ink3": {
+      "type": "color",
+      "value": "#8B93A5"
+    },
+    "color-c2-accent": {
+      "type": "color",
+      "value": "#F0C96A"
+    },
+    "color-c2-accent2": {
+      "type": "color",
+      "value": "#7F9CCF"
+    },
+    "color-c2-moon": {
+      "type": "color",
+      "value": "#F4F1EA"
+    },
+    "color-c2-block1": {
+      "type": "color",
+      "value": "#7F9CCF"
+    },
+    "color-c2-block2": {
+      "type": "color",
+      "value": "#F0C96A"
+    },
+    "color-c2-paper": {
+      "type": "color",
+      "value": "#FAF7F0"
+    },
+    "color-c2-paper-accent": {
+      "type": "color",
+      "value": "#8A5F10"
+    },
+    "color-c3-bg0": {
+      "type": "color",
+      "value": "#0C1220"
+    },
+    "color-c3-bg1": {
+      "type": "color",
+      "value": "#111A2E"
+    },
+    "color-c3-bg2": {
+      "type": "color",
+      "value": "#18233D"
+    },
+    "color-c3-line": {
+      "type": "color",
+      "value": "#26365A"
+    },
+    "color-c3-ink": {
+      "type": "color",
+      "value": "#EFE9DC"
+    },
+    "color-c3-ink2": {
+      "type": "color",
+      "value": "#B9C2D6"
+    },
+    "color-c3-ink3": {
+      "type": "color",
+      "value": "#7F8AA6"
+    },
+    "color-c3-accent": {
+      "type": "color",
+      "value": "#4A88E8"
+    },
+    "color-c3-accent2": {
+      "type": "color",
+      "value": "#E0B354"
+    },
+    "color-c3-moon": {
+      "type": "color",
+      "value": "#EFE9DC"
+    },
+    "color-c3-block1": {
+      "type": "color",
+      "value": "#4A88E8"
+    },
+    "color-c3-block2": {
+      "type": "color",
+      "value": "#E0B354"
+    },
+    "color-c3-paper": {
+      "type": "color",
+      "value": "#F6F1E7"
+    },
+    "color-c3-paper-accent": {
+      "type": "color",
+      "value": "#1F5FB8"
+    },
+    "color-shade": {
+      "type": "color",
+      "value": "#000000"
+    },
+    "color-light": {
+      "type": "color",
+      "value": "#FFFFFF"
+    },
+    "sem-ported": {
+      "type": "color",
+      "value": "#6FCF97"
+    },
+    "sem-partial": {
+      "type": "color",
+      "value": "#E8994A"
+    },
+    "sem-missing": {
+      "type": "color",
+      "value": "#8B93A5"
+    },
+    "sem-error": {
+      "type": "color",
+      "value": "#EF6F6F"
+    },
+    "radius-cell": {
+      "type": "number",
+      "value": 20
+    },
+    "radius-chip": {
+      "type": "number",
+      "value": 8
+    },
+    "size-wordmark": {
+      "type": "number",
+      "value": 44
+    },
+    "size-title": {
+      "type": "number",
+      "value": 22
+    },
+    "size-label": {
+      "type": "number",
+      "value": 14
+    },
+    "size-note": {
+      "type": "number",
+      "value": 12
+    },
+    "font-sans": {
+      "type": "string",
+      "value": "Inter"
+    },
+    "font-cjk": {
+      "type": "string",
+      "value": "Noto Sans SC"
+    },
+    "color-c1-moon-paper": {
+      "type": "color",
+      "value": "#D9A03A"
+    },
+    "color-c2-moon-paper": {
+      "type": "color",
+      "value": "#8A5F10"
+    },
+    "color-c3-moon-paper": {
+      "type": "color",
+      "value": "#B8862B"
+    },
+    "size-h1": {
+      "type": "number",
+      "value": 32
+    },
+    "size-wordmark-sm": {
+      "type": "number",
+      "value": 30
+    }
+  },
+  "children": [],
+  "x-paintress": {
+    "spec": "1",
+    "presets": {
+      "version": 1,
+      "items": {
+        "color-c1-bg0": {
+          "type": "color"
+        },
+        "color-c1-bg1": {
+          "type": "color"
+        },
+        "color-c1-bg2": {
+          "type": "color"
+        },
+        "color-c1-line": {
+          "type": "color"
+        },
+        "color-c1-ink": {
+          "type": "color"
+        },
+        "color-c1-ink2": {
+          "type": "color"
+        },
+        "color-c1-ink3": {
+          "type": "color"
+        },
+        "color-c1-accent": {
+          "type": "color"
+        },
+        "color-c1-accent2": {
+          "type": "color"
+        },
+        "color-c1-moon": {
+          "type": "color"
+        },
+        "color-c1-block1": {
+          "type": "color"
+        },
+        "color-c1-block2": {
+          "type": "color"
+        },
+        "color-c1-paper": {
+          "type": "color"
+        },
+        "color-c1-paper-accent": {
+          "type": "color"
+        },
+        "color-c2-bg0": {
+          "type": "color"
+        },
+        "color-c2-bg1": {
+          "type": "color"
+        },
+        "color-c2-bg2": {
+          "type": "color"
+        },
+        "color-c2-line": {
+          "type": "color"
+        },
+        "color-c2-ink": {
+          "type": "color"
+        },
+        "color-c2-ink2": {
+          "type": "color"
+        },
+        "color-c2-ink3": {
+          "type": "color"
+        },
+        "color-c2-accent": {
+          "type": "color"
+        },
+        "color-c2-accent2": {
+          "type": "color"
+        },
+        "color-c2-moon": {
+          "type": "color"
+        },
+        "color-c2-block1": {
+          "type": "color"
+        },
+        "color-c2-block2": {
+          "type": "color"
+        },
+        "color-c2-paper": {
+          "type": "color"
+        },
+        "color-c2-paper-accent": {
+          "type": "color"
+        },
+        "color-c3-bg0": {
+          "type": "color"
+        },
+        "color-c3-bg1": {
+          "type": "color"
+        },
+        "color-c3-bg2": {
+          "type": "color"
+        },
+        "color-c3-line": {
+          "type": "color"
+        },
+        "color-c3-ink": {
+          "type": "color"
+        },
+        "color-c3-ink2": {
+          "type": "color"
+        },
+        "color-c3-ink3": {
+          "type": "color"
+        },
+        "color-c3-accent": {
+          "type": "color"
+        },
+        "color-c3-accent2": {
+          "type": "color"
+        },
+        "color-c3-moon": {
+          "type": "color"
+        },
+        "color-c3-block1": {
+          "type": "color"
+        },
+        "color-c3-block2": {
+          "type": "color"
+        },
+        "color-c3-paper": {
+          "type": "color"
+        },
+        "color-c3-paper-accent": {
+          "type": "color"
+        },
+        "color-shade": {
+          "type": "color"
+        },
+        "color-light": {
+          "type": "color"
+        },
+        "sem-ported": {
+          "type": "color"
+        },
+        "sem-partial": {
+          "type": "color"
+        },
+        "sem-missing": {
+          "type": "color"
+        },
+        "sem-error": {
+          "type": "color"
+        },
+        "radius-cell": {
+          "type": "radius"
+        },
+        "radius-chip": {
+          "type": "radius"
+        },
+        "size-wordmark": {
+          "type": "fontSize"
+        },
+        "size-title": {
+          "type": "fontSize"
+        },
+        "size-label": {
+          "type": "fontSize"
+        },
+        "size-note": {
+          "type": "fontSize"
+        },
+        "font-sans": {
+          "type": "font"
+        },
+        "font-cjk": {
+          "type": "font"
+        },
+        "color-c1-moon-paper": {
+          "type": "color"
+        },
+        "color-c2-moon-paper": {
+          "type": "color"
+        },
+        "color-c3-moon-paper": {
+          "type": "color"
+        },
+        "size-h1": {
+          "type": "fontSize"
+        },
+        "size-wordmark-sm": {
+          "type": "fontSize"
+        }
+      },
+      "groups": {}
+    },
+    "generator": "paintress/0.12.0",
+    "updated_at": "2026-12-31T09:24:52.496Z",
+    "created_at": "2026-12-31T09:13:51.531Z",
+    "fonts": {
+      "families": {
+        "Inter": {
+          "source": {
+            "kind": "web",
+            "target": "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700"
+          }
+        },
+        "Noto Sans SC": {
+          "source": {
+            "kind": "web",
+            "target": "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700"
+          }
+        }
+      },
+      "default": "Inter"
+    }
+  }
+}
