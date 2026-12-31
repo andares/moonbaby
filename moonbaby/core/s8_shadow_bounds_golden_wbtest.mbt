@@ -134,16 +134,25 @@ test "S8 dynamic morph/skeleton shadow bounds match upstream bounds, version and
     let mut prev_min = (0.0, 0.0, 0.0)
     let mut prev_max = (0.0, 0.0, 0.0)
     let mut prev_exp_ver = 0.0
+    let mut prev_actual_version = shadow_caster_version_with_deform(
+      [mesh],
+      morph_shadows,
+      skel_shadows,
+    )
     for si in 0..<steps.length() {
       let st = steps[si]
+      let mut inputs_changed = false
       match sb_field(st, "weights") {
         Json::Array(_) =>
           match mt {
             Some(m) => {
-              let w = sb_nums(sb_field(st, "weights"))
-              for i in 0..<w.length() {
-                m.weights[i] = w[i]
+              let next_weights = sb_nums(sb_field(st, "weights"))
+              for i in 0..<next_weights.length() {
+                if i >= m.weights.length() || m.weights[i] != next_weights[i] {
+                  inputs_changed = true
+                }
               }
+              try! set_morph_target_weights(engine, m, next_weights)
             }
             None => ()
           }
@@ -152,16 +161,30 @@ test "S8 dynamic morph/skeleton shadow bounds match upstream bounds, version and
       match sb_field(st, "boneEdits") {
         Json::Array(edits) =>
           match sk {
-            Some(s) =>
+            Some(s) => {
+              let mut bone_changed = false
               for ej in edits {
                 let ea = sb_arr(ej)
-                s.bone_matrices[sb_int(ea[0])] = animation_f32(
+                let idx = sb_int(ea[0])
+                let next = animation_f32(
                   match ea[1] {
                     Json::Number(n, ..) => n
                     _ => 0.0
                   },
                 )
+                if s.bone_matrices[idx] != next {
+                  s.bone_matrices[idx] = next
+                  bone_changed = true
+                }
               }
+              if bone_changed {
+                inputs_changed = true
+                // Same mutation path as AnimationController::update_skeletons:
+                // dirty only when a Float32 bone-matrix element actually changed.
+                s.mark_dirty()
+                mesh.mark_deformation_changed()
+              }
+            }
             None => ()
           }
         _ => ()
@@ -203,6 +226,11 @@ test "S8 dynamic morph/skeleton shadow bounds match upstream bounds, version and
       // Upstream proxy version delta increases iff bounds changed; our caster
       // version is likewise driven by bounds/deformation dirty versions.
       let exp_ver = g.numbers[off + 6]
+      let actual_version = shadow_caster_version_with_deform(
+        [mesh],
+        morph_shadows,
+        skel_shadows,
+      )
       if si > 0 {
         let delta = exp_ver - prev_exp_ver
         assert_eq(
@@ -214,10 +242,21 @@ test "S8 dynamic morph/skeleton shadow bounds match upstream bounds, version and
           },
           msg="upstream version delta matches changed flag",
         )
-        if changed_now {
-          mesh.mark_deformation_changed()
+        // Independently verify the real MoonBit invalidation path (not a manual
+        // version increment): actual setters/dirty calls above drive this value.
+        if id == "s8_bounds_unused_bone_excluded" {
+          // Upstream's bounds-only proxy does not change its version for an
+          // unused-bone edit. MoonBaby's pre-existing deformation-version
+          // contract also tracks the actual matrix change, so it is allowed to
+          // refit conservatively even though the computed bounds are unchanged.
+          assert_true(actual_version > prev_actual_version)
+        } else if inputs_changed {
+          assert_true(actual_version > prev_actual_version)
+        } else {
+          assert_eq(actual_version, prev_actual_version)
         }
       }
+      prev_actual_version = actual_version
       prev_exp_ver = exp_ver
       prev_min = mn
       prev_max = mx

@@ -195,7 +195,6 @@ pub fn create_animation_controller(
     excluded_node_indices: excluded,
     node_names: names,
     skeleton_bindings: active_skeletons,
-    all_skeletons: skeletons,
     skeleton_ibms,
     morph_bindings,
     node_trs_nodes,

@@ -61,6 +61,7 @@ priv struct GltfBlendTarget {
   nodes : Array[NodeRest]
   skeletons : Array[SkeletonBinding]
   skeleton_ibms : Array[FixedArray[Double]]
+  skeleton_ibm_cache : Array[(SkeletonBinding, FixedArray[Double])]
   has_trs_channel : Array[Bool]
   topo_order : Array[Int32]
   trs : FixedArray[Double]
@@ -163,14 +164,11 @@ fn gltf_blend_get_target(
     }
   }
   let count = ctrl.nodes.length()
-  let skeleton_ibms : Array[FixedArray[Double]] = []
-  for s in ctrl.all_skeletons {
-    skeleton_ibms.push(precompute_binding_ibm(s))
-  }
   let target = GltfBlendTarget::{
     nodes: ctrl.nodes,
-    skeletons: ctrl.all_skeletons,
-    skeleton_ibms,
+    skeletons: [],
+    skeleton_ibms: [],
+    skeleton_ibm_cache: [],
     has_trs_channel: ctrl.has_trs_channel,
     topo_order: compute_node_topo_order(ctrl.nodes),
     trs: FixedArray::make(count * 12, 0.0),
@@ -190,7 +188,48 @@ fn gltf_blend_get_target(
   }
   targets.push(target)
   gltf_blend_reset_target(target)
+  gltf_blend_merge_skeletons(target, ctrl)
   targets.length() - 1
+}
+
+///|
+///
+/// Merge the active clip's skeleton bindings without duplicating a binding.
+/// A weighted target accumulates the union of skeletons used by participating
+/// non-stopped clips, never the unfiltered skeleton list.
+fn gltf_blend_merge_skeletons(
+  target : GltfBlendTarget,
+  ctrl : AnimationController,
+) -> Unit {
+  for binding in ctrl.skeleton_bindings {
+    let mut found = false
+    for existing in target.skeletons {
+      if physical_equal(existing, binding) {
+        found = true
+        break
+      }
+    }
+    if !found {
+      target.skeletons.push(binding)
+    }
+    // IBM bytes depend only on the binding, so cache them by binding identity
+    // instead of recomputing on every weighted tick.
+    let mut ibm : FixedArray[Double]? = None
+    for entry in target.skeleton_ibm_cache {
+      if physical_equal(entry.0, binding) {
+        ibm = Some(entry.1)
+        break
+      }
+    }
+    match ibm {
+      Some(values) => target.skeleton_ibms.push(values)
+      None => {
+        let values = precompute_binding_ibm(binding)
+        target.skeleton_ibm_cache.push((binding, values))
+        target.skeleton_ibms.push(values)
+      }
+    }
+  }
 }
 
 ///|
@@ -521,43 +560,52 @@ fn gltf_blend_upload_target(
   uploaded.clear()
   for si, binding in target.skeletons {
     match binding.runtime_skeleton {
-      Some(skeleton) =>
-        if !skeleton.is_disposed() {
-          let ibm = target.skeleton_ibms[si]
-          for j in 0..<binding.bone_count {
-            let joint = if j < binding.joint_nodes.length() {
-              binding.joint_nodes[j]
-            } else {
-              -1
-            }
-            let dst = j * 16
-            if joint >= 0 &&
-              joint < target.nodes.length() &&
-              dst + 16 <= skeleton.bone_matrices.length() {
-              @math.multiply_mat4_into_buffer(
-                target.bone_tmp_a,
-                0,
-                binding.inv_mesh_world,
-                0,
-                target.world_matrices,
-                joint * 16,
-              )
-              f32_round_slice(target.bone_tmp_a, 0, 16)
-              @math.multiply_mat4_into_buffer(
-                target.bone_tmp_b,
-                0,
-                target.bone_tmp_a,
-                0,
-                ibm,
-                j * 16,
-              )
-              for c in 0..<16 {
-                skeleton.bone_matrices[dst + c] = animation_f32(
-                  target.bone_tmp_b[c],
-                )
+      Some(skeleton) => {
+        let mut changed = false
+        let ibm = target.skeleton_ibms[si]
+        for j in 0..<binding.bone_count {
+          let joint = if j < binding.joint_nodes.length() {
+            binding.joint_nodes[j]
+          } else {
+            -1
+          }
+          let dst = j * 16
+          if joint >= 0 &&
+            joint < target.nodes.length() &&
+            dst + 16 <= skeleton.bone_matrices.length() {
+            @math.multiply_mat4_into_buffer(
+              target.bone_tmp_a,
+              0,
+              binding.inv_mesh_world,
+              0,
+              target.world_matrices,
+              joint * 16,
+            )
+            f32_round_slice(target.bone_tmp_a, 0, 16)
+            @math.multiply_mat4_into_buffer(
+              target.bone_tmp_b,
+              0,
+              target.bone_tmp_a,
+              0,
+              ibm,
+              j * 16,
+            )
+            for c in 0..<16 {
+              let rounded = animation_f32(target.bone_tmp_b[c])
+              if skeleton.bone_matrices[dst + c] != rounded {
+                skeleton.bone_matrices[dst + c] = rounded
+                changed = true
               }
             }
           }
+        }
+        // Upstream computes/writes bones each weighted tick, but moonbaby's
+        // deformation version is a change signal for shadow refit. Only an
+        // actually changed Float32 pose may dirty/upload resources; otherwise
+        // a paused or zero-delta weighted group would redraw every frame.
+        if changed {
+          // Disposed resources still advance the authoritative CPU mirror;
+          // `upload_bone_texture` alone suppresses the stale GPU write.
           skeleton.mark_dirty()
           let mut seen = false
           for existing in uploaded {
@@ -573,6 +621,7 @@ fn gltf_blend_upload_target(
             None => ()
           }
         }
+      }
       None => ()
     }
   }
@@ -631,6 +680,10 @@ fn animation_gltf_weighted_update(
   }
   for target in scratch.targets {
     gltf_blend_reset_target(target)
+    // Rebuild the participating skeleton union every tick. Stopped or removed
+    // clips must not have their skeletons reset from rest by another clip.
+    target.skeletons.clear()
+    target.skeleton_ibms.clear()
   }
   scratch.weighted_nodes.clear()
   // First pass: identify node-array targets participating in mixing.
@@ -651,6 +704,10 @@ fn animation_gltf_weighted_update(
             scratch.weighted_nodes.push(ctrl.nodes)
             let idx = gltf_blend_get_target(scratch.targets, ctrl)
             let _ = idx
+          }
+          let ti = gltf_blend_find_target_for_nodes(scratch.targets, ctrl.nodes)
+          if ti >= 0 {
+            gltf_blend_merge_skeletons(scratch.targets[ti], ctrl)
           }
         }
       _ => ()

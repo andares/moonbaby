@@ -14,6 +14,10 @@ pub(all) struct MorphTargetData {
   targets : Array[MorphTargetGeometry]
   weights : FixedArray[Double]
   names : Array[String]?
+  priv weight_upload_data : FixedArray[Byte]
+  priv weight_upload_bytes : Bytes
+  priv single_weight_upload_data : FixedArray[Byte]
+  priv single_weight_upload_bytes : Bytes
   priv vertex_count : Int32
   priv engine : EngineContext
   priv mut ref_count : Int32
@@ -108,6 +112,13 @@ pub fn create_morph_targets(
   for weight in weights {
     header.write_float_le(@float.Float::from_double(weight))
   }
+  let (weight_upload_data, weight_upload_bytes) = upload_scratch_bytes(
+    target_count * 4,
+  )
+  upload_fill_f32(weight_upload_data, weights)
+  let (single_weight_upload_data, single_weight_upload_bytes) = upload_scratch_bytes(
+    4,
+  )
   let weights_bytes = header.to_bytes()
   let weights_buffer = runtime_storage_buffer(
     device,
@@ -127,6 +138,10 @@ pub fn create_morph_targets(
     targets: normalized_targets,
     weights,
     names: normalized_names,
+    weight_upload_data,
+    weight_upload_bytes,
+    single_weight_upload_data,
+    single_weight_upload_bytes,
     vertex_count,
     engine,
     ref_count: 1,
@@ -193,12 +208,13 @@ pub fn set_morph_target_weights(
   if !morph_weights_equal(morph_targets.weights, previous) {
     morph_targets.version = morph_targets.version + 1
   }
+  upload_fill_f32(morph_targets.weight_upload_data, morph_targets.weights)
   engine.device
   .queue()
   .write_buffer(
     morph_targets.weights_buffer,
     MORPH_WEIGHTS_HEADER_BYTES.to_int64(),
-    f32_bytes(morph_targets.weights),
+    morph_targets.weight_upload_bytes,
   )
 }
 
@@ -218,13 +234,13 @@ pub fn set_morph_target_weight(
     morph_targets.weights[index] = rounded
     morph_targets.version = morph_targets.version + 1
   }
-  let one = FixedArray::make(1, rounded)
+  upload_write_f32(morph_targets.single_weight_upload_data, 0, rounded)
   engine.device
   .queue()
   .write_buffer(
     morph_targets.weights_buffer,
     (MORPH_WEIGHTS_HEADER_BYTES + index * 4).to_int64(),
-    f32_bytes(one),
+    morph_targets.single_weight_upload_bytes,
   )
 }
 
@@ -337,12 +353,13 @@ fn morph_apply_animation_weights(
   if changed {
     morph.version = morph.version + 1
     if !morph.disposed {
+      upload_fill_f32(morph.weight_upload_data, morph.weights)
       morph.engine.device
       .queue()
       .write_buffer(
         morph.weights_buffer,
         MORPH_WEIGHTS_HEADER_BYTES.to_int64(),
-        f32_bytes(morph.weights),
+        morph.weight_upload_bytes,
       )
     }
   }

@@ -387,12 +387,34 @@ fn ag_run_resource_case(case : AnimationGoldenCase) -> Unit raise {
         msg="missing buffer size " + ag_num(sizej).to_int().to_string(),
       )
     }
-    // Initial vertex buffer write payloads match exact byte counts and joint u32 bytes.
+    // Initial vertex buffer write payloads: exact u32 joint and f32 weight bytes.
     let new_payloads = mock.buffer_write_payloads()
     assert_eq(
       new_payloads.length() - before_payloads,
       4 - (if sk.joints1 is None { 2 } else { 0 }),
     )
+    ag_payload_u32(
+      new_payloads[before_payloads],
+      ag_nums(ag_field(exp, "joints")),
+      "joint bytes",
+    )
+    ag_payload_f32(
+      new_payloads[before_payloads + 1],
+      ag_nums(ag_field(exp, "weights")),
+      "weight bytes",
+    )
+    if sk.joints1 is Some(_) {
+      ag_payload_u32(
+        new_payloads[before_payloads + 2],
+        ag_nums(ag_field(exp, "joints1")),
+        "joint1 bytes",
+      )
+      ag_payload_f32(
+        new_payloads[before_payloads + 3],
+        ag_nums(ag_field(exp, "weights1")),
+        "weight1 bytes",
+      )
+    }
     release_skeleton_data(sk)
     flush_gpu_retirements(engine)
   } else {
@@ -651,8 +673,10 @@ fn ag_run_controller_case(case : AnimationGoldenCase) -> Unit raise {
       _ => ctrl.set_mask(None)
     }
     let tex_before = ag_count_substr(mock.log(), "queue_write_texture(")
+    let buf_before = mock.buffer_write_payloads().length()
     ctrl.tick(ag_num(ag_field(sm, "deltaMs")))
     let tex_after = ag_count_substr(mock.log(), "queue_write_texture(")
+    let buf_after = mock.buffer_write_payloads().length()
 
     let em = ag_obj(steps_exp[si])
     ag_near(ctrl.time, ag_num(ag_field(em, "time")), 1.0e-12, "ctrl.time")
@@ -691,15 +715,33 @@ fn ag_run_controller_case(case : AnimationGoldenCase) -> Unit raise {
         "morph weights[" + mi.to_string() + "]",
       )
     }
-    // Verify expected bone texture upload layout matches our mock write layout.
+    // Verify expected bone texture upload layout, payload floats and count.
     let exp_tex_uploads = ag_arr(ag_field(em, "texUploads"))
-    for tu in exp_tex_uploads {
+    assert_eq(tex_after - tex_before, exp_tex_uploads.length())
+    for i, tu in exp_tex_uploads {
       let tm = ag_obj(tu)
       let w = ag_int(ag_field(tm, "a"))
       let h = ag_int(ag_field(tm, "c"))
-      assert_eq(w, sk_data_list[0].bone_count * 4)
+      assert_eq(w, sk_data_list[i].bone_count * 4)
       assert_eq(h, 1)
       assert_eq(ag_int(ag_field(tm, "b")), w * 16)
+      ag_exact_list(
+        sk_data_list[i].bone_matrices,
+        ag_nums(ag_field(tm, "floats")),
+        "bone texture upload floats[" + i.to_string() + "]",
+      )
+    }
+    let exp_buf_uploads = ag_arr(ag_field(em, "bufUploads"))
+    assert_eq(buf_after - buf_before, exp_buf_uploads.length())
+    for i, bu in exp_buf_uploads {
+      let bm = ag_obj(bu)
+      assert_eq(ag_int(ag_field(bm, "a")), 16)
+      ag_exact_list(
+        mb_data_list[i].weights,
+        ag_nums(ag_field(bm, "floats")),
+        "morph weight upload floats[" + i.to_string() + "]",
+      )
+      assert_eq(ag_int(ag_field(bm, "b")), mb_data_list[i].weights.length() * 4)
     }
   }
 }
@@ -710,4 +752,35 @@ fn ag_live_trs(n : &SceneNode) -> FixedArray[Double] {
   let q = n.rotation_quaternion()
   let s = n.scaling()
   [p.x(), p.y(), p.z(), q.x(), q.y(), q.z(), q.w(), s.x(), s.y(), s.z()]
+}
+
+///|
+fn ag_payload_u32(
+  data : Bytes,
+  expected : FixedArray[Double],
+  label : String,
+) -> Unit raise {
+  assert_eq(data.length(), expected.length() * 4, msg=label + " length")
+  for i in 0..<expected.length() {
+    assert_eq(
+      read_u32_le_core(data, i * 4).to_double(),
+      expected[i],
+      msg=label + "[" + i.to_string() + "]",
+    )
+  }
+}
+
+///|
+fn ag_payload_f32(
+  data : Bytes,
+  expected : FixedArray[Double],
+  label : String,
+) -> Unit raise {
+  assert_eq(data.length(), expected.length() * 4, msg=label + " length")
+  for i in 0..<expected.length() {
+    let actual = @float.Float::reinterpret_from_uint(
+      read_u32_le_core(data, i * 4),
+    ).to_double()
+    assert_eq(actual, expected[i], msg=label + "[" + i.to_string() + "]")
+  }
 }

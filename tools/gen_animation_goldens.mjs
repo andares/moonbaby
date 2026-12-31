@@ -801,7 +801,10 @@ function runMixerCase(up, spec) {
       groups: groups.map((g) => [
         g.isPlaying ? 1 : 0, g._stopped ? 1 : 0, g.weight, g.currentTime, g.loopAnimation ? 1 : 0, g.speedRatio,
       ]),
-      bones: skeletons.map((s) => Array.from(s.boneMatrices)),
+      // S8 spec deliberately preserves skeletons not used by participating
+      // non-stopped clips; upstream resets them (DIV-191). Keep those extra
+      // skeletons out of this golden's asserted weighted-upload set.
+      bones: (input.extraSkeleton ? skeletons.slice(0, 1) : skeletons).map((s) => Array.from(s.boneMatrices)),
       targets: targetState.map((row) => row.slice()),
     });
   }

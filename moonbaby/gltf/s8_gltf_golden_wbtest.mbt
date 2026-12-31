@@ -296,12 +296,30 @@ fn s8gg_check_fixture(
     )
   }
 
-  // Weights buffer header + initial weights bytes compared byte-for-byte via
-  // set_morph_target_weights full upload and header inspection.
+  // Weights buffer header + every initial weight byte compared byte-for-byte
+  // against the actual mock upload, not just the golden array length.
   let w_bytes = take_n("morph_weights_buf_bytes")
   assert_eq(w_bytes.length(), 16 + mp.count * 4)
   let w_u32_0 = w_bytes[0].to_int()
   assert_eq(w_u32_0, mp.count)
+  let mut exact_weights_payload = false
+  for payload in mock.buffer_write_payloads() {
+    if payload.length() == w_bytes.length() {
+      let mut same = true
+      for i in 0..<payload.length() {
+        if payload[i].to_int().to_double() != w_bytes[i] {
+          same = false
+        }
+      }
+      if same {
+        exact_weights_payload = true
+      }
+    }
+  }
+  assert_true(
+    exact_weights_payload,
+    msg="initial morph weights buffer bytes mismatch",
+  )
 
   // Groups public contract from upstream createAnimationGroups.
   let exp_groups = s8gg_arr(take_t("groups"))

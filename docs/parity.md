@@ -19,12 +19,12 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 206 |
-| partial | 152 |
+| ported | 205 |
+| partial | 153 |
 | skipped | 0 |
 | deferred | 1904 |
 
-Divergences registered: 183 (`docs/divergences.md`)
+Divergences registered: 184 (`docs/divergences.md`)
 
 Library packages scanned: 10
 
@@ -778,7 +778,7 @@ Library packages scanned: 10
 | EffectWrapperOptions | interface | — | deferred:S3+ | — | — |
 | elasticEase | function | @andares/moonbaby/core.elastic_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | enableAnalyzer | function | — | deferred:S3+ | — | — |
-| enableAnimationBlending | function | @andares/moonbaby/core.enable_animation_blending | ported | andares/moonbaby/core | moonbaby/core/s8_golden_mixer_prop_curve_wbtest.mbt |
+| enableAnimationBlending | function | @andares/moonbaby/core.enable_animation_blending | partial | andares/moonbaby/core | docs/divergences.md#DIV-191 |
 | enableArcRotateKeyboardControls | function | — | deferred:S3+ | — | docs/divergences.md#DIV-014 |
 | enableAsyncShaderPipelineCompilation | function | — | deferred:S3+ | — | — |
 | enableBentNormals | function | — | deferred:S3+ | — | — |

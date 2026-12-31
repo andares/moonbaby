@@ -363,7 +363,6 @@ pub struct AnimationController {
   excluded_node_indices : Array[Int32]
   node_names : Array[String?]
   skeleton_bindings : Array[SkeletonBinding]
-  all_skeletons : Array[SkeletonBinding]
   skeleton_ibms : Array[FixedArray[Double]]
   morph_bindings : Array[MorphBinding]
   node_trs_nodes : Array[Int32]

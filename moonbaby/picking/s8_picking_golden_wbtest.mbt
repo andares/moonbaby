@@ -156,29 +156,41 @@ test "S8 deformed picking WGSL/BGL/layouts/bind sequences and CPU/detailed golde
       let expected_entries = (if sk { 1.0 } else { 0.0 }) +
         (if morph { 2.0 } else { 0.0 })
       assert_eq(bgmeta[0], expected_entries)
-      assert_true(seq.contains("bg:3"))
+      let expected_calls : Array[String] = []
       if !d {
-        assert_true(seq.contains("bg:2"))
-      } else {
-        assert_false(seq.contains("bg:2;"))
+        expected_calls.push("bg:2")
       }
+      expected_calls.push("bg:3")
+      if sk {
+        expected_calls.push("vb:1:joints")
+        expected_calls.push("vb:2:weights")
+        if has8 {
+          expected_calls.push("vb:3:joints1")
+          expected_calls.push("vb:4:weights1")
+        }
+      }
+      assert_eq(seq, expected_calls.join(";"), msg="full bind sequence " + sfx)
+      assert_eq(bgmeta[1], expected_calls.length().to_double())
     }
   }
 
   // Real GPU mock draw verification: group 2 empty + group 3 deform + skin vertex slots.
-  for mode in ["morph_only", "skin4_morph", "skin8_morph"] {
+  for
+    mode in [
+      "skin0_morph", "skin4_nomorph", "skin4_morph", "skin8_nomorph", "skin8_morph",
+    ] {
     let f = pw_fixture()
     let mesh = pw_mesh(f, "deform-golden-" + mode)
-    if mode != "morph_only" {
+    let has_sk_draw = mode != "skin0_morph"
+    let has_morph_draw = mode.has_suffix("_morph")
+    let has8_draw = mode.has_prefix("skin8")
+    if has_sk_draw {
       try! @core.adopt_mesh_skeleton(
         mesh,
-        s8p_skeleton(f.engine, 24, mode == "skin8_morph"),
+        s8p_skeleton(f.engine, 24, has8_draw),
       )
     }
-    if mode != "skin8_morph" && mode != "morph_only" {
-      @core.adopt_mesh_morph_targets(mesh, s8p_morph(f.engine, 24))
-    }
-    if mode == "morph_only" {
+    if has_morph_draw {
       @core.adopt_mesh_morph_targets(mesh, s8p_morph(f.engine, 24))
     }
     let picker = create_gpu_picker(f.scene)
@@ -196,6 +208,16 @@ test "S8 deformed picking WGSL/BGL/layouts/bind sequences and CPU/detailed golde
     assert_eq(hits, [true])
     let log = f.mock.log()
     assert_true(log.contains("create_pipeline_layout(layouts=4)"))
+    let deform_entry_count = (if has_sk_draw { 1 } else { 0 }) +
+      (if has_morph_draw { 2 } else { 0 })
+    assert_true(
+      log.contains(
+        "create_bind_group(label=picking-deform-bg,entries=" +
+        deform_entry_count.to_string() +
+        ")",
+      ),
+      msg="deform bind group entry count for " + mode,
+    )
     let p2 = s8pg_str_index_of(log, "render_pass_set_bind_group(index=2,", 0)
     let p3 = s8pg_str_index_of(
       log,
@@ -206,7 +228,7 @@ test "S8 deformed picking WGSL/BGL/layouts/bind sequences and CPU/detailed golde
     let vb1 = s8pg_str_index_of(
       log, "render_pass_set_vertex_buffer(slot=1,", p3,
     )
-    if mode != "morph_only" {
+    if has_sk_draw {
       assert_true(
         vb1 > p3,
         msg="joints bound at slot 1 after deform bind groups",
@@ -217,7 +239,7 @@ test "S8 deformed picking WGSL/BGL/layouts/bind sequences and CPU/detailed golde
         vb1 + 1,
       )
       assert_true(vb2 > vb1, msg="weights bound at slot 2 after joints")
-      if mode == "skin8_morph" {
+      if has8_draw {
         let vb3 = s8pg_str_index_of(
           log,
           "render_pass_set_vertex_buffer(slot=3,",
@@ -390,7 +412,7 @@ test "S8 deformed picking WGSL/BGL/layouts/bind sequences and CPU/detailed golde
       out[2] = 7.0
       let ok = @core.compute_deformed_position_to_ref(mesh, q_ids[qi], out)
       let row_exp = FixedArray::make(4, 0.0)
-      row_exp[0] = if ok { 1.0 } else { 0.0 }
+      row_exp[0] = cpu_exp[qi * 4]
       for c in 0..<3 {
         row_exp[c + 1] = cpu_exp[qi * 4 + c + 1]
       }
@@ -448,6 +470,18 @@ test "S8 deformed picking WGSL/BGL/layouts/bind sequences and CPU/detailed golde
       skeleton_snapshot: sk,
       morph_snapshot: mt,
     }
+    // The live helper must see pose B, not the captured pose A.
+    let exp_live_b = s8pg_nums("s8_deform_tri_liveB_" + variant)
+    let live_b = FixedArray::make(9, 0.0)
+    for vi in 0..<3 {
+      let o = FixedArray::make(3, 0.0)
+      assert_true(@core.compute_deformed_position_to_ref(mesh, vi, o))
+      for c in 0..<3 {
+        live_b[vi * 3 + c] = o[c]
+      }
+    }
+    pkg_check_nums(live_b, exp_live_b, 0.0, "live pose B exact")
+
     let snap_tri = FixedArray::make(9, 0.0)
     for vi in 0..<3 {
       let o = FixedArray::make(3, 0.0)
@@ -458,7 +492,6 @@ test "S8 deformed picking WGSL/BGL/layouts/bind sequences and CPU/detailed golde
     }
     let exp_n = s8pg_nums("s8_deform_tri_n_" + variant)
     let exp_snap_on_b = s8pg_nums("s8_deform_tri_snap_on_liveB_" + variant)
-    let exp_live_b = s8pg_nums("s8_deform_tri_liveB_" + variant)
     pkg_check_nums(snap_tri, exp_n, 0.0, "tri N exact")
     pkg_check_nums(snap_tri, exp_snap_on_b, 0.0, "tri snapshot on live B")
     pkg_check_nums(exp_n, exp_snap_on_b, 0.0, "golden snapshot invariant")
@@ -499,7 +532,6 @@ test "S8 deformed picking WGSL/BGL/layouts/bind sequences and CPU/detailed golde
       1.0e-5,
       "detailed snapshot math",
     )
-    let _ = exp_live_b
     dispose_mesh_gpu(f.engine, mesh)
   }
 

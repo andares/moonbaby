@@ -37,6 +37,7 @@ pub struct MockBackend {
   buffer_states : Map[Int32, @gpu.BufferMapState]
   texture_descriptors : Map[Int32, @gpu.TextureDescriptor]
   write_buffer_payloads : Array[Bytes]
+  write_texture_payloads : Array[Bytes]
   query_set_descriptors : Map[Int32, @gpu.QuerySetDescriptor]
   surface_width : @ref.Ref[Int32]
   surface_height : @ref.Ref[Int32]
@@ -65,6 +66,7 @@ pub fn MockBackend::set_request_device(Self, MockOutcome) -> Unit
 pub fn MockBackend::set_surface_size(Self, Int32, Int32) -> Unit
 pub fn MockBackend::set_wgsl_language_features(Self, Array[String]) -> Unit
 pub fn MockBackend::surface(Self) -> @gpu.Surface
+pub fn MockBackend::texture_write_payloads(Self) -> Array[Bytes]
 pub fn MockBackend::trigger_uncaptured_error(Self, @gpu.GpuError) -> Unit
 
 #derive(Eq, @debug.Debug)

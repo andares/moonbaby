@@ -29,8 +29,8 @@ pub struct AnimationManager {
   priv mut fade_hook_active : Bool
   priv mut property_blending : Bool
   priv mut gltf_blending : Bool
-  priv gltf_blend_scratch : GltfBlendScratch
-  priv property_mix_scratch : PropertyMixScratch
+  priv mut gltf_blend_scratch : GltfBlendScratch
+  priv mut property_mix_scratch : PropertyMixScratch
   priv animation_groups : Array[AnimationGroup]
   priv mut next_animation_group_order : Int32
 }
@@ -272,6 +272,14 @@ fn animation_group_dispose(
       group.owner_manager = None
       group.owner_task = None
     }
+    _ => ()
+  }
+  // Upstream `_mixerCleanup`: releasing a property group also releases the
+  // manager's weighted-pointer scratch (buckets, custom owners and closures).
+  match group.driver {
+    PropertyDriver(_, _, _, _) =>
+      manager.property_mix_scratch = property_mix_scratch_new()
+    GltfDriver(_) => manager.gltf_blend_scratch = gltf_blend_scratch_new()
     _ => ()
   }
 }

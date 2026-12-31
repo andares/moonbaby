@@ -41,6 +41,7 @@ pub struct MockBackend {
   buffer_states : Map[Int32, @gpu.BufferMapState]
   texture_descriptors : Map[Int32, @gpu.TextureDescriptor]
   write_buffer_payloads : Array[Bytes]
+  write_texture_payloads : Array[Bytes]
   query_set_descriptors : Map[Int32, @gpu.QuerySetDescriptor]
   surface_width : Ref[Int32]
   surface_height : Ref[Int32]
@@ -80,6 +81,7 @@ pub fn MockBackend::new() -> MockBackend {
     buffer_states: Map([]),
     texture_descriptors: Map([]),
     write_buffer_payloads: [],
+    write_texture_payloads: [],
     query_set_descriptors: Map([]),
     surface_width: { val: 4, },
     surface_height: { val: 4, },
@@ -114,6 +116,13 @@ pub fn MockBackend::released_count(self : MockBackend) -> Int32 {
 /// for UBO byte comparison against goldens).
 pub fn MockBackend::buffer_write_payloads(self : MockBackend) -> Array[Bytes] {
   self.write_buffer_payloads
+}
+
+///|
+/// Payloads passed to `queue.writeTexture` in call order. The same reusable
+/// upload Bytes view appears by identity on subsequent uploads.
+pub fn MockBackend::texture_write_payloads(self : MockBackend) -> Array[Bytes] {
+  self.write_texture_payloads
 }
 
 ///|
@@ -901,6 +910,7 @@ impl @gpu.GpuBackend for MockBackend with fn queue_write_texture(
   _data_layout,
   size,
 ) {
+  self.write_texture_payloads.push(data)
   self.record(
     "queue_write_texture(" +
     size.width.to_string() +

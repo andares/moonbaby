@@ -15,6 +15,8 @@ pub(all) struct SkeletonData {
   joints1 : FixedArray[Int32]?
   weights1 : FixedArray[Double]?
   bone_matrices : FixedArray[Double]
+  priv bone_upload_data : FixedArray[Byte]
+  priv bone_upload_bytes : Bytes
   priv engine : EngineContext
   priv mut ref_count : Int32
   priv mut disposed : Bool
@@ -87,6 +89,10 @@ pub fn create_skeleton_data(
       label="skeleton-bone-texture",
     ),
   )
+  let (bone_upload_data, bone_upload_bytes) = upload_scratch_bytes(
+    bone_count * 16 * 4,
+  )
+  upload_fill_f32(bone_upload_data, normalized_bone_data)
   queue.write_texture(
     @gpu.TexelCopyTextureInfo::{
       texture: bone_texture,
@@ -94,7 +100,7 @@ pub fn create_skeleton_data(
       origin: @gpu.Origin3D::new(),
       aspect: @gpu.TextureAspect::All,
     },
-    f32_bytes(normalized_bone_data),
+    bone_upload_bytes,
     @gpu.TexelCopyBufferLayout::{
       offset: 0L,
       bytes_per_row: Some(width * 16),
@@ -176,6 +182,8 @@ pub fn create_skeleton_data(
       None
     },
     bone_matrices: normalized_bone_data,
+    bone_upload_data,
+    bone_upload_bytes,
     engine,
     ref_count: 1,
     disposed: false,
@@ -264,7 +272,7 @@ pub fn SkeletonData::upload_bone_texture(self : SkeletonData) -> Bool {
   if self.uploaded_version != self.version {
     let width = self.bone_count * 4
     if width > 0 && self.bone_matrices.length() >= self.bone_count * 16 {
-      let bytes = f32_bytes(self.bone_matrices)
+      upload_fill_f32(self.bone_upload_data, self.bone_matrices)
       self.engine.device
       .queue()
       .write_texture(
@@ -274,7 +282,7 @@ pub fn SkeletonData::upload_bone_texture(self : SkeletonData) -> Bool {
           origin: @gpu.Origin3D::new(),
           aspect: @gpu.TextureAspect::All,
         },
-        bytes,
+        self.bone_upload_bytes,
         @gpu.TexelCopyBufferLayout::{
           offset: 0L,
           bytes_per_row: Some(width * 16),
