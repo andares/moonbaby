@@ -374,6 +374,11 @@ async function main() {
         sky: t(${JSON.stringify(cfg.prefix + '-sky')}),
         seq: t(${JSON.stringify(cfg.prefix + '-seq')}),
         info: t(${JSON.stringify(cfg.prefix + '-info')}),
+        frame: t(${JSON.stringify(cfg.prefix + '-frame')}),
+        control: t(${JSON.stringify(cfg.prefix + '-control')}),
+        pose: t(${JSON.stringify(cfg.prefix + '-pose')}),
+        shadow: t(${JSON.stringify(cfg.prefix + '-shadow')}),
+        rest: t(${JSON.stringify(cfg.prefix + '-rest')}),
         gpu: t(${JSON.stringify(cfg.prefix + '-gpu')}),
         instances: t(${JSON.stringify(cfg.prefix + '-instances')}),
         pick: t(${JSON.stringify(cfg.prefix + '-pick')}),
@@ -444,6 +449,61 @@ async function main() {
         await fail(`${cfg.label}: deformed pick did not hit (pick=${cur.pick})`);
       }
       console.log(`check_demo: ${cfg.label} pick contract OK (${cur.pick})`);
+    }
+
+    if (cfg.kind === 'animation') {
+      const click = async (idStr) => evalText(`(() => { document.getElementById(${JSON.stringify(idStr)}).click(); return 'clicked'; })()`);
+      if (cfg.sub === 'default') {
+        await click('demo07-freeze');
+        await sleep(1500);
+        let cur = await readDom();
+        if (!String(cur.frame || '').includes('playing=false')) await fail(`${cfg.label}: seek did not pause (${cur.frame})`);
+        const frozenHash = cur.hash;
+        await sleep(400);
+        cur = await readDom();
+        if (!frozenHash || cur.hash !== frozenHash) await fail(`${cfg.label}: frozen hash is not stable (${frozenHash} -> ${cur.hash})`);
+        if (!String(cur.shadow || '').includes('skeleton=true') || !String(cur.shadow || '').includes('morph=true')) await fail(`${cfg.label}: deformation shadow providers missing (${cur.shadow})`);
+        console.log(`check_demo: ${cfg.label} deterministic seek/hash + deformation shadow OK (${frozenHash})`);
+      } else if (cfg.sub === 'blend') {
+        await click('demo07-blend-low');
+        await click('demo07-blend-mask');
+        await click('demo07-blend-additive');
+        await click('demo07-blend-high');
+        await sleep(400);
+        const cur = await readDom();
+        if (!String(cur.control || '').includes('crossfade=0.25->0.75')) await fail(`${cfg.label}: crossfade was not exercised (${cur.control})`);
+        console.log(`check_demo: ${cfg.label} weight/mask/additive/crossfade controls OK (${cur.control})`);
+      } else if (cfg.sub === 'property') {
+        await click('demo07-property-curve');
+        await click('demo07-property-fade');
+        await click('demo07-property-interp');
+        let cur = {};
+        for (let i = 0; i < 40; i++) {
+          cur = await readDom();
+          if (String(cur.lifecycle || '').includes('interpolation=done')) break;
+          await sleep(100);
+        }
+        if (!String(cur.lifecycle || '').includes('interpolation=done')) await fail(`${cfg.label}: interpolation did not finish (${cur.lifecycle})`);
+        await click('demo07-property-interp');
+        await click('demo07-property-cancel');
+        cur = await readDom();
+        if (!String(cur.lifecycle || '').includes('cancel/error')) await fail(`${cfg.label}: interpolation cancel missing (${cur.lifecycle})`);
+        if (!String(cur.control || '').includes('fade=property-weight:0.25')) await fail(`${cfg.label}: property fade missing (${cur.control})`);
+        console.log(`check_demo: ${cfg.label} curve/fade/interpolation/cancel OK (${cur.control})`);
+      } else if (cfg.sub === 'pick') {
+        await click('demo07-pick-ignore');
+        await sleep(400);
+        let cur = await readDom();
+        if (String(cur.pick || '').includes('mesh=SkinnedCube')) await fail(`${cfg.label}: ignore did not filter the skinned mesh (${cur.pick})`);
+        await click('demo07-pick-deform');
+        cur = await readDom();
+        if (!String(cur.control || '').includes('deformed=true')) await fail(`${cfg.label}: deformed CPU helper failed (${cur.control})`);
+        await click('demo07-pick-dispose');
+        await sleep(300);
+        cur = await readDom();
+        if (!String(cur.control || '').includes('disposed')) await fail(`${cfg.label}: disposed picker late callback missing (${cur.control})`);
+        console.log(`check_demo: ${cfg.label} ignore/deform/dispose OK (${cur.control})`);
+      }
     }
 
     if (cfg.kind === 'hdr' || cfg.kind === 'lighting') {

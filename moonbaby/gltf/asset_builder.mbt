@@ -221,6 +221,16 @@ fn gltf_geometry_for(
 }
 
 ///|
+fn gltf_adopt_mesh_skeleton(
+  mesh : @core.Mesh,
+  skeleton : @core.SkeletonData,
+) -> Unit raise GltfError {
+  @core.adopt_mesh_skeleton(mesh, skeleton) catch {
+    err => raise GltfError::Resource(@core.decode_error(err))
+  }
+}
+
+///|
 fn AssetBuildState::build_node(
   self : AssetBuildState,
   node_idx : Int32,
@@ -229,7 +239,18 @@ fn AssetBuildState::build_node(
   let name = node_name(self.doc, node_idx)
   let has_matrix = node.get("matrix") is Some(_)
   let tn = if has_matrix {
-    @core.create_scene_node_from_matrix(name, node_local_matrix(node))
+    let local_matrix = node_local_matrix(node)
+    let decomposed = @math.decompose_mat4(local_matrix)
+    // Matrix nodes keep the authored local override until a TRS channel writes,
+    // but their observables must start unlocked and synchronized so an animated
+    // channel can replace the override instead of being hidden by it (S8).
+    @core.create_scene_node_from_matrix(
+      name,
+      local_matrix,
+      translation=decomposed.translation,
+      rotation=decomposed.rotation,
+      scale=decomposed.scale,
+    )
   } else {
     let (tx, ty, tz) = vec3_field(node, "translation", (0.0, 0.0, 0.0))
     let (qx, qy, qz, qw) = vec4_field(node, "rotation", (0.0, 0.0, 0.0, 1.0))
@@ -291,7 +312,7 @@ fn AssetBuildState::build_node(
                   self.worlds[node_idx],
                   self.worlds,
                 )
-                @core.adopt_mesh_skeleton(mesh_obj, skeleton)
+                gltf_adopt_mesh_skeleton(mesh_obj, skeleton)
               }
             }
           None => ()
@@ -448,7 +469,12 @@ fn apply_gpu_instancing(self : AssetBuildState) -> Unit raise GltfError {
                         Some(matrices) => {
                           let count = matrices.length() / 16
                           for mesh in meshes {
-                            @core.set_thin_instances(mesh, matrices, count)
+                            @core.set_thin_instances(mesh, matrices, count) catch {
+                              err =>
+                                raise GltfError::Resource(
+                                  @core.decode_error(err),
+                                )
+                            }
                             try! @core.enable_thin_instance_world_bounds(mesh)
                           }
                         }

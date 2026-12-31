@@ -23,7 +23,7 @@ pub struct AnimationManager {
   on_update : ((Double) -> Unit)?
   priv id : Int32
   priv mut task_category : String?
-  priv mut task_category_handler : ((AnimationManager, Double) -> Bool)?
+  priv mut task_category_handler : ((AnimationManager, Double) -> Bool raise MoonbabyError)?
   priv mut pre_update : ((AnimationManager, Double) -> Unit)?
   priv fades : Array[AnimationWeightFade]
   priv mut fade_hook_active : Bool
@@ -89,7 +89,7 @@ pub fn create_animation_manager(
 pub fn set_animation_task_category_handler(
   manager : AnimationManager,
   category : String,
-  handler : (AnimationManager, Double) -> Bool,
+  handler : (AnimationManager, Double) -> Bool raise MoonbabyError,
 ) -> Unit raise MoonbabyError {
   if category == "" {
     raise animation_error("Animation task category is required.")
@@ -175,7 +175,7 @@ pub fn clear_animation_manager(manager : AnimationManager) -> Unit {
 pub fn update_animation_manager(
   manager : AnimationManager,
   delta_ms : Double,
-) -> Unit {
+) -> Unit raise MoonbabyError {
   let step = if manager.fixed_delta_ms > 0.0 {
     manager.fixed_delta_ms
   } else {
@@ -216,16 +216,17 @@ pub fn update_animation_manager(
 ///|
 /// Autonomous rAF tick boundary used by `web`. The pure layer only applies a
 /// step and invokes `on_update`; actual scheduler availability lives in web.
+#warnings("-unused_error_type")
 pub fn animation_manager_autonomous_tick(
   manager : AnimationManager,
   delta_ms : Double,
-) -> Unit {
+) -> Unit raise MoonbabyError {
   let step = if manager.fixed_delta_ms > 0.0 {
     manager.fixed_delta_ms
   } else {
     delta_ms
   }
-  update_animation_manager(manager, delta_ms)
+  try! update_animation_manager(manager, delta_ms)
   match manager.on_update {
     Some(on_update) => on_update(step)
     None => ()

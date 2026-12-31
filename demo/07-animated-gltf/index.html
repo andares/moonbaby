@@ -39,10 +39,13 @@
     <div class="ctl" data-modes="blend">
       <button id="demo07-blend-low" type="button">Weights 0.25 / 0.75</button>
       <button id="demo07-blend-high" type="button">Crossfade back</button>
+      <button id="demo07-blend-mask" type="button">Toggle Bone1 mask</button>
+      <button id="demo07-blend-additive" type="button">Make BoneMove additive</button>
       <input id="demo07-weight-slider" type="range" min="0" max="1" step="0.01" value="0.5">
     </div>
     <div class="ctl" data-modes="property">
       <button id="demo07-property-seek" type="button">Seek property 30</button>
+      <button id="demo07-property-fade" type="button">Fade property weight</button>
       <button id="demo07-property-curve" type="button">Edit curve keys</button>
       <button id="demo07-property-interp" type="button">Run frame interpolation</button>
       <button id="demo07-property-cancel" type="button">Cancel interpolation</button>
@@ -51,6 +54,7 @@
       <button id="demo07-pick-ignore" type="button">Toggle ignore first mesh</button>
       <button id="demo07-pick-deform" type="button">Compute deformed vertex</button>
       <button id="demo07-pick-frame" type="button">Advance animation frame</button>
+      <button id="demo07-pick-dispose" type="button">Dispose picker &amp; late pick</button>
     </div>
   </div>
   <dl>
@@ -64,6 +68,7 @@
     <dt>shadow</dt><dd id="demo07-shadow">—</dd>
     <dt>pick</dt><dd id="demo07-pick">—</dd>
     <dt>hash</dt><dd id="demo07-hash">—</dd>
+    <dt>control</dt><dd id="demo07-control">—</dd>
     <dt>lifecycle</dt><dd id="demo07-lifecycle">—</dd>
   </dl>
 </div>

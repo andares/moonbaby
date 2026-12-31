@@ -107,6 +107,8 @@ test "coverage: deformed picker pipeline, snapshots and unsupported thin skeleto
     cpu_indices: Some(mesh.cpu_indices()),
     bone_snapshot: Some(mesh.skeleton().unwrap().bone_matrices.copy()),
     morph_weights_snapshot: Some(FixedArray::from_array([0.5])),
+    skeleton_snapshot: mesh.skeleton(),
+    morph_snapshot: mesh.morph_targets(),
   }
   let out = FixedArray::make(3, 0.0)
   assert_true(pick_snapshot_deformed_position(range, 0, out))
@@ -124,6 +126,8 @@ test "coverage: deformed picker pipeline, snapshots and unsupported thin skeleto
     mesh: mesh4,
     bone_snapshot: Some(mesh4.skeleton().unwrap().bone_matrices.copy()),
     morph_weights_snapshot: None,
+    skeleton_snapshot: Some(mesh4.skeleton().unwrap()),
+    morph_snapshot: None,
   }
   assert_true(pick_snapshot_deformed_position(range4, 0, out))
   let _ = picker_deform_layout(picker, false, false, true)
@@ -134,7 +138,7 @@ test "coverage: deformed picker pipeline, snapshots and unsupported thin skeleto
   let thin = pw_mesh(f2, "thin-morph")
   let vct = thin.cpu_positions().unwrap().length() / 3
   @core.adopt_mesh_morph_targets(thin, s8p_morph(f2.engine, vct))
-  @core.set_thin_instances(thin, FixedArray::make(16, 0.0), 1)
+  try! @core.set_thin_instances(thin, FixedArray::make(16, 0.0), 1)
   let picker2 = create_gpu_picker(f2.scene)
   let infos2 : Array[PickingInfo] = []
   pick_async_pixels(
@@ -147,20 +151,81 @@ test "coverage: deformed picker pipeline, snapshots and unsupported thin skeleto
     on_error=fn(e) { abort(@core.decode_error(e)) },
   )
   assert_eq(infos2.length(), 1)
-  // Live skeleton with thin instances reports Unsupported.
-  @core.adopt_mesh_skeleton(thin, s8p_skeleton(f2.engine, vct, false))
-  let errs2 : Array[String] = []
-  pick_async_pixels(
-    picker2,
-    4.0,
-    4.0,
-    viewport_width=8,
-    viewport_height=8,
-    on_done=fn(_) { abort("expected unsupported") },
-    on_error=fn(e) { errs2.push(@core.decode_error(e)) },
-  )
-  assert_true(errs2[0].contains("skeleton"))
+  // Adopting a live skeleton after enabling thin instances is rejected at the
+  // core mutation boundary, before a picker could ever record the mesh.
+  let mut unsupported = false
+  @core.adopt_mesh_skeleton(thin, s8p_skeleton(f2.engine, vct, false)) catch {
+    _ => unsupported = true
+  }
+  assert_true(unsupported)
   dispose_picker(picker2)
   @core.dispose_engine(f.engine)
   @core.dispose_engine(f2.engine)
+}
+
+///|
+test "review: detailed deformation uses recorded runtime identities after swap" {
+  let f = pw_fixture(detailed_feature=true)
+  let mesh = pw_mesh(f, "snapshot-swap")
+  let vc = mesh.cpu_positions().unwrap().length() / 3
+  @core.adopt_mesh_skeleton(mesh, s8p_skeleton(f.engine, vc, false))
+  @core.adopt_mesh_morph_targets(mesh, s8p_morph(f.engine, vc))
+  let old_skeleton = mesh.skeleton().unwrap()
+  let old_morph = mesh.morph_targets().unwrap()
+  let range = PickRange::{
+    base: 1,
+    count: 1,
+    mesh,
+    thin: false,
+    thin_version: 0,
+    world: @math.create_identity_mat4(),
+    cpu_positions: mesh.cpu_positions(),
+    cpu_normals: mesh.cpu_normals(),
+    cpu_indices: Some(mesh.cpu_indices()),
+    bone_snapshot: Some(old_skeleton.bone_matrices.copy()),
+    morph_weights_snapshot: Some(old_morph.weights.copy()),
+    skeleton_snapshot: Some(old_skeleton),
+    morph_snapshot: Some(old_morph),
+  }
+  let out = FixedArray::make(3, 0.0)
+  assert_true(pick_snapshot_deformed_position(range, 0, out))
+  let expected = FixedArray::from_array([out[0], out[1], out[2]])
+  // Replace both runtimes before readback. The old objects are disposed but
+  // remain valid CPU snapshots; the new objects must not leak into the result.
+  let new_bone = FixedArray::make(16, 0.0)
+  new_bone[0] = 1.0
+  new_bone[5] = 1.0
+  new_bone[10] = 1.0
+  new_bone[15] = 1.0
+  new_bone[12] = 99.0
+  let new_skeleton = @core.create_skeleton_data(
+    f.engine,
+    FixedArray::make(vc * 4, 0),
+    FixedArray::make(vc * 4, 1.0),
+    1,
+    new_bone,
+    None,
+    None,
+  )
+  @core.adopt_mesh_skeleton(mesh, new_skeleton)
+  @core.adopt_mesh_morph_targets(
+    mesh,
+    @core.create_morph_targets(
+      f.engine,
+      [
+        @core.MorphTargetGeometry::{
+          positions: FixedArray::make(vc * 3, 99.0),
+          normals: None,
+        },
+      ],
+      vc,
+      Some([1.0]),
+    ),
+  )
+  assert_true(pick_snapshot_deformed_position(range, 0, out))
+  assert_eq(out[0], expected[0])
+  assert_eq(out[1], expected[1])
+  assert_eq(out[2], expected[2])
+  dispose_picker(create_gpu_picker(f.scene))
+  @core.dispose_engine(f.engine)
 }

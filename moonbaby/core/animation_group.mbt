@@ -53,8 +53,10 @@ pub fn go_to_frame(group : AnimationGroup, frame : Double) -> Unit {
   group.current_time = frame / rate
   group.is_playing = false
   match group.driver {
-    PropertyDriver(_, _, _, _) =>
+    PropertyDriver(_, _, _, duration) => {
+      group.current_time = group.current_time.max(0.0).min(duration)
       animation_apply_property_group(group, group.current_time)
+    }
     GltfDriver(ctrl) => {
       ctrl.time = group.current_time
       ctrl.playing = false
@@ -141,7 +143,17 @@ pub fn create_animation_groups(
       } else {
         None
       }
+      let target = if channel.node_idx >= 0 &&
+        channel.node_idx < anim_data.node_targets.length() {
+        match anim_data.node_targets[channel.node_idx] {
+          Some(node_target) => Some(AnimationTarget::Node(node_target.node))
+          None => None
+        }
+      } else {
+        None
+      }
       targeted.push({
+        target,
         target_name,
         node_index,
         path: animation_path_name(channel.path),

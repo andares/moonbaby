@@ -106,7 +106,7 @@ test "picking helper functions and ignore lookup branches" {
   assert_true(first_ignore_for_mesh(Some(opts_self), mesh) is Some(_))
   // detailed_world_matrix: thin valid index, out-of-range index, absent.
   let ident = @math.create_identity_mat4()
-  @core.set_thin_instances(mesh, ident, 1)
+  try! @core.set_thin_instances(mesh, ident, 1)
   let world = detailed_world_matrix(@math.create_identity_mat4(), mesh, 0)
   assert_eq(world[0], 1.0)
   let fallback = detailed_world_matrix(@math.create_identity_mat4(), mesh, 1)
@@ -239,10 +239,10 @@ test "picker edge paths: no camera, bounds, no candidates, unsupported topology,
   assert_false(hits[2])
   // Thin mesh with zero instances skips candidate.
   let thin0 = pw_mesh(f, "thin0")
-  @core.set_thin_instances(thin0, FixedArray::make(16, 0.0), 0)
+  try! @core.set_thin_instances(thin0, FixedArray::make(16, 0.0), 0)
   let thin_neg = pw_mesh(f, "thin-neg")
-  @core.set_thin_instances(thin_neg, FixedArray::make(16, 0.0), -3)
-  @core.set_thin_instances(thin0, FixedArray::make(16, 0.0), 0)
+  try! @core.set_thin_instances(thin_neg, FixedArray::make(16, 0.0), -3)
+  try! @core.set_thin_instances(thin0, FixedArray::make(16, 0.0), 0)
   pick_async_pixels(
     picker,
     4.0,
@@ -300,7 +300,7 @@ test "thin count cap, ignore index branches and interleaved lazy CPU geometry" {
     mats[i] = ident[i]
     mats[16 + i] = ident[i]
   }
-  @core.set_thin_instances(mesh, mats, 2)
+  try! @core.set_thin_instances(mesh, mats, 2)
   @core.set_thin_instance_colors(mesh, [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
   let picker = create_gpu_picker(f.scene)
   // ignore index 0 -> start 0 count 1
@@ -588,6 +588,8 @@ test "detailed resolution edge conditions and helpers" {
       cpu_indices: cpu_idx,
       bone_snapshot: None,
       morph_weights_snapshot: None,
+      skeleton_snapshot: None,
+      morph_snapshot: None,
     }
   }
   resolve_detailed_info(
@@ -625,7 +627,7 @@ test "detailed resolution edge conditions and helpers" {
   let exec_ok = exec_with_detail(base_exec, detail_ok.to_bytes())
   // stale thin version on a mesh that actually has thin instances
   let thin_mesh = @core.create_box(f.engine)
-  @core.set_thin_instances(thin_mesh, @math.create_identity_mat4(), 1)
+  try! @core.set_thin_instances(thin_mesh, @math.create_identity_mat4(), 1)
   let stale_range = PickRange::{
     base: 1,
     count: 1,
@@ -638,6 +640,8 @@ test "detailed resolution edge conditions and helpers" {
     cpu_indices: Some(idx),
     bone_snapshot: None,
     morph_weights_snapshot: None,
+    skeleton_snapshot: None,
+    morph_snapshot: None,
   }
   resolve_detailed_info(exec_ok, stale_range, 1, missing_detail)
   // thin range but mesh now has no thin instances
@@ -943,6 +947,8 @@ test "picking queue dispose while busy and finish error branches" {
         cpu_indices: None,
         bone_snapshot: None,
         morph_weights_snapshot: None,
+        skeleton_snapshot: None,
+        morph_snapshot: None,
       },
     ],
     vp: FixedArray::make(16, 0.0),
@@ -992,6 +998,8 @@ test "picking queue dispose while busy and finish error branches" {
         cpu_indices: None,
         bone_snapshot: None,
         morph_weights_snapshot: None,
+        skeleton_snapshot: None,
+        morph_snapshot: None,
       },
     ],
     vp: vp_zero_w,
@@ -1127,6 +1135,8 @@ test "pick execution snapshots detailed mode and camera origin across readback" 
         cpu_indices: None,
         bone_snapshot: None,
         morph_weights_snapshot: None,
+        skeleton_snapshot: None,
+        morph_snapshot: None,
       },
     ],
     vp: @math.create_identity_mat4(),

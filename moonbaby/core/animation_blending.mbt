@@ -11,9 +11,8 @@ pub(all) struct AnimationAdditiveOptions {
 pub fn enable_animation_blending(manager : AnimationManager) -> Unit {
   manager.gltf_blending = true
   manager.task_category = Some("animation-group")
-  manager.task_category_handler = Some(fn(m, delta_ms) {
+  manager.task_category_handler = Some((m, delta_ms) => {
     animation_gltf_weighted_update(m, delta_ms)
-    true
   })
 }
 
@@ -62,6 +61,7 @@ priv struct GltfBlendTarget {
   node_targets : Array[AnimationNodeTarget?]
   excluded : Array[Int32]
   skeletons : Array[SkeletonBinding]
+  has_trs_channel : Array[Bool]
   trs : FixedArray[Double]
   local_matrices : FixedArray[Double]
   world_matrices : FixedArray[Double]
@@ -69,7 +69,7 @@ priv struct GltfBlendTarget {
   r_weight : FixedArray[Double]
   s_weight : FixedArray[Double]
   mut active : Bool
-  touched_nodes : Array[Bool]
+  touched_channels : Array[Int32]
 }
 
 ///|
@@ -103,6 +103,8 @@ fn gltf_blend_slerp(
     trs[offset + 1] = animation_f32(ay + t * (by - ay))
     trs[offset + 2] = animation_f32(az + t * (bz - az))
     trs[offset + 3] = animation_f32(aw + t * (bw - aw))
+    gltf_blend_normalize_quat(trs, offset)
+    return
   } else {
     let theta = @cmath.acos(dot)
     let sin_theta = @cmath.sin(theta)
@@ -147,6 +149,7 @@ fn gltf_blend_get_target(
     node_targets: ctrl.node_targets,
     excluded: ctrl.excluded_node_indices,
     skeletons: ctrl.skeleton_bindings,
+    has_trs_channel: ctrl.has_trs_channel,
     trs: FixedArray::make(count * 12, 0.0),
     local_matrices: FixedArray::make(count * 16, 0.0),
     world_matrices: FixedArray::make(count * 16, 0.0),
@@ -154,7 +157,7 @@ fn gltf_blend_get_target(
     r_weight: FixedArray::make(count, 0.0),
     s_weight: FixedArray::make(count, 0.0),
     active: false,
-    touched_nodes: Array::make(count, false),
+    touched_channels: Array::make(count, 0),
   }
   targets.push(target)
   gltf_blend_reset_target(target)
@@ -167,9 +170,7 @@ fn gltf_blend_reset_target(target : GltfBlendTarget) -> Unit {
   target.t_weight.fill(0.0)
   target.r_weight.fill(0.0)
   target.s_weight.fill(0.0)
-  for i = 0; i < target.touched_nodes.length(); i = i + 1 {
-    target.touched_nodes[i] = false
-  }
+  target.touched_channels.fill(0)
   for i, node in target.nodes {
     let off = i * 12
     target.trs[off] = animation_f32(node.tx)
@@ -257,9 +258,10 @@ fn gltf_blend_accumulate_group(
     }
     let sampler = clip.samplers[channel.sampler_idx]
     let base = node_idx * 12
-    target.touched_nodes[node_idx] = true
     match channel.path {
       AnimationPath::Translation => {
+        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
+          1
         evaluate_sampler(sampler, t, 3, false, sample, 0)
         if target.t_weight[node_idx] == 0.0 {
           for c = 0; c < 3; c = c + 1 {
@@ -274,6 +276,8 @@ fn gltf_blend_accumulate_group(
         target.t_weight[node_idx] = target.t_weight[node_idx] + weight
       }
       AnimationPath::Scale => {
+        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
+          4
         evaluate_sampler(sampler, t, 3, false, sample, 0)
         if target.s_weight[node_idx] == 0.0 {
           for c = 0; c < 3; c = c + 1 {
@@ -288,6 +292,8 @@ fn gltf_blend_accumulate_group(
         target.s_weight[node_idx] = target.s_weight[node_idx] + weight
       }
       AnimationPath::Rotation => {
+        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
+          2
         evaluate_sampler(sampler, t, 4, true, sample, 0)
         if target.r_weight[node_idx] == 0.0 {
           for c = 0; c < 4; c = c + 1 {
@@ -345,9 +351,10 @@ fn gltf_blend_accumulate_additive(
     }
     let base = node_idx * 12
     let sampler = clip.samplers[channel.sampler_idx]
-    target.touched_nodes[node_idx] = true
     match channel.path {
       AnimationPath::Translation => {
+        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
+          1
         evaluate_sampler(sampler, t, 3, false, sample, 0)
         evaluate_sampler(sampler, reference_time, 3, false, reference, 0)
         for c = 0; c < 3; c = c + 1 {
@@ -357,6 +364,8 @@ fn gltf_blend_accumulate_additive(
         }
       }
       AnimationPath::Scale => {
+        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
+          4
         evaluate_sampler(sampler, t, 3, false, sample, 0)
         evaluate_sampler(sampler, reference_time, 3, false, reference, 0)
         for c = 0; c < 3; c = c + 1 {
@@ -366,6 +375,8 @@ fn gltf_blend_accumulate_additive(
         }
       }
       AnimationPath::Rotation => {
+        target.touched_channels[node_idx] = target.touched_channels[node_idx] |
+          2
         evaluate_sampler(sampler, t, 4, true, sample, 0)
         evaluate_sampler(sampler, reference_time, 4, true, reference, 0)
         let ax = -reference[0]
@@ -458,25 +469,36 @@ fn gltf_blend_upload_target(
       gltf_blend_normalize_quat(target.trs, base + 3)
     }
     // Write live node TRS for non-excluded nodes touched by any channel.
-    if target.touched_nodes[i] &&
+    let touched = target.touched_channels[i]
+    if touched != 0 &&
       !target.excluded.contains(i) &&
       i < target.node_targets.length() {
       match target.node_targets[i] {
         Some(node_target) => {
-          node_target.node
-          .position()
-          .set(target.trs[base], target.trs[base + 1], target.trs[base + 2])
-          node_target.node
-          .rotation_quaternion()
-          .set(
-            target.trs[base + 3],
-            target.trs[base + 4],
-            target.trs[base + 5],
-            target.trs[base + 6],
-          )
-          node_target.node
-          .scaling()
-          .set(target.trs[base + 7], target.trs[base + 8], target.trs[base + 9])
+          if (touched & 1) != 0 {
+            node_target.node
+            .position()
+            .set(target.trs[base], target.trs[base + 1], target.trs[base + 2])
+          }
+          if (touched & 2) != 0 {
+            node_target.node
+            .rotation_quaternion()
+            .set(
+              target.trs[base + 3],
+              target.trs[base + 4],
+              target.trs[base + 5],
+              target.trs[base + 6],
+            )
+          }
+          if (touched & 4) != 0 {
+            node_target.node
+            .scaling()
+            .set(
+              target.trs[base + 7],
+              target.trs[base + 8],
+              target.trs[base + 9],
+            )
+          }
         }
         None => ()
       }
@@ -484,8 +506,25 @@ fn gltf_blend_upload_target(
     let local_off = i * 16
     match node.matrix {
       Some(matrix) =>
-        for c = 0; c < 16; c = c + 1 {
-          target.local_matrices[local_off + c] = animation_f32(matrix[c])
+        if !target.has_trs_channel[i] {
+          for c = 0; c < 16; c = c + 1 {
+            target.local_matrices[local_off + c] = animation_f32(matrix[c])
+          }
+        } else {
+          @math.compose_mat4_into_buffer(
+            target.local_matrices,
+            local_off,
+            target.trs[base],
+            target.trs[base + 1],
+            target.trs[base + 2],
+            target.trs[base + 3],
+            target.trs[base + 4],
+            target.trs[base + 5],
+            target.trs[base + 6],
+            target.trs[base + 7],
+            target.trs[base + 8],
+            target.trs[base + 9],
+          )
         }
       None =>
         @math.compose_mat4_into_buffer(
@@ -548,6 +587,7 @@ fn gltf_blend_upload_target(
   for binding in target.skeletons {
     match binding.runtime_skeleton {
       Some(skeleton) => {
+        let mut changed = false
         for j = 0; j < binding.bone_count; j = j + 1 {
           let joint = if j < binding.joint_nodes.length() {
             binding.joint_nodes[j]
@@ -576,15 +616,21 @@ fn gltf_blend_upload_target(
           let dst = j * 16
           if dst + 16 <= skeleton.bone_matrices.length() {
             for c = 0; c < 16; c = c + 1 {
-              skeleton.bone_matrices[dst + c] = animation_f32(bone[c])
+              let rounded = animation_f32(bone[c])
+              if skeleton.bone_matrices[dst + c] != rounded {
+                skeleton.bone_matrices[dst + c] = rounded
+                changed = true
+              }
             }
           }
         }
-        skeleton.mark_dirty()
-        let _ = skeleton.upload_bone_texture()
-        match binding.mesh {
-          Some(mesh) => mesh.mark_deformation_changed()
-          None => ()
+        if changed {
+          skeleton.mark_dirty()
+          let _ = skeleton.upload_bone_texture()
+          match binding.mesh {
+            Some(mesh) => mesh.mark_deformation_changed()
+            None => ()
+          }
         }
       }
       None => ()
@@ -596,7 +642,7 @@ fn gltf_blend_upload_target(
 fn animation_gltf_weighted_update(
   manager : AnimationManager,
   delta_ms : Double,
-) -> Unit {
+) -> Bool {
   let groups = manager.animation_groups.copy()
   let targets : Array[GltfBlendTarget] = []
   // First pass: identify node-array targets participating in mixing.
@@ -688,4 +734,5 @@ fn animation_gltf_weighted_update(
       gltf_blend_upload_target(manager, target)
     }
   }
+  true
 }

@@ -18,11 +18,21 @@ pub(all) struct MorphTargetData {
   priv engine : EngineContext
   priv mut ref_count : Int32
   priv mut disposed : Bool
+  priv mut version : Int32
 }
 
 ///|
 /// Byte size of the weights-buffer header (count, vertexCount, 2 padding u32).
 pub const MORPH_WEIGHTS_HEADER_BYTES : Int32 = 16
+
+///|
+fn f32_morph_values(values : FixedArray[Double]) -> FixedArray[Double] {
+  let out = FixedArray::make(values.length(), 0.0)
+  for i, value in values {
+    out[i] = animation_f32(value)
+  }
+  out
+}
 
 ///|
 /// Create morph-target storage buffers and CPU mirrors. All inputs are rounded
@@ -37,8 +47,21 @@ pub fn create_morph_targets(
   let device = engine.device
   let queue = device.queue()
   let target_count = targets.length()
+  // GPU deltas and every CPU consumer (bounds/deformed picking/helpers) must
+  // read the same Float32 values. Keep independent normalized mirrors instead
+  // of retaining higher-precision caller arrays only on the CPU side.
+  let normalized_targets : Array[MorphTargetGeometry] = []
+  for target in targets {
+    normalized_targets.push({
+      positions: f32_morph_values(target.positions),
+      normals: match target.normals {
+        Some(normals) => Some(f32_morph_values(normals))
+        None => None
+      },
+    })
+  }
   let delta = FixedArray::make(target_count * vertex_count * 6, 0.0)
-  for t, target in targets {
+  for t, target in normalized_targets {
     let base = t * vertex_count * 6
     for v = 0; v < vertex_count; v = v + 1 {
       let src = v * 3
@@ -101,14 +124,33 @@ pub fn create_morph_targets(
     deltas_buffer,
     count: target_count,
     weights_buffer,
-    targets,
+    targets: normalized_targets,
     weights,
     names: normalized_names,
     vertex_count,
     engine,
     ref_count: 1,
     disposed: false,
+    version: 1,
   }
+}
+
+///|
+fn morph_weights_equal(a : FixedArray[Double], b : FixedArray[Double]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i = 0; i < a.length(); i = i + 1 {
+    if a[i] != b[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+pub fn MorphTargetData::deformation_version(self : MorphTargetData) -> Int32 {
+  self.version
 }
 
 ///|
@@ -143,9 +185,13 @@ pub fn set_morph_target_weights(
 ) -> Unit raise MoonbabyError {
   morph_targets.ensure_alive()
   let count = morph_targets.count.min(weights.length())
+  let previous = morph_targets.weights.copy()
   morph_targets.weights.fill(0.0)
   for i = 0; i < count; i = i + 1 {
     morph_targets.weights[i] = animation_f32(weights[i])
+  }
+  if !morph_weights_equal(morph_targets.weights, previous) {
+    morph_targets.version = morph_targets.version + 1
   }
   engine.device
   .queue()
@@ -168,7 +214,10 @@ pub fn set_morph_target_weight(
     return
   }
   let rounded = animation_f32(value)
-  morph_targets.weights[index] = rounded
+  if morph_targets.weights[index] != rounded {
+    morph_targets.weights[index] = rounded
+    morph_targets.version = morph_targets.version + 1
+  }
   let one = FixedArray::make(1, rounded)
   engine.device
   .queue()
@@ -272,7 +321,8 @@ fn morph_apply_animation_weights(
   morph : MorphTargetData,
   values : FixedArray[Double],
   count : Int32,
-) -> Unit {
+) -> Bool {
+  let previous = morph.weights.copy()
   for i = 0; i < morph.count; i = i + 1 {
     morph.weights[i] = if i < count && i < values.length() {
       animation_f32(values[i])
@@ -280,13 +330,18 @@ fn morph_apply_animation_weights(
       0.0
     }
   }
-  if !morph.disposed {
-    morph.engine.device
-    .queue()
-    .write_buffer(
-      morph.weights_buffer,
-      MORPH_WEIGHTS_HEADER_BYTES.to_int64(),
-      f32_bytes(morph.weights),
-    )
+  let changed = !morph_weights_equal(morph.weights, previous)
+  if changed {
+    morph.version = morph.version + 1
+    if !morph.disposed {
+      morph.engine.device
+      .queue()
+      .write_buffer(
+        morph.weights_buffer,
+        MORPH_WEIGHTS_HEADER_BYTES.to_int64(),
+        f32_bytes(morph.weights),
+      )
+    }
   }
+  changed
 }

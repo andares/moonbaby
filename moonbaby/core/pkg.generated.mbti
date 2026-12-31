@@ -37,13 +37,13 @@ pub fn add_task_at_start(&TaskTarget, &Task) -> Unit
 
 pub fn add_task_before(&TaskTarget, &Task, &Task) -> Unit
 
-pub fn add_thin_instance(Mesh, FixedArray[Double]) -> Int32
+pub fn add_thin_instance(Mesh, FixedArray[Double]) -> Int32 raise MoonbabyError
 
 pub fn add_to_scene(SceneContext, SceneEntity) -> Unit raise MoonbabyError
 
 pub fn adopt_mesh_morph_targets(Mesh, MorphTargetData) -> Unit
 
-pub fn adopt_mesh_skeleton(Mesh, SkeletonData) -> Unit
+pub fn adopt_mesh_skeleton(Mesh, SkeletonData) -> Unit raise MoonbabyError
 
 pub fn animation_f32(Double) -> Double
 
@@ -57,7 +57,7 @@ pub fn animation_group_mask_retains_target(AnimationGroupMask, String) -> Bool
 
 pub fn animation_interp_code(AnimationInterpolation) -> Int32
 
-pub fn animation_manager_autonomous_tick(AnimationManager, Double) -> Unit
+pub fn animation_manager_autonomous_tick(AnimationManager, Double) -> Unit raise MoonbabyError
 
 pub fn animation_manager_set_running(AnimationManager, Bool) -> Unit
 
@@ -321,7 +321,7 @@ pub let scene_size_goldens : Array[SceneSizeGoldenCase]
 
 pub fn set_animation_additive(AnimationGroup, options? : AnimationAdditiveOptions) -> Unit raise MoonbabyError
 
-pub fn set_animation_task_category_handler(AnimationManager, String, (AnimationManager, Double) -> Bool) -> Unit raise MoonbabyError
+pub fn set_animation_task_category_handler(AnimationManager, String, (AnimationManager, Double) -> Bool raise MoonbabyError) -> Unit raise MoonbabyError
 
 pub fn set_animation_track_keys(AnimationGroup, Int32, Array[AnimationCurveKey], options? : SetAnimationTrackKeysOptions) -> Unit raise MoonbabyError
 
@@ -369,7 +369,7 @@ pub fn set_thin_instance_draw_count(Mesh, Int32) -> Unit raise MoonbabyError
 
 pub fn set_thin_instance_matrix(Mesh, Int32, FixedArray[Double]) -> Unit
 
-pub fn set_thin_instances(Mesh, FixedArray[Double], Int32) -> Unit
+pub fn set_thin_instances(Mesh, FixedArray[Double], Int32) -> Unit raise MoonbabyError
 
 pub fn shadow_generator_shadow_type(ShadowGenerator) -> String
 
@@ -385,7 +385,7 @@ pub fn unregister_frame_graph_context(FrameGraphContext) -> Unit
 
 pub fn unregister_scene(SceneContext) -> Unit
 
-pub fn update_animation_manager(AnimationManager, Double) -> Unit
+pub fn update_animation_manager(AnimationManager, Double) -> Unit raise MoonbabyError
 
 pub fn wait_for_gpu_idle(EngineContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 
@@ -566,6 +566,11 @@ pub(all) struct AnimationSampler {
 }
 pub fn AnimationSampler::new(FixedArray[Double], FixedArray[Double], AnimationInterpolation) -> Self
 pub fn AnimationSampler::with_interpolation(Self, AnimationInterpolation) -> Self
+
+pub(all) enum AnimationTarget {
+  Node(&SceneNode)
+  Property(PropertyAnimationTarget)
+}
 
 pub struct AnimationTask {
   mut active : Bool
@@ -1079,6 +1084,7 @@ pub(all) struct MorphTargetData {
   names : Array[String]?
   // private fields
 }
+pub fn MorphTargetData::deformation_version(Self) -> Int32
 pub fn MorphTargetData::is_disposed(Self) -> Bool
 pub fn MorphTargetData::target_count(Self) -> Int32
 pub fn MorphTargetData::vertex_count(Self) -> Int32
@@ -1533,6 +1539,7 @@ pub(all) struct SkeletonData {
 pub fn SkeletonData::bone_count(Self) -> Int32
 pub fn SkeletonData::bone_matrices(Self) -> FixedArray[Double]
 pub fn SkeletonData::bone_texture(Self) -> @gpu.Texture
+pub fn SkeletonData::deformation_version(Self) -> Int32
 pub fn SkeletonData::has_eight_influences(Self) -> Bool
 pub fn SkeletonData::is_disposed(Self) -> Bool
 pub fn SkeletonData::joints1_buffer(Self) -> @gpu.Buffer?
@@ -1625,6 +1632,7 @@ pub(all) struct SurfaceOptions {
 pub fn SurfaceOptions::new(msaa_samples? : Int32, alpha_mode? : @gpu.CanvasAlphaMode, format? : @gpu.TextureFormat, max_device_pixel_ratio? : Double) -> Self
 
 pub(all) struct TargetedAnimation {
+  target : AnimationTarget?
   target_name : String?
   node_index : Int32?
   path : String

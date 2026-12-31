@@ -237,8 +237,10 @@ fn animation_apply_property_group(
 ) -> Unit {
   match group.driver {
     PropertyDriver(tracks, _from, _to, duration) => {
+      // Playback time is owned by advancePropertyGroup / goToFrame. Only the
+      // local sampler input is clamped to the full clip domain; writing it back
+      // here would reset a valid play-range clock on every tick.
       let clamped = time.max(0.0).min(duration)
-      group.current_time = clamped
       let scratch = FixedArray::make(16, 0.0)
       animation_apply_property_tracks(tracks, clamped, scratch)
     }
@@ -305,6 +307,7 @@ pub fn create_property_animation_group(
   for track in clip.tracks {
     let binding = resolve_property_binding(target, track.path, track.stride)
     targeted.push({
+      target: Some(AnimationTarget::Property(target)),
       target_name: binding.target_name,
       node_index: None,
       path: binding.mix_property,

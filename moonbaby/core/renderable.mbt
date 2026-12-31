@@ -390,5 +390,12 @@ fn variant_key(
   } else {
     ""
   }) +
+  (if kind != RENDERABLE_PBR &&
+    (mesh_features & @material.MSH_HAS_SKELETON) != 0 &&
+    @material.standard_skeleton_is_enabled() {
+    ":stdsk"
+  } else {
+    ""
+  }) +
   (if shadow_key.length() > 0 { ":sh" + shadow_key } else { "" })
 }

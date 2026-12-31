@@ -164,10 +164,10 @@ test "pick miss, ignore, filter and map failure recovery" {
 test "thin instance picking returns instance index and range ignore" {
   let f = make_pick_fixture()
   let mesh = pick_box(f, "thin")
-  ignore(@core.add_thin_instance(mesh, @math.create_identity_mat4()))
+  ignore(try! @core.add_thin_instance(mesh, @math.create_identity_mat4()))
   let moved = @math.create_identity_mat4()
   moved[12] = 2.0
-  ignore(@core.add_thin_instance(mesh, moved))
+  ignore(try! @core.add_thin_instance(mesh, moved))
   let picker = @picking.create_gpu_picker(f.scene)
   f.mock.set_map_payloads([b"\x00\x00\x02", b"\x00\x00\x00\x3f"])
   let idx : Array[Int32] = []

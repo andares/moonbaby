@@ -10,6 +10,29 @@ fn controller_root_transform() -> FixedArray[Double] {
 }
 
 ///|
+fn clip_uses_skeleton(
+  clip : AnimationClip,
+  nodes : Array[NodeRest],
+  skeleton : SkeletonBinding,
+) -> Bool {
+  // Match upstream clipSkeletons: a joint is active when this clip animates the
+  // joint itself or one of its descendants. Unrelated clips must not reset or
+  // upload another skeleton's current pose.
+  for joint in skeleton.joint_nodes {
+    let mut node_idx = joint
+    while node_idx >= 0 && node_idx < nodes.length() {
+      for channel in clip.channels {
+        if channel.path != Weights && channel.node_idx == node_idx {
+          return true
+        }
+      }
+      node_idx = nodes[node_idx].parent_idx
+    }
+  }
+  false
+}
+
+///|
 pub fn create_animation_controller(
   clip : AnimationClip,
   nodes : Array[NodeRest],
@@ -22,6 +45,12 @@ pub fn create_animation_controller(
   let targets = node_targets.unwrap_or([])
   let excluded = excluded_node_indices.unwrap_or([])
   let names = node_names.unwrap_or([])
+  let active_skeletons : Array[SkeletonBinding] = []
+  for skeleton in skeletons {
+    if clip_uses_skeleton(clip, nodes, skeleton) {
+      active_skeletons.push(skeleton)
+    }
+  }
   let start = clip.start_time.unwrap_or(0.0)
   let has_trs : Array[Bool] = []
   for i = 0; i < nodes.length(); i = i + 1 {
@@ -40,7 +69,7 @@ pub fn create_animation_controller(
     node_targets: targets,
     excluded_node_indices: excluded,
     node_names: names,
-    skeleton_bindings: skeletons,
+    skeleton_bindings: active_skeletons,
     morph_bindings,
     trs: FixedArray::make(nodes.length() * 12, 0.0),
     local_matrices: FixedArray::make(nodes.length() * 16, 0.0),
@@ -246,10 +275,11 @@ fn AnimationController::apply_node_channels(self : AnimationController) -> Unit 
           values,
           0,
         )
-        morph_apply_animation_weights(morph, values, binding.target_count)
-        match binding.mesh {
-          Some(mesh) => mesh.mark_deformation_changed()
-          None => ()
+        if morph_apply_animation_weights(morph, values, binding.target_count) {
+          match binding.mesh {
+            Some(mesh) => mesh.mark_deformation_changed()
+            None => ()
+          }
         }
       }
       None => ()
@@ -385,6 +415,7 @@ fn AnimationController::update_skeletons(self : AnimationController) -> Unit {
     match binding.runtime_skeleton {
       None => ()
       Some(skeleton) => {
+        let mut changed = false
         let bone_count = binding.bone_count
         for j = 0; j < bone_count; j = j + 1 {
           let joint_idx = if j < binding.joint_nodes.length() {
@@ -413,31 +444,35 @@ fn AnimationController::update_skeletons(self : AnimationController) -> Unit {
           let dst = j * 16
           if dst + 16 <= skeleton.bone_matrices.length() {
             for c = 0; c < 16; c = c + 1 {
-              skeleton.bone_matrices[dst + c] = animation_f32(bone[c])
+              let rounded = animation_f32(bone[c])
+              if skeleton.bone_matrices[dst + c] != rounded {
+                skeleton.bone_matrices[dst + c] = rounded
+                changed = true
+              }
             }
           }
         }
-        skeleton.mark_dirty()
-        let mut seen = false
-        for existing in uploaded {
-          if physical_equal(existing, skeleton) {
-            seen = true
+        if changed {
+          skeleton.mark_dirty()
+          match binding.mesh {
+            Some(mesh) => mesh.mark_deformation_changed()
+            None => ()
           }
-        }
-        if !seen {
-          uploaded.push(skeleton)
+          let mut seen = false
+          for existing in uploaded {
+            if physical_equal(existing, skeleton) {
+              seen = true
+            }
+          }
+          if !seen {
+            uploaded.push(skeleton)
+          }
         }
       }
     }
   }
   for skeleton in uploaded {
     let _ = skeleton.upload_bone_texture()
-  }
-  for binding in self.skeleton_bindings {
-    match binding.mesh {
-      Some(mesh) => mesh.mark_deformation_changed()
-      None => ()
-    }
   }
 }
 

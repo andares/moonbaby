@@ -86,16 +86,30 @@ fn gltf_rest_nodes(doc : GltfDocument) -> Array[@core.NodeRest] raise GltfError 
   for i, item in nodes {
     let node = as_object(item, "node")
     let has_matrix = node.get("matrix") is Some(_)
-    let (tx, ty, tz) = vec3_field(node, "translation", (0.0, 0.0, 0.0))
-    let (qx, qy, qz, qw) = vec4_field(node, "rotation", (0.0, 0.0, 0.0, 1.0))
-    let (sx, sy, sz) = vec3_field(node, "scale", (1.0, 1.0, 1.0))
+    let local_matrix = if has_matrix {
+      Some(node_local_matrix(node))
+    } else {
+      None
+    }
+    let decomposed = match local_matrix {
+      Some(matrix) => Some(@math.decompose_mat4(matrix))
+      None => None
+    }
+    let (tx, ty, tz) = match decomposed {
+      Some(d) => (d.translation.x, d.translation.y, d.translation.z)
+      None => vec3_field(node, "translation", (0.0, 0.0, 0.0))
+    }
+    let (qx, qy, qz, qw) = match decomposed {
+      Some(d) => (d.rotation.x, d.rotation.y, d.rotation.z, d.rotation.w)
+      None => vec4_field(node, "rotation", (0.0, 0.0, 0.0, 1.0))
+    }
+    let (sx, sy, sz) = match decomposed {
+      Some(d) => (d.scale.x, d.scale.y, d.scale.z)
+      None => vec3_field(node, "scale", (1.0, 1.0, 1.0))
+    }
     out.push(@core.NodeRest::{
       parent_idx: parents[i],
-      matrix: if has_matrix {
-        Some(node_local_matrix(node))
-      } else {
-        None
-      },
+      matrix: local_matrix,
       tx,
       ty,
       tz,
@@ -152,6 +166,84 @@ fn gltf_excluded_node_indices(
 }
 
 ///|
+fn gltf_validate_sampler_input(input : AccessorValues) -> Unit raise GltfError {
+  if input.components != 1 || input.count <= 0 {
+    raise gltf_fail("glTF: animation input must be a non-empty SCALAR accessor")
+  }
+  let mut previous = 0.0
+  for i, value in input.values {
+    if !value.is_finite() || (i > 0 && value < previous) {
+      raise gltf_fail(
+        "glTF: animation input times must be finite and monotonically increasing",
+      )
+    }
+    previous = value
+  }
+}
+
+///|
+fn gltf_morph_count_for_animation_node(
+  state : AssetBuildState,
+  node_idx : Int32,
+) -> Int32? {
+  match state.node_meshes.get(node_idx) {
+    Some(meshes) =>
+      for mesh in meshes {
+        match @core.Mesh::morph_targets(mesh) {
+          Some(morph) => return Some(morph.count)
+          None => ()
+        }
+      }
+    None => ()
+  }
+  None
+}
+
+///|
+fn gltf_validate_animation_channel(
+  state : AssetBuildState,
+  channel : @core.AnimationChannel,
+  input : AccessorValues,
+  output : AccessorValues,
+  interpolation : @core.AnimationInterpolation,
+) -> Unit raise GltfError {
+  let arity = match channel.path {
+    Translation | Scale => 3
+    Rotation => 4
+    Weights =>
+      match gltf_morph_count_for_animation_node(state, channel.node_idx) {
+        Some(count) => count
+        None => return
+      }
+  }
+  if channel.path == Weights {
+    if output.components != 1 {
+      raise gltf_fail("glTF: morph weight animation output must be SCALAR")
+    }
+  } else if output.components != arity {
+    raise gltf_fail(
+      "glTF: animation output has the wrong component count for its target path",
+    )
+  }
+  let multiplier = match interpolation {
+    CubicSpline => 3
+    _ => 1
+  }
+  let expected = input.count * arity * multiplier
+  if output.values.length() != expected ||
+    output.count * output.components != expected {
+    raise gltf_fail(
+      "glTF: animation output length does not match its sampler input and interpolation",
+    )
+  }
+  for value in output.values {
+    if !value.is_finite() {
+      raise gltf_fail("glTF: animation output values must be finite")
+    }
+  }
+}
+
+///|
 fn parse_gltf_animation_data(
   state : AssetBuildState,
 ) -> @core.GltfAnimationData? raise GltfError {
@@ -167,6 +259,8 @@ fn parse_gltf_animation_data(
   for anim_json in animations {
     let anim = as_object(anim_json, "animation")
     let samplers : Array[@core.AnimationSampler] = []
+    let sampler_inputs : Array[AccessorValues] = []
+    let sampler_outputs : Array[AccessorValues] = []
     let sampler_list = match anim.get("samplers") {
       Some(Json::Array(items)) => items
       Some(_) => raise gltf_fail("glTF: expected array for animation.samplers")
@@ -182,13 +276,18 @@ fn parse_gltf_animation_data(
         Some(i) => i
         None => raise gltf_fail("glTF: sampler missing output")
       }
+      let input_values = resolve_accessor(state.doc, input_idx)
+      let output_values = resolve_accessor(state.doc, output_idx)
+      gltf_validate_sampler_input(input_values)
+      sampler_inputs.push(input_values)
+      sampler_outputs.push(output_values)
       let input = gltf_sampler_accessor(state.doc, input_idx)
       let output = gltf_sampler_accessor(state.doc, output_idx)
       let interpolation = match field_str_opt(s, "interpolation") {
         Some(name) => gltf_interpolation_from_name(name)
         None => @core.AnimationInterpolation::Linear
       }
-      samplers.push({ input, output, interpolation, })
+      samplers.push(@core.AnimationSampler::new(input, output, interpolation))
     }
     let channels : Array[@core.AnimationChannel] = []
     let channel_list = match anim.get("channels") {
@@ -232,6 +331,15 @@ fn parse_gltf_animation_data(
         None => continue
       }
       channels.push({ sampler_idx, node_idx, path, })
+    }
+    for channel in channels {
+      gltf_validate_animation_channel(
+        state,
+        channel,
+        sampler_inputs[channel.sampler_idx],
+        sampler_outputs[channel.sampler_idx],
+        samplers[channel.sampler_idx].interpolation,
+      )
     }
     let mut duration = 0.0
     for sampler in samplers {

@@ -189,6 +189,7 @@ pub fn SceneContext::update(self : SceneContext, delta_ms : Double) -> Unit {
   for callback in self.before_render {
     callback(delta)
   }
+  animation_compact_retired_frame_drivers(self)
   let groups = self.animation_groups.copy()
   for group in groups {
     animation_scene_tick(group, delta)

@@ -257,7 +257,7 @@ test "ESM shadow renders rich Standard/PBR casters, soft, override, thin and top
     mats[i] = ident[i]
     mats[16 + i] = ident[i]
   }
-  set_thin_instances(thin_mesh, mats, 2)
+  try! set_thin_instances(thin_mesh, mats, 2)
   set_thin_instance_colors(thin_mesh, [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
   casters.push(thin_mesh)
 

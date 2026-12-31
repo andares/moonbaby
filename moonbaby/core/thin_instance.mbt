@@ -70,7 +70,8 @@ pub fn set_thin_instances(
   mesh : Mesh,
   matrices : FixedArray[Double],
   count : Int32,
-) -> Unit {
+) -> Unit raise MoonbabyError {
+  ensure_skeleton_thin_supported(mesh)
   match mesh.thin_instances {
     Some(ti) => {
       ti.matrices = matrices
@@ -157,7 +158,11 @@ pub fn enable_thin_instance_dynamic_draw_count(
 }
 
 ///|
-pub fn add_thin_instance(mesh : Mesh, matrix : @math.Mat4) -> Int32 {
+pub fn add_thin_instance(
+  mesh : Mesh,
+  matrix : @math.Mat4,
+) -> Int32 raise MoonbabyError {
+  ensure_skeleton_thin_supported(mesh)
   match mesh.thin_instances {
     None => {
       let capacity = 16

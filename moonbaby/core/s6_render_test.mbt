@@ -87,7 +87,7 @@ test "PBR feature-rich mesh binds tangent/uv2/color/thin/occlusion attributes" {
   props.double_sided = true
   props.alpha_blend = true
   mesh.set_material(@material.Material::Pbr(props))
-  @core.set_thin_instances(mesh, s6_thin_matrices(), 1)
+  try! @core.set_thin_instances(mesh, s6_thin_matrices(), 1)
   @core.set_thin_instance_colors(mesh, [1.0, 0.5, 0.25, 1.0])
   let _ = @core.enable_thin_instance_dynamic_draw_count(mesh) catch { _ => () }
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(mesh))
@@ -198,7 +198,7 @@ test "topology, strip index formats, reverse winding and interleaved packing ren
   let thin_geom = s6_geometry(f.engine, @gpu.IndexFormat::Uint16, false)
   let thin_mesh = @core.create_mesh_with_geometry("thin-direct", thin_geom)
   thin_mesh.set_material(@material.Material::Standard(std))
-  @core.set_thin_instances(thin_mesh, s6_thin_matrices(), 1)
+  try! @core.set_thin_instances(thin_mesh, s6_thin_matrices(), 1)
   @core.add_to_scene(f.scene, @core.SceneEntity::Mesh(thin_mesh))
 
   @core.add_to_scene(

@@ -731,11 +731,12 @@ fn RenderTask::create_draw(
   let mut binding = 1
   let skeleton_bone_view = match renderable.mesh.skeleton {
     Some(skeleton) =>
-      if (renderable.mesh_features & @material.MSH_HAS_SKELETON) != 0 {
-        Some(skeleton.bone_texture.create_view())
-      } else {
-        None
-      }
+      skeleton_bone_view_if_enabled(
+        skeleton,
+        renderable.mesh_features,
+        renderable.kind == RENDERABLE_PBR ||
+        @material.standard_skeleton_is_enabled(),
+      )
     None => None
   }
   if renderable.kind == RENDERABLE_PBR {

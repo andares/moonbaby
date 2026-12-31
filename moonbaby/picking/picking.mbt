@@ -13,6 +13,8 @@ priv struct PickRange {
   cpu_indices : FixedArray[Int32]?
   bone_snapshot : FixedArray[Double]?
   morph_weights_snapshot : FixedArray[Double]?
+  skeleton_snapshot : @core.SkeletonData?
+  morph_snapshot : @core.MorphTargetData?
 }
 
 ///|
@@ -869,19 +871,15 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
     if thin && count == 0 {
       continue
     }
-    if thin && mesh.skeleton is Some(_) {
-      unsupported = Some(
-        "pickAsync: Unsupported live skeleton with thin instances",
-      )
-      break
-    }
     let base = next_id
     next_id += count
-    let bone_snapshot = match mesh.skeleton {
+    let skeleton_snapshot = mesh.skeleton
+    let morph_snapshot = mesh.morph_targets
+    let bone_snapshot = match skeleton_snapshot {
       Some(skeleton) => Some(copy_deform_array(skeleton.bone_matrices))
       None => None
     }
-    let morph_weights_snapshot = match mesh.morph_targets {
+    let morph_weights_snapshot = match morph_snapshot {
       Some(morph) => Some(copy_deform_array(morph.weights))
       None => None
     }
@@ -905,6 +903,8 @@ fn execute_pick(picker : GpuPicker, req : PickRequest) -> Unit {
       cpu_indices: cpu_idx,
       bone_snapshot,
       morph_weights_snapshot,
+      skeleton_snapshot,
+      morph_snapshot,
     }
     ranges.push(range)
     candidates.push((range, ignore))
@@ -1431,7 +1431,7 @@ fn pick_snapshot_deformed_position(
   let mut x = positions[vertex_index * 3]
   let mut y = positions[vertex_index * 3 + 1]
   let mut z = positions[vertex_index * 3 + 2]
-  match (range.mesh.morph_targets, range.morph_weights_snapshot) {
+  match (range.morph_snapshot, range.morph_weights_snapshot) {
     (Some(morph), Some(weights)) =>
       for t = 0; t < morph.targets.length() && t < weights.length(); t = t + 1 {
         let target = morph.targets[t]
@@ -1444,7 +1444,7 @@ fn pick_snapshot_deformed_position(
       }
     _ => ()
   }
-  match (range.mesh.skeleton, range.bone_snapshot) {
+  match (range.skeleton_snapshot, range.bone_snapshot) {
     (Some(skeleton), Some(bones)) => {
       let mut ox = 0.0
       let mut oy = 0.0

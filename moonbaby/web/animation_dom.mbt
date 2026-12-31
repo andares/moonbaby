@@ -1,6 +1,12 @@
 // DOM-facing AnimationManager autonomous rAF loop.
 
 ///|
+extern "js" fn js_request_animation_frame_fallible(
+  cb : (Double) -> Unit raise @core.MoonbabyError,
+) -> Int32 =
+  #|(cb) => globalThis.requestAnimationFrame((now) => cb(now))
+
+///|
 priv struct AnimationManagerLoop {
   manager : @core.AnimationManager
   mut handle : Int32
@@ -12,18 +18,21 @@ priv struct AnimationManagerLoop {
 let animation_manager_loops : Array[AnimationManagerLoop] = []
 
 ///|
+#warnings("-unused_error_type")
 fn AnimationManagerLoop::tick(
   self : AnimationManagerLoop,
   now : Double,
-) -> Unit {
+) -> Unit raise @core.MoonbabyError {
   if !self.running || !self.manager.running {
     return
   }
   let delta_ms = if self.last_time > 0.0 { now - self.last_time } else { 0.0 }
   self.last_time = now
-  @core.animation_manager_autonomous_tick(self.manager, delta_ms)
+  try! @core.animation_manager_autonomous_tick(self.manager, delta_ms)
   if self.running && self.manager.running {
-    self.handle = js_request_animation_frame(fn(next) { self.tick(next) })
+    self.handle = js_request_animation_frame_fallible(next => {
+      try! self.tick(next)
+    })
   }
 }
 
@@ -52,7 +61,7 @@ pub fn start_animation_manager(
     running: true,
   }
   animation_manager_loops.push(state)
-  state.handle = js_request_animation_frame(fn(now) { state.tick(now) })
+  state.handle = js_request_animation_frame_fallible(now => try! state.tick(now))
 }
 
 ///|

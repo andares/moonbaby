@@ -617,7 +617,7 @@ test "manager removal disposal and group ordering branches" {
   add_animation_groups(manager2, [g3])
   // Frozen/stopped group path.
   stop_animation(g3)
-  update_animation_manager(manager2, 100.0)
+  try! update_animation_manager(manager2, 100.0)
   assert_true(g3.stopped)
   // Manager options defaults.
   let bare = create_animation_manager()
@@ -634,16 +634,16 @@ test "manager removal disposal and group ordering branches" {
     dispose: None,
   })
   try! add_animation_task(manager, cat_task)
-  update_animation_manager(manager, 0.0)
+  try! update_animation_manager(manager, 0.0)
   assert_eq(ran.val, 1)
   handled.val = true
-  update_animation_manager(manager, 0.0)
+  try! update_animation_manager(manager, 0.0)
   assert_eq(ran.val, 1)
   // negative/nonfinite steps ignored, fixed_delta positive override.
-  update_animation_manager(manager, -1.0)
-  update_animation_manager(manager, 0.0 / 0.0)
+  try! update_animation_manager(manager, -1.0)
+  try! update_animation_manager(manager, 0.0 / 0.0)
   bare.fixed_delta_ms = 16.0
-  update_animation_manager(bare, 0.0)
+  try! update_animation_manager(bare, 0.0)
 }
 
 ///|

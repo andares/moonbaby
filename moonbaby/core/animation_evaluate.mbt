@@ -220,7 +220,7 @@ pub fn evaluate_sampler(
     }
     CubicSpline => {
       let dt = t1 - t0
-      let f = if t >= t1 { 1.0 } else { (t - t0) / dt }
+      let f = if t >= t1 { 1.0 } else if dt > 0.0 { (t - t0) / dt } else { 0.0 }
       let f2 = f * f
       let f3 = f2 * f
       let h00 = 2.0 * f3 - 3.0 * f2 + 1.0
@@ -250,7 +250,7 @@ pub fn evaluate_sampler(
   let s0 = idx * stride
   let s1 = (idx + 1) * stride
   let dt = t1 - t0
-  let f = if t >= t1 { 1.0 } else { (t - t0) / dt }
+  let f = if t >= t1 { 1.0 } else if dt > 0.0 { (t - t0) / dt } else { 0.0 }
   if is_quat {
     let q = FixedArray::make(4, 0.0)
     animation_quat_slerp(
@@ -323,7 +323,7 @@ pub fn evaluate_property_sampler(
   let t0 = input[idx]
   let t1 = input[idx + 1]
   let dt = t1 - t0
-  let linear_gradient = (sample_time - t0) / dt
+  let linear_gradient = if dt > 0.0 { (sample_time - t0) / dt } else { 0.0 }
   let gradient = match easing {
     Some(ease) => ease(linear_gradient)
     None => linear_gradient

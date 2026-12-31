@@ -58,7 +58,7 @@ test "shadow bounds helpers cover all light kinds, thin boxes and omni/spot matr
   for i in 0..<16 {
     mats[i] = ident[i]
   }
-  set_thin_instances(mesh, mats, 2)
+  try! set_thin_instances(mesh, mats, 2)
   let boxes2 = shadow_mesh_caster_boxes(mesh)
   assert_eq(boxes2.length(), 1)
   mats[16] = ident[0]
@@ -77,16 +77,16 @@ test "shadow bounds helpers cover all light kinds, thin boxes and omni/spot matr
   mats[29] = 2.0
   mats[30] = 3.0
   mats[31] = 1.0
-  set_thin_instances(mesh, mats, 2)
+  try! set_thin_instances(mesh, mats, 2)
   assert_eq(shadow_mesh_caster_boxes(mesh).length(), 2)
   let zero_mats = FixedArray::make(32, 0.0)
   for i in 0..<16 {
     zero_mats[i] = ident[i]
   }
-  set_thin_instances(mesh, zero_mats, 2)
+  try! set_thin_instances(mesh, zero_mats, 2)
   assert_eq(shadow_mesh_caster_boxes(mesh).length(), 1)
   // Count > matrix capacity path uses matrices.length/16.
-  set_thin_instances(mesh, ident, 2)
+  try! set_thin_instances(mesh, ident, 2)
   assert_eq(shadow_mesh_caster_boxes(mesh).length(), 1)
   // Empty caster fit fallback.
   let (_, vp_empty) = shadow_compute_directional_matrix(dl, [], 1.0, 100.0)
@@ -102,7 +102,7 @@ test "shadow bounds helpers cover all light kinds, thin boxes and omni/spot matr
   assert_eq(views.length(), 96)
   assert_eq(projs.length(), 96)
   // Caster version includes thin version.
-  set_thin_instances(mesh, ident, 1)
+  try! set_thin_instances(mesh, ident, 1)
   assert_true(shadow_caster_version([mesh]) > 0)
   assert_true(shadow_light_visibility_version(dl) >= 0)
   assert_true(

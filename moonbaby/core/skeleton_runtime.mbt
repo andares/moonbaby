@@ -53,6 +53,15 @@ fn runtime_vertex_buffer(
 }
 
 ///|
+fn f32_skeleton_values(values : FixedArray[Double]) -> FixedArray[Double] {
+  let out = FixedArray::make(values.length(), 0.0)
+  for i, value in values {
+    out[i] = animation_f32(value)
+  }
+  out
+}
+
+///|
 /// Creates a live skeleton with `rgba32float` bone texture (4 texels per
 /// bone) and vertex buffers for joints/weights. Not a root upstream export;
 /// called by the glTF skin assembler.
@@ -67,6 +76,8 @@ pub fn create_skeleton_data(
 ) -> SkeletonData {
   let device = engine.device
   let queue = device.queue()
+  let normalized_weights = f32_skeleton_values(weights)
+  let normalized_bone_data = f32_skeleton_values(bone_data)
   let width = bone_count * 4
   let bone_texture = device.create_texture(
     @gpu.TextureDescriptor::new(
@@ -83,7 +94,7 @@ pub fn create_skeleton_data(
       origin: @gpu.Origin3D::new(),
       aspect: @gpu.TextureAspect::All,
     },
-    f32_bytes(bone_data),
+    f32_bytes(normalized_bone_data),
     @gpu.TexelCopyBufferLayout::{
       offset: 0L,
       bytes_per_row: Some(width * 16),
@@ -96,7 +107,10 @@ pub fn create_skeleton_data(
     joints_u32[i] = value
   }
   let j1 : FixedArray[Int32]? = joints1
-  let w1 : FixedArray[Double]? = weights1
+  let w1 : FixedArray[Double]? = match weights1 {
+    Some(values) => Some(f32_skeleton_values(values))
+    None => None
+  }
   let has8 = match (j1, w1) {
     (Some(a), Some(b)) => a.length() == b.length()
     _ => false
@@ -134,7 +148,7 @@ pub fn create_skeleton_data(
     "skeleton-weights",
   )
   queue.write_buffer(joints_buffer, 0L, u32_bytes(joints_u32))
-  queue.write_buffer(weights_buffer, 0L, f32_bytes(weights))
+  queue.write_buffer(weights_buffer, 0L, f32_bytes(normalized_weights))
   match (joints1_buf, weights1_buf) {
     (Some(jb), Some(wb)) => {
       queue.write_buffer(jb, 0L, u32_bytes(j1.unwrap()))
@@ -150,7 +164,7 @@ pub fn create_skeleton_data(
     joints1_buffer: joints1_buf,
     weights1_buffer: weights1_buf,
     joints,
-    weights,
+    weights: normalized_weights,
     joints1: if has8 {
       Some(j1.unwrap())
     } else {
@@ -161,12 +175,25 @@ pub fn create_skeleton_data(
     } else {
       None
     },
-    bone_matrices: bone_data,
+    bone_matrices: normalized_bone_data,
     engine,
     ref_count: 1,
     disposed: false,
     uploaded_version: 0,
     version: 1,
+  }
+}
+
+///|
+fn skeleton_bone_view_if_enabled(
+  skeleton : SkeletonData,
+  mesh_features : Int32,
+  enabled : Bool,
+) -> @gpu.TextureView? {
+  if (mesh_features & @material.MSH_HAS_SKELETON) != 0 && enabled {
+    Some(skeleton.bone_texture.create_view())
+  } else {
+    None
   }
 }
 
@@ -213,6 +240,11 @@ pub fn SkeletonData::bone_matrices(self : SkeletonData) -> FixedArray[Double] {
 ///|
 pub fn SkeletonData::has_eight_influences(self : SkeletonData) -> Bool {
   self.joints1 is Some(_) && self.weights1 is Some(_)
+}
+
+///|
+pub fn SkeletonData::deformation_version(self : SkeletonData) -> Int32 {
+  self.version
 }
 
 ///|
@@ -305,7 +337,30 @@ pub fn retain_skeleton_data(skeleton : SkeletonData) -> Unit {
 }
 
 ///|
-pub fn adopt_mesh_skeleton(mesh : Mesh, skeleton : SkeletonData) -> Unit {
+fn ensure_skeleton_thin_supported(mesh : Mesh) -> Unit raise MoonbabyError {
+  if mesh.skeleton is Some(_) {
+    raise MoonbabyError::gpu(
+      @gpu.GpuError::new(
+        @gpu.GpuErrorKind::Unsupported,
+        "Live skeleton animation with thin instances is not supported; use baked VAT or a regular mesh.",
+      ),
+    )
+  }
+}
+
+///|
+pub fn adopt_mesh_skeleton(
+  mesh : Mesh,
+  skeleton : SkeletonData,
+) -> Unit raise MoonbabyError {
+  if mesh.thin_instances is Some(_) {
+    raise MoonbabyError::gpu(
+      @gpu.GpuError::new(
+        @gpu.GpuErrorKind::Unsupported,
+        "Live skeleton animation with thin instances is not supported; use baked VAT or a regular mesh.",
+      ),
+    )
+  }
   match mesh.skeleton {
     Some(old) =>
       if physical_equal(old, skeleton) {

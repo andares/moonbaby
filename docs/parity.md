@@ -20,11 +20,11 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 | Status | Count |
 | --- | ---: |
 | ported | 208 |
-| partial | 149 |
+| partial | 150 |
 | skipped | 0 |
-| deferred | 1905 |
+| deferred | 1904 |
 
-Divergences registered: 178 (`docs/divergences.md`)
+Divergences registered: 180 (`docs/divergences.md`)
 
 Library packages scanned: 10
 
@@ -1208,7 +1208,7 @@ Library packages scanned: 10
 | loadFont | function | — | deferred:S3+ | — | — |
 | loadFontWeightOffset | function | — | deferred:S3+ | — | — |
 | loadGaussianSplatStream | function | — | deferred:S3+ | — | — |
-| loadGltf | function | @andares/moonbaby/web.load_gltf | partial | andares/moonbaby/web | docs/divergences.md#DIV-125, DIV-126, DIV-138 |
+| loadGltf | function | @andares/moonbaby/web.load_gltf | partial | andares/moonbaby/web | docs/divergences.md#DIV-125, DIV-126, DIV-138, DIV-186 |
 | loadHdrEnvironment | function | @andares/moonbaby/web.load_hdr_environment | partial | andares/moonbaby/web | docs/divergences.md#DIV-102, DIV-103, DIV-104, DIV-124 |
 | loadImageToArrayLayer | function | — | deferred:S3+ | — | — |
 | loadKtx2Texture2D | function | @andares/moonbaby/web.load_ktx2_texture_2d | partial | andares/moonbaby/web | docs/divergences.md#DIV-111, DIV-112 |
@@ -2111,7 +2111,7 @@ Library packages scanned: 10
 | syncParticleSprite2DBridgeWithBlendModes | function | — | deferred:S3+ | — | — |
 | TaaPostProcessTask | interface | — | deferred:S3+ | — | — |
 | TaaPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
-| TargetedAnimation | interface | @andares/moonbaby/core.TargetedAnimation | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| TargetedAnimation | interface | @andares/moonbaby/core.TargetedAnimation | partial | andares/moonbaby/core | docs/divergences.md#DIV-187 |
 | Task | interface | @andares/moonbaby/core.Task | partial | andares/moonbaby/core | docs/divergences.md#DIV-052 |
 | teleportation | function | — | deferred:S3+ | — | — |
 | temperatureTintToXyz | function | — | deferred:S3+ | — | — |

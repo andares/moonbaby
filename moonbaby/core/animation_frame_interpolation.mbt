@@ -45,6 +45,17 @@ fn animation_frame_finish(state : FrameInterpolationState) -> Bool {
 }
 
 ///|
+fn animation_compact_retired_frame_drivers(scene : SceneContext) -> Unit {
+  // Scene.update walks the live callback array. Compacting non-tail sentinels
+  // is safe only after that walk, not from inside a finishing driver.
+  for i = scene.before_render.length() - 1; i >= 0; i = i - 1 {
+    if physical_equal(scene.before_render[i], animation_frame_retired) {
+      let _ = scene.before_render.remove(i)
+    }
+  }
+}
+
+///|
 /// Drive `step` from the scene before-render loop. Returns an idempotent cancel
 /// function; completion, error and cancellation each settle exactly once.
 pub fn run_frame_interpolation(
@@ -75,14 +86,16 @@ pub fn run_frame_interpolation(
     } catch {
       err => failure = Some(err)
     }
+    // A step may cancel itself reentrantly. The returned cancel function has
+    // already delivered on_error in that case; do not also resolve or reject a
+    // second time after the step returns/raises.
+    if state.settled {
+      return
+    }
     match failure {
-      Some(err) => {
-        let _ = animation_frame_finish(state)
-        (state.on_error)(err)
-      }
+      Some(err) => if animation_frame_finish(state) { (state.on_error)(err) }
       None =>
-        if !keep_going {
-          let _ = animation_frame_finish(state)
+        if !keep_going && animation_frame_finish(state) {
           (state.on_done)()
         }
     }

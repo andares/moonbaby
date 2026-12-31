@@ -595,7 +595,9 @@ fn start_picking(
       mats[12] = -1.8
       mats[13] = 0.0
       mats[14] = 0.3
-      @core.set_thin_instances(thin_cube, mats, 1)
+      @core.set_thin_instances(thin_cube, mats, 1) catch {
+        err => abort(@core.decode_error(err))
+      }
       @core.set_thin_instance_colors(thin_cube, [1.0, 0.4, 0.2, 1.0])
       try! @core.add_to_scene(scene, thin_cube.as_entity())
       let hemi = @core.create_hemispheric_light(

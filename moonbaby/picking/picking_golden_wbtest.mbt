@@ -169,7 +169,7 @@ test "detailed world matrices, barycentrics and helpers match pinned goldens" {
     mats[16 + i] = inst[i]
   }
   let mesh = @core.create_box(f.engine)
-  @core.set_thin_instances(mesh, mats, 1)
+  try! @core.set_thin_instances(mesh, mats, 1)
   let world = detailed_world_matrix(base, mesh, 1)
   pkg_check_nums(
     world,
@@ -213,6 +213,8 @@ test "detailed world matrices, barycentrics and helpers match pinned goldens" {
     cpu_indices: Some(indices),
     bone_snapshot: None,
     morph_weights_snapshot: None,
+    skeleton_snapshot: None,
+    morph_snapshot: None,
   }
   let info = empty_picking_info()
   info.picked_mesh = Some(tri)

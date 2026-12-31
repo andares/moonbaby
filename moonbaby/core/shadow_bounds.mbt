@@ -526,6 +526,14 @@ fn shadow_caster_version_with_deform(
   if morph_shadows || skeleton_shadows {
     for mesh in casters {
       sum += mesh.deformation_version * 2
+      match mesh.morph_targets {
+        Some(morph) => sum += morph.deformation_version()
+        None => ()
+      }
+      match mesh.skeleton {
+        Some(skeleton) => sum += skeleton.deformation_version()
+        None => ()
+      }
     }
   }
   sum

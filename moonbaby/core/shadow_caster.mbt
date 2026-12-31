@@ -199,6 +199,13 @@ fn shadow_caster_variant_key(
     @material.Material::Pbr(_) => "pbr"
   }
   family +
+  (if family == "std" &&
+    (mesh_features & @material.MSH_HAS_SKELETON) != 0 &&
+    @material.standard_skeleton_is_enabled() {
+    ":stdsk"
+  } else {
+    ""
+  }) +
   (if esm { ":esm" } else { ":nc" }) +
   ":" +
   features.to_string() +
@@ -551,11 +558,15 @@ fn create_shadow_caster_draw(
   let mut binding = 1
   let skeleton_bone_view = match mesh.skeleton {
     Some(skeleton) =>
-      if (mesh_features & @material.MSH_HAS_SKELETON) != 0 {
-        Some(skeleton.bone_texture.create_view())
-      } else {
-        None
-      }
+      skeleton_bone_view_if_enabled(
+        skeleton,
+        mesh_features,
+        match terminal {
+          @material.Material::Pbr(_) => true
+          @material.Material::Standard(_) =>
+            @material.standard_skeleton_is_enabled()
+        },
+      )
     None => None
   }
   let morph_buffers = match mesh.morph_targets {

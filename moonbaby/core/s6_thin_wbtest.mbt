@@ -72,14 +72,14 @@ test "thin API guards, add growth, remove and colors" {
   assert_true(mesh.thin_instances is None)
 
   // add_thin_instance without prior state allocates capacity 16.
-  assert_eq(add_thin_instance(mesh, s6_mat(0.0, 0.0, 0.0)), 0)
+  assert_eq(try! add_thin_instance(mesh, s6_mat(0.0, 0.0, 0.0)), 0)
   let ti0 = mesh.thin_instances.unwrap()
   assert_eq(ti0.count, 1)
   assert_eq(ti0.capacity, 16)
   assert_eq(ti0.version, 1)
   assert_eq(ti0.dirty_max, 1)
   for i in 1..<17 {
-    assert_eq(add_thin_instance(mesh, s6_mat(i.to_double(), 0.0, 0.0)), i)
+    assert_eq(try! add_thin_instance(mesh, s6_mat(i.to_double(), 0.0, 0.0)), i)
   }
   let ti = mesh.thin_instances.unwrap()
   assert_eq(ti.count, 17)
@@ -147,7 +147,7 @@ test "thin GPU sync, indirect args and retirement" {
   let mock = @mock.MockBackend::new()
   let engine = s6_engine(mock)
   let mesh = s6_tri_mesh(engine)
-  set_thin_instances(mesh, FixedArray::make(2 * 16, 0.0), 2)
+  try! set_thin_instances(mesh, FixedArray::make(2 * 16, 0.0), 2)
   let ti = mesh.thin_instances.unwrap()
   for i in 0..<2 {
     let m = s6_mat(i.to_double(), 0.0, 0.0)
@@ -181,7 +181,7 @@ test "thin GPU sync, indirect args and retirement" {
   assert_true(ti.color_gpu_buffer is Some(_))
   assert_eq(ti.color_gpu_version, ti.color_version)
   sync_thin_instance_gpu_data(engine, ti, true)
-  set_thin_instances(mesh, FixedArray::make(4 * 16, 0.0), 4)
+  try! set_thin_instances(mesh, FixedArray::make(4 * 16, 0.0), 4)
   set_thin_instance_colors(mesh, FixedArray::make(4 * 4, 1.0))
   sync_thin_instance_gpu_data(engine, ti, true)
   assert_true(ti.gpu_buffer.unwrap().size() >= 4L * 64L)
@@ -216,7 +216,7 @@ test "thin GPU sync, indirect args and retirement" {
 
   // Fixed-pool draw count errors and success.
   let fresh = s6_tri_mesh(engine)
-  set_thin_instances(fresh, FixedArray::make(2 * 16, 0.0), 2)
+  try! set_thin_instances(fresh, FixedArray::make(2 * 16, 0.0), 2)
   let fti = fresh.thin_instances.unwrap()
   assert_true(
     s6_raises(
@@ -254,7 +254,7 @@ test "thin GPU sync, indirect args and retirement" {
 
   // Version changes with empty dirty ranges (count 0) and dirty_max > count.
   let z = s6_tri_mesh(engine)
-  set_thin_instances(z, FixedArray::make(0, 0.0), 0)
+  try! set_thin_instances(z, FixedArray::make(0, 0.0), 0)
   let zti = z.thin_instances.unwrap()
   set_thin_instance_colors(z, FixedArray::make(0, 0.0))
   sync_thin_instance_gpu_data(engine, zti, true)
@@ -304,7 +304,7 @@ test "thin world bounds accumulation branches" {
   for i in 0..<16 {
     mats[i] = m0[i]
   }
-  set_thin_instances(mesh, mats, 2)
+  try! set_thin_instances(mesh, mats, 2)
   let ti = mesh.thin_instances.unwrap()
   // Second matrix is all zero: skipped by linear_size check.
   enable_thin_instance_world_bounds(mesh)

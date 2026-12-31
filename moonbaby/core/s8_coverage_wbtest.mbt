@@ -79,7 +79,7 @@ fn cvg_property_group(
 
 ///|
 fn cvg_targeted(path : String) -> TargetedAnimation {
-  { target_name: Some("cvg"), node_index: Some(0), path, }
+  { target: None, target_name: Some("cvg"), node_index: Some(0), path, }
 }
 
 ///|
@@ -115,7 +115,7 @@ test "coverage: numeric codes, mask names and fade from" {
     from: Some(0.2),
     duration_ms: 100.0,
   })
-  update_animation_manager(manager, 50.0)
+  try! update_animation_manager(manager, 50.0)
   assert_true((group.weight - 0.6).abs() < 1.0e-6)
   try! fade_animation_weight(manager, group, FadeAnimationWeightOptions::{
     to: 0.0,
@@ -652,7 +652,7 @@ test "coverage: weighted property mixer optional targets, stride and drivers" {
   manager.animation_groups.push(g1)
   // Second group: masked target with target_name None and quaternion stride 2.
   let g2 = cvg_property_group(PropertyDriver([t3], 0.0, 1.0, 1.0), [
-    { target_name: None, node_index: Some(0), path: "r", },
+    { target: None, target_name: None, node_index: Some(0), path: "r", },
   ])
   g2.is_playing = true
   g2.manager_id = Some(manager.id)
@@ -681,7 +681,7 @@ test "coverage: weighted property mixer optional targets, stride and drivers" {
   let empty = cvg_empty_group()
   manager.animation_groups.push(gltf)
   manager.animation_groups.push(empty)
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   // Quaternion stride-2 bucket hits the dot=1.0 fallback; second bucket has dot < 0.
   let g3 = cvg_property_group(PropertyDriver([t3], 0.0, 1.0, 1.0), [
     cvg_targeted("r"),
@@ -689,7 +689,7 @@ test "coverage: weighted property mixer optional targets, stride and drivers" {
   g3.is_playing = true
   g3.manager_id = Some(manager.id)
   manager.animation_groups.push(g3)
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
 }
 
 ///|
@@ -706,7 +706,7 @@ test "coverage: manager task/group ordering and dispose branches" {
   // pre_update hook.
   let pre_called = Ref::{ val: 0, }
   manager.pre_update = Some(fn(_m, _d) { pre_called.val += 1 })
-  update_animation_manager(manager, 16.0)
+  try! update_animation_manager(manager, 16.0)
   assert_eq(pre_called.val, 1)
   // Group ordering insertion and task reordering.
   let g1 = cvg_empty_group()
@@ -1086,7 +1086,7 @@ test "coverage: frame interpolation callbacks and builtin light colors/mix ids" 
     g.manager_id = Some(manager.id)
     manager.animation_groups.push(g)
   }
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
 }
 
 ///|
@@ -1132,21 +1132,49 @@ test "coverage: scene animation update, containers, skeleton-thin guard" {
   assert_eq(scene.animation_groups.length(), 2)
   remove_from_scene(scene, SceneEntity::Container(container))
   assert_eq(scene.animation_groups.length(), 1)
-  // Skeleton + thin instance guard in add_to_scene.
-  let mesh = create_box(engine)
+  // Every mutation ordering rejects skeleton × thin, not only add_to_scene.
   let bone = FixedArray::make(16, 0.0)
   bone[0] = 1.0
   bone[5] = 1.0
   bone[10] = 1.0
   bone[15] = 1.0
+  let mesh = create_box(engine)
   adopt_mesh_skeleton(mesh, cvg_skeleton(engine, 1, bone, false))
-  set_thin_instances(mesh, FixedArray::make(16, 0.0), 1)
-  let mut guarded = false
-  add_to_scene(scene, SceneEntity::Mesh(mesh)) catch {
-    _ => guarded = true
+  assert_true(mesh.skeleton is Some(_))
+  let mut set_thin_guarded = false
+  set_thin_instances(mesh, FixedArray::make(16, 0.0), 1) catch {
+    _ => set_thin_guarded = true
   }
-  assert_true(guarded)
+  assert_true(set_thin_guarded)
+  let mut add_thin_guarded = false
+  try {
+    let _ = add_thin_instance(mesh, @math.create_identity_mat4())
+  } catch {
+    _ => add_thin_guarded = true
+  }
+  assert_true(add_thin_guarded)
+  let thin_first = create_box(engine)
+  try! set_thin_instances(thin_first, FixedArray::make(16, 0.0), 1)
+  let mut adopt_guarded = false
+  adopt_mesh_skeleton(thin_first, cvg_skeleton(engine, 1, bone, false)) catch {
+    _ => adopt_guarded = true
+  }
+  assert_true(adopt_guarded)
+  // Internal construction still has a defensive scene guard for malformed
+  // states assembled outside the public mutation functions.
+  let invalid = create_box(engine)
+  invalid.skeleton = Some(cvg_skeleton(engine, 1, bone, false))
+  invalid.thin_instances = Some(
+    new_thin_instance_data(FixedArray::make(16, 0.0), 1, 1),
+  )
+  let mut scene_guarded = false
+  add_to_scene(scene, SceneEntity::Mesh(invalid)) catch {
+    _ => scene_guarded = true
+  }
+  assert_true(scene_guarded)
   dispose_mesh_gpu(mesh)
+  dispose_mesh_gpu(thin_first)
+  dispose_mesh_gpu(invalid)
   flush_gpu_retirements(engine)
 }
 
@@ -1231,7 +1259,7 @@ test "coverage: renderable features with skeleton/morph and deformation edges" {
     1,
     None,
   )
-  morph_apply_animation_weights(short, [1.0], 1)
+  let _ = morph_apply_animation_weights(short, [1.0], 1)
   assert_eq(short.weights[1], 0.0)
   // Skeleton getters and retain/release branches.
   let skel = cvg_skeleton(engine, 1, bone.copy(), true)
@@ -1395,7 +1423,7 @@ test "coverage: gltf blending helper branches" {
   let gb = mk_group(0.5, [Some(target), Some(target), Some(target)], [])
   try! add_animation_group(manager, ga)
   try! add_animation_group(manager, gb)
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   assert_true((node.rotation_quaternion().w() - 1.0).abs() < 1.0e-5)
   // Two clips sharing one node array accumulate rotation and sum to 1.
   let shared_groups = create_animation_groups(GltfAnimationData::{
@@ -1418,7 +1446,7 @@ test "coverage: gltf blending helper branches" {
     g.weight = 0.5
     try! add_animation_group(ms, g)
   }
-  update_animation_manager(ms, 100.0)
+  try! update_animation_manager(ms, 100.0)
   assert_true((node.rotation_quaternion().w() - 1.0).abs() < 1.0e-4)
   // Additive defaults and owner-manager auto enable.
   let m2 = create_animation_manager()
@@ -1595,7 +1623,7 @@ test "coverage: gltf blending helper branches" {
   let empty = cvg_empty_group()
   empty.manager_id = Some(m3.id)
   m3.animation_groups.push(empty)
-  update_animation_manager(m3, 16.0)
+  try! update_animation_manager(m3, 16.0)
   flush_gpu_retirements(engine)
 }
 
@@ -1664,6 +1692,7 @@ test "coverage: remaining branch points in evaluate, builtins, group, mixer, ble
     engine: m.engine,
     ref_count: 1,
     disposed: false,
+    version: 1,
   }
   let sb_mesh = create_box(engine)
   adopt_mesh_morph_targets(sb_mesh, short)
@@ -1699,7 +1728,7 @@ test "coverage: remaining branch points in evaluate, builtins, group, mixer, ble
     g.manager_id = Some(pm.id)
     pm.animation_groups.push(g)
   }
-  update_animation_manager(pm, 100.0)
+  try! update_animation_manager(pm, 100.0)
   // Direct accumulation of two rotation groups hits slerp accumulation and normalize.
   let clip_rot2 = AnimationClip::{
     name: "rot2",

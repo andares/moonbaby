@@ -289,6 +289,7 @@ waitForGpuResourceRetirements|function|andares/moonbaby/core|wait_for_gpu_resour
 
 # S8 animation core / deformation (implemented APIs)
 AnimationGroup|interface|andares/moonbaby/core|AnimationGroup|moonbaby/core/animation_wbtest.mbt
+TargetedAnimation|interface|andares/moonbaby/core|TargetedAnimation|moonbaby/core/s8_review_wbtest.mbt
 AnimationGroupMask|interface|andares/moonbaby/core|AnimationGroupMask|moonbaby/core/animation_wbtest.mbt
 AnimationGroupMaskMode|enum|andares/moonbaby/core|AnimationGroupMaskMode|moonbaby/core/animation_wbtest.mbt
 AnimationManager|interface|andares/moonbaby/core|AnimationManager|moonbaby/core/animation_wbtest.mbt

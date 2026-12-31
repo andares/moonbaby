@@ -155,19 +155,19 @@ test "property clip validation, group playback, seek and non-loop stop" {
   })
   assert_true(group.is_playing)
   assert_eq(group.manager_id, Some(manager.id))
-  update_animation_manager(manager, 500.0)
+  try! update_animation_manager(manager, 500.0)
   assert_true(wb_close(node.position().x(), 5.0))
   go_to_frame(group, 12.0)
   assert_true(wb_close(node.position().x(), 2.0))
   assert_false(group.is_playing)
   play_animation(group)
-  update_animation_manager(manager, 1000.0)
+  try! update_animation_manager(manager, 1000.0)
   assert_false(group.is_playing)
   assert_true(group.stopped)
   stop_animation(group)
   assert_eq(group.current_time, 0.0)
   assert_true(group.stopped)
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   assert_eq(node.position().x(), 10.0)
 }
 
@@ -196,7 +196,7 @@ test "manager tasks, fixed delta, categories and group ordering" {
   )
   try! add_animation_task(manager, task_a)
   try! add_animation_task(manager, task_b)
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   assert_eq(seen.val, 11)
   assert_false(task_b.active)
   // Category handler consumes matching tasks.
@@ -210,13 +210,13 @@ test "manager tasks, fixed delta, categories and group ordering" {
     dispose: None,
   })
   try! add_animation_task(manager, cat_task)
-  update_animation_manager(manager, 0.0)
+  try! update_animation_manager(manager, 0.0)
   assert_eq(handled.val, 1)
   assert_eq(seen.val, 12)
   clear_animation_manager(manager)
   assert_eq(manager.animations.length(), 0)
-  update_animation_manager(manager, -1.0)
-  update_animation_manager(manager, 0.0 / 0.0)
+  try! update_animation_manager(manager, -1.0)
+  try! update_animation_manager(manager, 0.0 / 0.0)
   let mut raised = false
   set_animation_task_category_handler(manager, "", fn(_m, _d) { true }) catch {
     _ => raised = true
@@ -261,15 +261,15 @@ test "weights, fades, crossfade and mask" {
     duration_ms: 100.0,
     from: None,
   })
-  update_animation_manager(manager, 50.0)
+  try! update_animation_manager(manager, 50.0)
   assert_true(wb_close(g1.weight, 0.75))
-  update_animation_manager(manager, 50.0)
+  try! update_animation_manager(manager, 50.0)
   assert_eq(g1.weight, 1.0)
   try! cross_fade_animation_groups(manager, g1, g2, CrossFadeAnimationGroupsOptions::{
     duration_ms: 100.0,
     to_weight: None,
   })
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   assert_eq(g1.weight, 0.0)
   assert_eq(g2.weight, 1.0)
   let mask = create_animation_group_mask(
@@ -322,7 +322,7 @@ test "property weighted blending does not normalize total weight" {
   )
   set_animation_weight(g1, 0.5)
   set_animation_weight(g2, 0.25)
-  update_animation_manager(manager, 0.0)
+  try! update_animation_manager(manager, 0.0)
   assert_eq(node.position().z(), 1.5)
 }
 
@@ -505,7 +505,7 @@ test "gltf node clip groups, exclusion and mask" {
   assert_eq(group.name, "animation_0")
   let manager = create_animation_manager()
   try! add_animation_group(manager, group)
-  update_animation_manager(manager, 500.0)
+  try! update_animation_manager(manager, 500.0)
   assert_eq(node.position().x(), 2.5)
   go_to_frame(group, 30.0)
   assert_eq(node.position().x(), 2.5)
@@ -606,7 +606,7 @@ test "gltf weighted translation and additive reference" {
   }
   set_animation_weight(groups[0], 0.25)
   set_animation_weight(groups[1], 0.75)
-  update_animation_manager(manager, 500.0)
+  try! update_animation_manager(manager, 500.0)
   assert_true((node.position().x() - 8.75).abs() < 1.0e-4)
   // Additive clip adds reference-subtracted delta on top of the override.
   set_animation_weight(groups[0], 1.0)
@@ -629,7 +629,7 @@ test "gltf weighted translation and additive reference" {
   set_animation_weight(add_group, 0.5)
   play_animation(add_group)
   try! add_animation_group(manager2, add_group)
-  update_animation_manager(manager2, 500.0)
+  try! update_animation_manager(manager2, 500.0)
   assert_true((node.position().x() - 5.0).abs() < 1.0e-4)
   // Fade and weight validation boundaries.
   assert_true(
@@ -903,19 +903,19 @@ test "gltf weighted full TRS mask rotation additive skeleton path" {
   enable_animation_blending(manager)
   set_animation_weight(g, 0.5)
   try! add_animation_group(manager, g)
-  update_animation_manager(manager, 500.0)
+  try! update_animation_manager(manager, 500.0)
   assert_true(node.position().x() > 0.4)
   // Mask disabled = all channels contribute; non-loop clamps; zero weight path.
   g.mask.unwrap().disabled = true
   set_animation_weight(g, 0.0)
-  update_animation_manager(manager, 600.0)
+  try! update_animation_manager(manager, 600.0)
   // Loop branch with negative speed and weight 1.
   g.loop_animation = true
   g.is_playing = true
   g.stopped = false
   g.speed_ratio = -1.0
   set_animation_weight(g, 1.0)
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   // Additive rotation + translation + scale and reference frame path.
   let g2 = create_animation_groups(GltfAnimationData::{
       clips: [
@@ -975,7 +975,7 @@ test "gltf weighted full TRS mask rotation additive skeleton path" {
   try! add_animation_group(manager, g2)
   set_animation_weight(g2, 0.5)
   play_animation(g2)
-  update_animation_manager(manager, 250.0)
+  try! update_animation_manager(manager, 250.0)
   // Separate group not part of a weighted target ticks through direct controller.
   let other = create_transform_node("other")
   let other_ref : &SceneNode = other
@@ -1012,10 +1012,10 @@ test "gltf weighted full TRS mask rotation additive skeleton path" {
     })[0]
   play_animation(g3)
   try! add_animation_group(manager, g3)
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   // Stopped weighted group is skipped.
   stop_animation(g2)
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   // Skeleton binding path through weighted upload.
   let skeleton = create_skeleton_data(
     engine,
@@ -1079,7 +1079,7 @@ test "gltf weighted full TRS mask rotation additive skeleton path" {
     })[0]
   set_animation_weight(g4, 0.5)
   try! add_animation_group(manager, g4)
-  update_animation_manager(manager, 250.0)
+  try! update_animation_manager(manager, 250.0)
   assert_eq(g4.manager_id, Some(manager.id))
   dispose_mesh_gpu(mesh)
   flush_gpu_retirements(engine)
@@ -1293,12 +1293,12 @@ test "property clip and group validation errors" {
   })
   assert_eq(g.current_time, 0.0)
   pause_animation(g)
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   assert_false(g.is_playing)
   // Negative speed non-loop keeps playing at start.
   play_animation(g)
   g.speed_ratio = -1.0
-  update_animation_manager(manager, 100.0)
+  try! update_animation_manager(manager, 100.0)
   assert_true(g.is_playing)
   // Zero range branch: directly construct a property driver with equal bounds.
   let empty_target = PropertyAnimationTarget::from_resolver(fn(
@@ -1616,7 +1616,7 @@ test "property weighted quaternion mask and after_write" {
   let gb = try! create_property_animation_group(manager, target, clip_b)
   set_animation_weight(ga, 0.5)
   set_animation_weight(gb, 0.5)
-  update_animation_manager(manager, 0.0)
+  try! update_animation_manager(manager, 0.0)
   let q = node.rotation_quaternion()
   let len = (q.x() * q.x() + q.y() * q.y() + q.z() * q.z() + q.w() * q.w()).sqrt()
   assert_true((len - 1.0).abs() < 1.0e-4)
@@ -1628,7 +1628,7 @@ test "property weighted quaternion mask and after_write" {
       mode=AnimationGroupMaskMode::Exclude,
     ),
   )
-  update_animation_manager(manager, 0.0)
+  try! update_animation_manager(manager, 0.0)
   assert_true(node.rotation_quaternion().z().abs() < 1.0e-4)
   // Include mask keeps a named target and a missing-name target is unmasked.
   ga.mask = Some(
@@ -1637,9 +1637,9 @@ test "property weighted quaternion mask and after_write" {
       mode=AnimationGroupMaskMode::Include,
     ),
   )
-  update_animation_manager(manager, 0.0)
+  try! update_animation_manager(manager, 0.0)
   gb.mask.unwrap().disabled = true
-  update_animation_manager(manager, 0.0)
+  try! update_animation_manager(manager, 0.0)
   // after_write runs once per bucket after both tracks write.
   let after_count = Ref::{ val: 0, }
   let custom_clip = try! create_property_animation_clip("aw", [
@@ -1675,7 +1675,7 @@ test "property weighted quaternion mask and after_write" {
   let cb = try! create_property_animation_group(m2, custom_target, custom_clip)
   set_animation_weight(ca, 0.5)
   set_animation_weight(cb, 0.5)
-  update_animation_manager(m2, 0.0)
+  try! update_animation_manager(m2, 0.0)
   assert_eq(state.val, 1.0)
   assert_eq(after_count.val, 1)
 }

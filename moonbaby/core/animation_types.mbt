@@ -107,8 +107,16 @@ pub fn NodeRest::identity() -> NodeRest {
 }
 
 ///|
+/// Closed, strongly typed runtime target exposed by a targeted animation.
+pub(all) enum AnimationTarget {
+  Node(&SceneNode)
+  Property(PropertyAnimationTarget)
+}
+
+///|
 /// Lightweight public description of one target affected by a group.
 pub(all) struct TargetedAnimation {
+  target : AnimationTarget?
   target_name : String?
   node_index : Int32?
   path : String

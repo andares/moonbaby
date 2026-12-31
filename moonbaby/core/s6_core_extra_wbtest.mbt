@@ -6,7 +6,7 @@ test "thin flush, non-recreated color sync and draw-args release" {
   let mock = @mock.MockBackend::new()
   let engine = s6_engine(mock)
   let mesh = s6_tri_mesh(engine)
-  set_thin_instances(mesh, FixedArray::make(2 * 16, 0.0), 2)
+  try! set_thin_instances(mesh, FixedArray::make(2 * 16, 0.0), 2)
   let ti = mesh.thin_instances.unwrap()
   flush_thin_instances(mesh)
   assert_eq(ti.dirty_min, 0)
@@ -86,7 +86,7 @@ test "mesh features cover every flag and variant keys" {
     mesh_features_of(mesh) & @material.MSH_HAS_TANGENTS,
     @material.MSH_HAS_TANGENTS,
   )
-  set_thin_instances(mesh, mats, 1)
+  try! set_thin_instances(mesh, mats, 1)
   assert_eq(
     mesh_features_of(mesh) & @material.MSH_HAS_THIN_INSTANCES,
     @material.MSH_HAS_THIN_INSTANCES,
@@ -155,7 +155,7 @@ test "sync_renderable_list skips disposed and duplicate meshes" {
   for i in 0..<16 {
     matrices[i] = identity[i]
   }
-  set_thin_instances(live, matrices, 1)
+  try! set_thin_instances(live, matrices, 1)
   let out3 = sync_renderable_list(out2, [live], seq)
   assert_true((out3[0].mesh_features & @material.MSH_HAS_THIN_INSTANCES) != 0)
   set_thin_instance_colors(live, [1.0, 1.0, 1.0, 0.5])

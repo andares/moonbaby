@@ -122,11 +122,11 @@ test "mesh cpu geometry lazy destride, ids and single disposal" {
   for i in 0..<16 {
     mats[i] = ident[i]
   }
-  set_thin_instances(tight, mats, 1)
+  try! set_thin_instances(tight, mats, 1)
   set_thin_instance_colors(tight, [1.0, 1.0, 1.0, 1.0])
   assert_true(ensure_thin_instance_gpu(tight) is Some(_))
   let no_color = s6_tri_mesh(engine)
-  set_thin_instances(no_color, mats, 1)
+  try! set_thin_instances(no_color, mats, 1)
   assert_true(ensure_thin_instance_gpu(no_color) is Some(_))
 }
 

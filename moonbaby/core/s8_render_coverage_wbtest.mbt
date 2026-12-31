@@ -113,13 +113,13 @@ test "coverage: PBR/Standard skeleton+morph draws and shadow casters" {
   )
   add_to_scene(scene, SceneEntity::Mesh(std_mesh))
   casters.push(std_mesh)
-  // Skeleton+morph present but thin instance suppresses feature flags.
+  // Morph remains supported with thin instances; live skeleton combinations
+  // are rejected at the mutation boundary and tested separately.
   let thin_mesh = create_box(engine)
   thin_mesh.set_name("thin-no-flag")
   thin_mesh.set_material(
     @material.Material::Pbr(@material.create_pbr_material()),
   )
-  adopt_mesh_skeleton(thin_mesh, s8_cov_skeleton(engine, false))
   adopt_mesh_morph_targets(
     thin_mesh,
     create_morph_targets(
@@ -130,7 +130,7 @@ test "coverage: PBR/Standard skeleton+morph draws and shadow casters" {
     ),
   )
   add_to_scene(scene, SceneEntity::Mesh(thin_mesh))
-  set_thin_instances(thin_mesh, FixedArray::make(16, 0.0), 1)
+  try! set_thin_instances(thin_mesh, FixedArray::make(16, 0.0), 1)
   casters.push(thin_mesh)
   set_shadow_task_caster_meshes(sg, casters)
   set_shadow_task_caster_meshes(esm, casters)

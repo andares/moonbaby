@@ -196,7 +196,19 @@ fn begin_scene(
             hud.set("rest", shot.projected(camera, 0.0, -1.19, 0.0))
             hud.set("corner", shot.pixel(0, 0))
             hud.set("hash", shot.hash())
-            hud.set("shadow", "pcf-dir,enabled")
+            match shadow_ref.val {
+              Some(sg) =>
+                hud.set(
+                  "shadow",
+                  "pcf-dir,skeleton=" +
+                  sg.skeleton_shadows_enabled.to_string() +
+                  ",morph=" +
+                  sg.morph_target_shadows_enabled.to_string() +
+                  ",needs=" +
+                  sg.needs_render.to_string(),
+                )
+              None => hud.set("shadow", "pcf-dir,disabled")
+            }
             hud.set("lifecycle", "ready")
           })
           if mode == "pick" {
@@ -245,14 +257,47 @@ fn install_pick_controls(
   skinned_ref : Ref[@core.Mesh?],
 ) -> Unit {
   let picker = @picking.create_gpu_picker(scene)
+  @picking.enable_detailed_picking(picker)
+  hud.set(
+    "info",
+    "mode=pick,deform=skeleton+morph+thin,detailed=" +
+    picker.detailed.to_string(),
+  )
+  let ignore_first = Ref::{ val: false, }
   let do_pick = fn(x : Double, y : Double) {
+    let options : @picking.PickOptions? = if ignore_first.val {
+      match skinned_ref.val {
+        Some(mesh) =>
+          Some(
+            @picking.PickOptions::new(ignore=[@picking.PickIgnore::new(mesh)]),
+          )
+        None => None
+      }
+    } else {
+      None
+    }
     @web.pick_async(
       picker,
       x,
       y,
+      options?,
       on_done=fn(info) {
         match info.picked_mesh {
-          Some(mesh) =>
+          Some(mesh) => {
+            let point = match info.picked_point {
+              Some(p) =>
+                p.x.to_string() + "," + p.y.to_string() + "," + p.z.to_string()
+              None => "none"
+            }
+            let normal = match @picking.get_picked_normal(info) {
+              Some(n) =>
+                n.x.to_string() + "," + n.y.to_string() + "," + n.z.to_string()
+              None => "none"
+            }
+            let uv = match @picking.get_picked_uv(info) {
+              Some(v) => v.x.to_string() + "," + v.y.to_string()
+              None => "none"
+            }
             hud.set(
               "pick",
               "hit=" +
@@ -267,13 +312,23 @@ fn install_pick_controls(
               info.bv.to_string() +
               ",thin=" +
               info.thin_instance_index.to_string() +
+              ",point=" +
+              point +
               ",dist=" +
-              info.distance.to_string(),
+              info.distance.to_string() +
+              ",normal=" +
+              normal +
+              ",uv=" +
+              uv,
             )
+          }
           None => hud.set("pick", "hit=false")
         }
       },
-      on_error=fn(err) { hud.set("pick", "error=" + @core.decode_error(err)) },
+      on_error=fn(err) {
+        hud.set("pick", "error=" + @core.decode_error(err))
+        hud.set("control", "late-callback=" + @core.decode_error(err))
+      },
     )
   }
   js_bind_canvas_click(canvas, fn(x, y) { do_pick(x, y) })
@@ -283,7 +338,7 @@ fn install_pick_controls(
         let out = FixedArray::make(3, 0.0)
         let ok = @core.compute_deformed_position_to_ref(mesh, 0, out)
         hud.set(
-          "lifecycle",
+          "control",
           "deformed=" +
           ok.to_string() +
           ",v0=" +
@@ -303,7 +358,13 @@ fn install_pick_controls(
     }
   })
   @demo.bind_click("demo07-pick-ignore", fn() {
-    hud.set("pick", "ignore toggled")
+    ignore_first.val = !ignore_first.val
+    hud.set("pick", "ignore=" + ignore_first.val.to_string())
+    do_pick(js_canvas_css_center_x(canvas), js_canvas_css_center_y(canvas))
+  })
+  @demo.bind_click("demo07-pick-dispose", fn() {
+    @picking.dispose_picker(picker)
+    do_pick(js_canvas_css_center_x(canvas), js_canvas_css_center_y(canvas))
   })
   let fired = Ref::{ val: false, }
   @core.on_before_render(scene, fn(_delta) {
@@ -318,17 +379,56 @@ fn install_pick_controls(
 fn install_blend_controls(
   manager : @core.AnimationManager,
   groups : Array[@core.AnimationGroup],
+  hud : @demo.Hud,
 ) -> Unit {
-  let _ = manager
   let apply = fn(w : Double) {
     if groups.length() >= 2 {
       try! @core.set_animation_weight(groups[0], w)
       try! @core.set_animation_weight(groups[1], 1.0 - w)
+      hud.set(
+        "control",
+        "weights=" + w.to_string() + "/" + (1.0 - w).to_string(),
+      )
     }
   }
   @demo.bind_slider("demo07-weight-slider", fn(v) { apply(v) })
   @demo.bind_click("demo07-blend-low", fn() { apply(0.25) })
-  @demo.bind_click("demo07-blend-high", fn() { apply(0.75) })
+  @demo.bind_click("demo07-blend-high", fn() {
+    if groups.length() >= 2 {
+      try! @core.cross_fade_animation_groups(manager, groups[0], groups[1], @core.CrossFadeAnimationGroupsOptions::{
+        duration_ms: 250.0,
+        to_weight: Some(0.75),
+      })
+      hud.set("control", "crossfade=0.25->0.75")
+    }
+  })
+  let masked = Ref::{ val: false, }
+  @demo.bind_click("demo07-blend-mask", fn() {
+    if groups.length() > 1 {
+      masked.val = !masked.val
+      groups[1].mask = if masked.val {
+        Some(
+          @core.create_animation_group_mask(
+            names=["Bone1"],
+            mode=@core.AnimationGroupMaskMode::Exclude,
+          ),
+        )
+      } else {
+        None
+      }
+      hud.set("control", "mask=Bone1:" + masked.val.to_string())
+    }
+  })
+  @demo.bind_click("demo07-blend-additive", fn() {
+    if groups.length() > 1 {
+      try! @core.set_animation_additive(groups[1], options=@core.AnimationAdditiveOptions::{
+        reference_time: None,
+        reference_frame: Some(0.0),
+      })
+      @core.play_animation(groups[1])
+      hud.set("control", "additive=BoneMove,reference=0")
+    }
+  })
 }
 
 ///|
@@ -338,8 +438,9 @@ fn setup_property_extra(
   hud : @demo.Hud,
 ) -> Unit {
   let manager = @core.create_animation_manager()
+  @core.enable_property_animation_blending(manager)
   @core.on_before_render(scene, fn(delta) {
-    @core.update_animation_manager(manager, delta)
+    try! @core.update_animation_manager(manager, delta)
   })
   let custom = DemoCustom::{ value: 0.0, id: 9001, }
   let cube = @core.create_box(engine, options=@mesh.BoxOptions::new(size=1.0))
@@ -443,6 +544,62 @@ fn setup_property_extra(
       to_time: Some(1.0),
     },
   )
+  let camera = scene.camera.unwrap()
+  let camera_clip = try! @core.create_property_animation_clip(
+    "property-camera",
+    [
+      @core.PropertyAnimationTrackOptions::{
+        path: "alpha",
+        keys: [
+          @core.AnimationKeyframe::{
+            time: Some(0.0),
+            frame: None,
+            value: @core.AnimationKeyframeValue::Scalar(1.25),
+          },
+          @core.AnimationKeyframe::{
+            time: Some(1.0),
+            frame: None,
+            value: @core.AnimationKeyframeValue::Scalar(1.45),
+          },
+        ],
+        frame_rate: None,
+        interpolation: None,
+        quaternion: None,
+        easing: None,
+      },
+    ],
+  )
+  let _ = try! @core.create_property_animation_group(
+    manager,
+    @core.create_camera_property_animation_target(camera),
+    camera_clip,
+  )
+  let light_clip = try! @core.create_property_animation_clip("property-light", [
+    @core.PropertyAnimationTrackOptions::{
+      path: "intensity",
+      keys: [
+        @core.AnimationKeyframe::{
+          time: Some(0.0),
+          frame: None,
+          value: @core.AnimationKeyframeValue::Scalar(1.0),
+        },
+        @core.AnimationKeyframe::{
+          time: Some(1.0),
+          frame: None,
+          value: @core.AnimationKeyframeValue::Scalar(1.6),
+        },
+      ],
+      frame_rate: None,
+      interpolation: None,
+      quaternion: None,
+      easing: None,
+    },
+  ])
+  let _ = try! @core.create_property_animation_group(
+    manager,
+    @core.create_light_property_animation_target(scene.lights[0]),
+    light_clip,
+  )
   let custom_target = custom_property_target(custom)
   let custom_clip = try! @core.create_property_animation_clip(
     "property-custom",
@@ -475,6 +632,15 @@ fn setup_property_extra(
   @demo.bind_click("demo07-property-seek", fn() {
     @core.go_to_frame(node_group, 30.0)
     hud.set("frame", "seek=30")
+    hud.set("pose", "custom=" + custom.value.to_string())
+  })
+  @demo.bind_click("demo07-property-fade", fn() {
+    try! @core.fade_animation_weight(manager, node_group, @core.FadeAnimationWeightOptions::{
+      to: 0.25,
+      duration_ms: 250.0,
+      from: None,
+    })
+    hud.set("control", "fade=property-weight:0.25")
   })
   @demo.bind_click("demo07-property-curve", fn() {
     let keys : Array[@core.AnimationCurveKey] = [
@@ -500,12 +666,14 @@ fn setup_property_extra(
     let _ = try! @core.set_animation_track_keys(node_group, 0, keys)
     hud.set("frame", "curve=edited")
   })
+  let interp_elapsed = Ref::{ val: 0.0, }
   @demo.bind_click("demo07-property-interp", fn() {
+    interp_elapsed.val = 0.0
     let cancel = @core.run_frame_interpolation(
       scene,
       dt => {
-        let _ = dt
-        custom.value < 9.0
+        interp_elapsed.val += dt
+        interp_elapsed.val < 0.25
       },
       on_done=fn() { hud.set("lifecycle", "interpolation=done") },
       on_error=fn(_e) { hud.set("lifecycle", "interpolation=cancel/error") },
@@ -552,8 +720,28 @@ fn start_mode(
         }
       }
       groups_ref.val = container.animation_groups.copy()
-      for group in container.animation_groups {
-        @core.play_animation(group)
+      // Upstream starts only clip 0; other clips start from their buttons or
+      // the blend manager. Do not autoplay every clip in default/property/pick.
+      if mode == "blend" {
+        for group in container.animation_groups {
+          @core.play_animation(group)
+        }
+      }
+      if mode == "pick" {
+        match morph_ref.val {
+          Some(mesh) => {
+            let first = @math.create_identity_mat4()
+            let second = @math.create_identity_mat4()
+            second[12] = 1.25
+            let matrices = FixedArray::make(32, 0.0)
+            for i in 0..<16 {
+              matrices[i] = first[i]
+              matrices[16 + i] = second[i]
+            }
+            try! @core.set_thin_instances(mesh, matrices, 2)
+          }
+          None => ()
+        }
       }
       match shadow_ref.val {
         Some(sg) => {
@@ -570,11 +758,29 @@ fn start_mode(
           try! @core.add_animation_group(manager, group)
         }
         @core.on_before_render(scene, fn(delta) {
-          @core.update_animation_manager(manager, delta)
+          try! @core.update_animation_manager(manager, delta)
         })
-        install_blend_controls(manager, container.animation_groups)
+        install_blend_controls(manager, container.animation_groups, hud)
       } else {
         install_rig_controls(container.animation_groups)
+      }
+      let seek = @demo.query_param("seek")
+      if seek != "" {
+        let frame = match seek {
+          "0" => 0.0
+          "15" => 15.0
+          "60" => 60.0
+          _ => 30.0
+        }
+        for group in groups_ref.val {
+          @core.go_to_frame(group, frame)
+        }
+        hud.set("frame", "seek=" + seek + ",paused=true")
+      } else if @demo.query_param("freeze") == "1" {
+        for group in groups_ref.val {
+          @core.pause_animation(group)
+        }
+        hud.set("frame", "freeze=1,paused=true")
       }
       let ok = match mode {
         "blend" => "MOONBABY_DEMO07_BLEND_OK"
@@ -587,7 +793,8 @@ fn start_mode(
           "mode=blend,groups=" +
           container.animation_groups.length().to_string() +
           ",mask=additive"
-        "property" => "mode=property,builtin=node+material,custom=DemoCustom"
+        "property" =>
+          "mode=property,builtin=node+camera+light+material,custom=DemoCustom"
         "pick" => "mode=pick,deform=skeleton+morph,detailed=true"
         _ => "mode=default,bones=8,morphs=6,sampler=linear"
       }

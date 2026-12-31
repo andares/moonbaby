@@ -85,7 +85,9 @@ fn start_instancing(
       std_cube.set_material(@material.Material::Standard(std_props))
 
       let count = 4
-      @core.set_thin_instances(pbr_cube, make_instances(count, false), count)
+      @core.set_thin_instances(pbr_cube, make_instances(count, false), count) catch {
+        err => abort(@core.decode_error(err))
+      }
       // PBR alpha 0.8 but alpha_blend false: PBR stays opaque per material.
       @core.set_thin_instance_colors(pbr_cube, colorize(count, 0.0, 0.8))
       let _ = @core.enable_thin_instance_world_bounds(pbr_cube) catch {
@@ -94,7 +96,9 @@ fn start_instancing(
       let _ = @core.enable_thin_instance_dynamic_draw_count(pbr_cube) catch {
         _ => ()
       }
-      @core.set_thin_instances(std_cube, make_instances(count, false), count)
+      @core.set_thin_instances(std_cube, make_instances(count, false), count) catch {
+        err => abort(@core.decode_error(err))
+      }
       // Standard only blends instance alpha when has_vertex_alpha is set.
       @core.set_thin_instance_colors(std_cube, colorize(count, 1.4, 0.55))
       std_cube.set_has_vertex_alpha(true)
@@ -177,9 +181,13 @@ fn start_instancing(
           // removeThinInstance swap-removes matrices and does not compact
           // colors. Rebuild the exact pre-remove slabs instead of appending
           // an unrelated identity matrix with stale colors.
-          @core.set_thin_instances(pbr_cube, pbr_saved_matrices.val, count)
+          @core.set_thin_instances(pbr_cube, pbr_saved_matrices.val, count) catch {
+            err => abort(@core.decode_error(err))
+          }
           @core.set_thin_instance_colors(pbr_cube, pbr_saved_colors.val)
-          @core.set_thin_instances(std_cube, std_saved_matrices.val, count)
+          @core.set_thin_instances(std_cube, std_saved_matrices.val, count) catch {
+            err => abort(@core.decode_error(err))
+          }
           @core.set_thin_instance_colors(std_cube, std_saved_colors.val)
           active_count.val = count
           removed.val = false
