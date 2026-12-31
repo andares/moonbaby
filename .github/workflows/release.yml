@@ -1,0 +1,61 @@
+# Release workflow (written in S9 as release preparation; NOT triggered or
+# verified yet — see docs/release.md). Triggers on a v* tag or manually.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MOONBIT_VERSION: 0.1.20261218
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh \
+            -o /tmp/moonbit-install.sh
+          bash /tmp/moonbit-install.sh "$MOONBIT_VERSION"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Mooncakes credentials
+        env:
+          MOONBIT_CREDENTIALS: ${{ secrets.MOONBIT_CREDENTIALS }}
+        run: |
+          mkdir -p "$HOME/.moon"
+          printf '%s' "$MOONBIT_CREDENTIALS" > "$HOME/.moon/credentials.json"
+          chmod 600 "$HOME/.moon/credentials.json"
+          moon whoami
+      - name: npm credentials
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" \
+            > "$HOME/.npmrc"
+      - name: CI gates
+        run: tools/ci.sh
+      - name: Publish mooncakes (moonkit, then moonbaby)
+        run: |
+          (cd moonkit && moon publish)
+          (cd moonbaby && moon publish)
+      - name: Build and publish npm package
+        run: |
+          tools/build_npm_package.sh
+          (cd _build/npm/moonbaby && npm publish)
+      - name: Publish skill
+        run: |
+          version="$(awk -F'"' '/^version = / { print $2; exit }' \
+            moonbaby/moon.mod)"
+          moonx moonbit-community/skills publish ./skills/moonbaby \
+            --version "$version"

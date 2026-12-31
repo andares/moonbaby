@@ -5,6 +5,43 @@
 
 ## Summary
 
+### 2027-01-01 — S8：动画核心 + skeleton / morph + 形变阴影与拾取（`demo/07-animated-gltf`）（已验收）
+
+- spec：`specs/开始规划第8阶段.md`；证据：`.agents/implementations/2026-12-31_1728_s8-animation-core.md`、`2027-01-01_0247_s8-third-party-review-fixes.md`、`2027-01-01_0356_s8-upstream-goldens-fixtures-and-scratch-closure.md`、`2027-01-01_0457_s8-third-party-review-lifecycle-and-evidence-fixes.md`。
+- 动画核心（`core` 纯层）：glTF sampler（LINEAR/STEP/CUBICSPLINE）、group/controller/manager、强类型 property target + 自定义 binding、weight/fade/crossfade、mask/additive、18 easing、curve inspection/editing、frame interpolation；skeleton/morph runtime、形变阴影 bounds/caster、形变 GPU picking 与 `compute_deformed_position_to_ref`。
+- 端到端：`gltf` 装配 animation/skin/morph + `AssetContainer.animation_groups`；`material` morph/skeleton fragment 与 Standard skeleton opt-in；`web` manager rAF 启停；`demo/07-animated-gltf` 五模式（default/blend/property/pick/std-skel）。
+- 差异与数据：DIV-176–DIV-191（共 184 行登记）；205 `ported` + 153 `partial`；pinned 上游黄金（easing/sampler/resource/controller/mixer/property/curve + WGSL/UBO/动态 bounds/picking）逐值/逐字节消费。
+- 验收：2027-01-01 崔总确认视为验收通过（S4–S8 一并确认）。
+
+### 2026-12-31 — S7：非 CSM 阴影 + GPU picking + 核心生命周期（`demo/06-shadows`）（已验收）
+
+- spec：`specs/继续第7阶段.md`；证据：`.agents/implementations/2026-12-31_0219_s7-shadows-picking-lifecycle.md`、`2026-12-31_0306_s7-third-party-review-fixes.md`。
+- 新纯包 `picking`（1×1 ID/depth/detail targets、24-bit ID、detail barycentric/normal/UV、thin ignore、串行队列、dispose 守卫）；`material` receiver PCF/ESM/omni fragment、caster/soft-transparent Bayer dither；`core` 方向 ESM+blur、方向/聚光/点光六面 PCF 生成器与 task、`register_scene_with_shadow_support`、灯光筛选、Mesh 字符串 id/receive_shadows/pickable/lazy CPU geometry、生命周期入口（`on_scene_dispose`/`unregister_scene`/`rebuild_scene_renderables`/`remove_mesh(es)_from_task`/`wait_for_gpu_idle`/`wait_for_gpu_resource_retirements`）；`web` `pick_async`。
+- `demo/06-shadows` 五模式（ESM/PCF/spot/point/pick）；DIV-143–DIV-175；150 `ported` + 137 `partial`。
+- 备注：本机 SwiftShader 缺 `primitive-index`，detailed picking 真 Chrome 路径按 feature 门控（mock 与 basic 路径已覆盖）。
+- 验收：2027-01-01 视为验收通过。
+
+### 2026-12-30 — S6：glTF / GLB 静态加载 + 常用扩展 + 完整非 culling thin instances（`demo/05-gltf-viewer`）（已验收）
+
+- spec：`specs/开始第6阶段spec.md`；证据：`.agents/implementations/2026-12-30_2013_s6-gltf-thin-instances.md`、`2026-12-30_2044_s6-third-party-review-fixes.md`、`2026-12-30_2110_s6-completion-material-interleave-evidence.md`、`2026-12-30_2230_s6-review-hardening.md`、`2026-12-30_2239_s6-interleave-lazy-destride.md`。
+- 新纯包 `gltf`（GLB/JSON、accessor/sparse/interleave、层级 RH→LH、材质/扩展、灯光/可见性/EXT 实例、`build_gltf_asset`）；`core` `AssetContainer`/共享几何引用计数/submit-fence 退役/完整 thin instances；`material` tangent/flat/UV2/vertex color/unlit/specAA/thin WGSL；`web` `load_gltf`（Url/Bytes/Blob、外部资源、KTX2、ORM 合成）。
+- `demo/05-gltf-viewer`（BoomBox 默认 + `?mode=instancing` + fixture 矩阵）；DIV-125–DIV-138；146 `ported` + 105 `partial`。
+- 验收：2027-01-01 视为验收通过。
+
+### 2026-12-30 — S5：环境 / IBL / 纹理变体与 `demo/04-environment`（已验收）
+
+- spec：`specs/来吧-第5阶段-还是先调研做spec.md`；证据：`.agents/implementations/2026-12-30_0847_s5-ibl-ktx-ktx2-demo-04-environment.md`、`2026-12-30_0937_s5-gpu.md`。
+- 新纯包 `environment`（HDR/RGBE、SH、`.env`、equirect→cube、GGX prefilter、BRDF LUT、RGBD decode）；`texture` 增 `CubeTexture`/`EnvironmentTextures`/prefilter/逐面 mipmap/KTX1/KTX2 上传；`material` 增 IBL fragment、Standard tone mapping/cube reflection；`core` 增 image processing/环境/背景天空盒、optional device features；`web` 增 URL 纹理/cube/KTX/HDR/`.env` loaders 与自托管 KTX2 decoder。
+- `demo/04-environment` 五模式（hdr/env/standard/ktx/lighting）；DIV-100–DIV-124，退役 DIV-064；135 `ported` + 99 `partial`。
+- 验收：2027-01-01 视为验收通过。
+
+### 2026-12-30 — S4：PBR 核心 + WGSL 组合器 + 场景构建收口（`demo/03-pbr-sphere`）（已验收）
+
+- spec：`specs/开始第4阶段的spec.md`；证据：`.agents/implementations/2026-12-30_0631_s4-pbr-composer-and-demo03.md`、`2026-12-30_0658_s4-third-party-review-fixes.md`。
+- 新纯包 `shader`（`compose_shader`、`compute_ubo_layout`、368-byte SceneUniforms、通用黄金）；`material` 增 PBR props/factory/setter/feature、上游 Standard/PBR WGSL 模板与 UBO writers；`core` 增 renderable/material-group/variant/pipeline/bind-group 缓存、显式 material dirty/rebuild、368-byte scene UBO、opaque/transparent 稳定排序、回调式 `register_scene` / `register_frame_graph_context_async`、首帧预编译。
+- `demo/03-pbr-sphere` 材质矩阵 + 综合球 + Standard 地面；DIV-086–DIV-099（退役 DIV-020/035）；130 `ported` + 82 `partial`。
+- 验收：2027-01-01 视为验收通过。
+
 ### 2026-12-30 — S3：几何工厂 + 纹理基础 + Standard 纹理/高光 + 相机/灯光补漏（`demo/02-lit-sphere`）
 
 - spec：`specs/准备第三阶段的规划spec.md`（v1 批准；批注落实：`check_demo.sh` 支持多 demo、README 写 demo 用法、键盘控制延后）；证据：`.agents/implementations/2026-12-30_0427_s3-geometry-texture-standard-material-and-camera-light-follo.md`。

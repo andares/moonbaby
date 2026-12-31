@@ -2,7 +2,7 @@
 # Checks one or more demos in headless Chrome (WebGPU on SwiftShader) via the
 # DevTools protocol.
 #
-#   tools/check_demo.sh                 # every registered demo (01..07 all modes)
+#   tools/check_demo.sh                 # every registered demo (01..08 all modes)
 #   tools/check_demo.sh 01-clear        # one demo
 #   tools/check_demo.sh 04-environment  # all 04-environment modes
 #   tools/check_demo.sh 05-gltf-viewer  # default + instancing modes
@@ -54,7 +54,7 @@ fi
 
 demos=("$@")
 if [ "${#demos[@]}" -eq 0 ]; then
-  demos=(01-clear 02-lit-sphere 03-pbr-sphere 04-environment 05-gltf-viewer 06-shadows 07-animated-gltf)
+  demos=(01-clear 02-lit-sphere 03-pbr-sphere 04-environment 05-gltf-viewer 06-shadows 07-animated-gltf 08-embed)
 fi
 
 export CHECK_DEMO_SITE_DIR="$site" CHECK_DEMO_CHROME_BIN="$chrome" CHECK_DEMO_SCREENSHOT="${DEMO_SCREENSHOT:-}"
@@ -93,6 +93,7 @@ const DEMOS = {
   '05-gltf-viewer': { prefix: 'demo05', ok: 'MOONBABY_DEMO05_OK' },
   '06-shadows': { prefix: 'demo06', ok: 'MOONBABY_DEMO06_OK' },
   '07-animated-gltf': { prefix: 'demo07', ok: 'MOONBABY_DEMO07_OK' },
+  '08-embed': { prefix: 'demo08', ok: 'MOONBABY_DEMO08_OK' },
 };
 
 // `?probe=1` is the test-only screenshot probe: it makes a demo read back a
@@ -213,7 +214,7 @@ async function main() {
       cases.push(...DEMO07_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
     } else {
       const c = DEMOS[name];
-      cases.push({ label: name, sub: '', urlPath: `/${name}/?probe=1`, prefix: c.prefix, ok: c.ok, kind: name, shot: true, netStrict: false });
+      cases.push({ label: name, sub: '', urlPath: `/${name}/?probe=1`, prefix: c.prefix, ok: c.ok, kind: name, shot: true, netStrict: name === '08-embed' });
     }
   }
 
@@ -438,6 +439,31 @@ async function main() {
     }
 
     console.log(`check_demo: ${cfg.label} initial render OK (pixel=${state.pixel}, corner=${state.corner}, sky=${state.sky})`);
+
+    if (cfg.kind === '08-embed') {
+      let cur = state;
+      let elementOk = false;
+      for (let i = 0; i < 100; i++) {
+        const elementStatus = await evalText(`(() => { const el = document.getElementById('demo08-element-status'); return el ? el.textContent : ''; })()`);
+        if (String(elementStatus).includes('_FAIL')) await fail(`${cfg.label}: element ${elementStatus}`);
+        if (String(elementStatus).trim() === 'MOONBABY_DEMO08_ELEMENT_OK') { elementOk = true; break; }
+        await sleep(100);
+      }
+      if (!elementOk) await fail(`${cfg.label}: <moonbaby-scene> did not mount`);
+      if (!/^[0-9a-f]{8}$/.test(String(state.hash || ''))) await fail(`${cfg.label}: invalid hash (${state.hash})`);
+      const centerStr = await evalText(`(() => { const c = document.getElementById('gpu'); const r = c.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }); })()`);
+      const center = JSON.parse(centerStr);
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: center.x, y: center.y, button: 'left', clickCount: 1, buttons: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: center.x, y: center.y, button: 'left', clickCount: 1, buttons: 0 });
+      let picked = false;
+      for (let i = 0; i < 100; i++) {
+        cur = await readDom();
+        if (String(cur.pick || '').includes('hit=true')) { picked = true; break; }
+        await sleep(100);
+      }
+      if (!picked) await fail(`${cfg.label}: onPick did not report a hit (${cur.pick})`);
+      console.log(`check_demo: ${cfg.label} <moonbaby-scene> + mount() + onPick OK (${cur.pick})`);
+    }
 
     if (cfg.kind === 'animation' && cfg.sub === 'pick') {
       let cur = state;
@@ -927,6 +953,20 @@ async function main() {
       }
       if (!changed) await fail(`${cfg.label}: frame hash did not change after orbit drag (still ${hashBefore})`);
 
+      if (cfg.kind === '08-embed') {
+        await evalText(`(() => { document.getElementById('demo08-dispose').click(); return 'clicked'; })()`);
+        let lifecycle = '';
+        for (let i = 0; i < 50; i++) {
+          lifecycle = await evalText(`(() => { const el = document.getElementById('demo08-lifecycle'); return el ? el.textContent : ''; })()`);
+          if (lifecycle.includes('disposed=true')) break;
+          await sleep(100);
+        }
+        if (!lifecycle.includes('disposed=true')) await fail(`${cfg.label}: dispose button did not dispose the app`);
+        await sleep(400);
+        const errors = consoleErrors.filter((s) => s.startsWith('[exception]') || s.startsWith('[error]'));
+        if (errors.length) await fail(`${cfg.label}: console errors after dispose: ${errors.slice(0, 3).join(' | ')}`);
+        console.log(`check_demo: ${cfg.label} dispose() clean (console errors=${errors.length})`);
+      }
     }
 
   }

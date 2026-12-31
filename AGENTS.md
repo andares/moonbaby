@@ -9,7 +9,7 @@
 
 ## What this is
 
-`moonbaby` 是把 Babylon Lite（`@babylonjs/lite@1.48.0`，Apache-2.0）优雅的 WebGPU 使用体验带到 MoonBit 的库：原生重写（非绑定），对外 API 严格机械映射上游（snake_case），零 npm 运行时依赖。模块：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 规划 `moonbaby` + `@andares/moonkit`。
+`moonbaby` 是把 Babylon Lite（`@babylonjs/lite@1.48.0`，Apache-2.0）优雅的 WebGPU 使用体验带到 MoonBit 的库：原生重写（非绑定），对外 API 严格机械映射上游（snake_case），零 npm 运行时依赖。模块：mooncakes `andares/moonbaby` + `andares/moonkit`；npm `moonbaby`（facade 产物；不单独发 moonkit；发布前准备已备，尚未发布）。
 
 当前进度 **S8 实现完成（自动验证通过，待人工验收）**（S0–S3 已验收；S4–S8 待人工验收）：S1 `math/`、`gpu/`、`gpu/js`、`gpu/mock`；S2 `mesh/`、`material/`、`core/`、`web/` 与 `demo/01-clear`；S3 `texture/`、ground/plane/torus、Standard 纹理/高光与 `demo/02-lit-sphere`；S4 `shader/`、PBR 核心与 `demo/03-pbr-sphere`；S5 `environment/`、IBL/`.env`/KTX2、`core` 图像处理与背景、`web` loaders 与 `demo/04-environment`；S6 新增纯包 `moonbaby/gltf`（GLB/JSON、accessor/sparse/interleave、层级矩阵、PBR+常用扩展材质/灯光/可见性/EXT 实例装配）、`core` `AssetContainer`/raw-matrix node/共享几何引用计数/submit-fence GPU 退役/完整 thin instances（direct+indirect、颜色、world bounds）、`material` tangent/flat normal/UV2/vertex color/unlit/specAA/thin WGSL 与 UBO、`web` `load_gltf`（Url/Bytes/Blob、外部 buffer/图片、KTX2、ORM Canvas2D 合批、回调与错误包装）及 `demo/05-gltf-viewer`。S7 新增纯包 `moonbaby/picking`（basic/detailed GPU picking、filter/ignore、thin interleave、串行队列、dispose 守卫）、`core` 非 CSM 阴影（方向 ESM+blur、方向/聚光 PCF、点光六面 PCF）、四类 LightBase 筛选与逐 mesh 灯光选择、Mesh 字符串 id/receive_shadows/pickable/lazy CPU geometry、生命周期入口（on_scene_dispose/unregister_scene/rebuild_scene_renderables/remove_mesh(es)_from_task/wait_for_gpu_idle/wait_for_gpu_resource_retirements）及 `demo/06-shadows`（ESM/PCF/spot/point/pick 五模式）。S8 新增纯层 animation 求值/group/manager/property 强类型 target/混合与曲线编辑/frame interpolation/controller、skeleton/morph runtime 与 Standard/PBR 形变 shader、形变阴影与 picking、glTF animation/skin/morph 装配及 `demo/07-animated-gltf`（default/blend/property/pick/std-skel 五模式，`tools/check_demo.sh` 默认跑 01–07 全模式）。API 覆盖：`docs/parity.md` 由 `tools/parity.mbtx` 生成（S8 差异 DIV-176–DIV-191，共 184 行登记，205 `ported` + 153 `partial`）。方案：`docs/plan.md` + `docs/plan-v2.md`；S4–S8 待人工验收后再写入 FINISHED；下一步 S9 见 `specs/PLAN.md`。
 
@@ -23,7 +23,7 @@
 6. **三张清单必维护**：`docs/parity.md`（`tools/parity.mbtx` 生成，不手改）、`docs/toolkit.md`、`docs/demos.md`；新接口/工具包/demo 在同一改动里更新；阶段结束未更新 = 阶段未完成。
 7. **工具库集群**：先查 `moonbitlang/core` / `x` / `async` / `moonbitstack`，没有再自建；新工具进 `moonkit/`（`andares/moonkit`，绝不依赖 `andares/moonbaby`）；禁止在引擎包内重复手搓。
 8. 实测约束（2026-12-29，`docs/plan.md` 附录 A #2）：`wasm-gc` 不支持 `extern "js"`（E4156），浏览器 WebGPU 只能走 JS 后端（含 `extern "js"` 的包声明 `supported_targets = "js"`）。
-9. **命名**：mooncakes `andares/moonbaby` + `andares/moonkit`；npm `moonbaby` + `@andares/moonkit`（unscoped `moonkit` 已被占）；npm 自动发版延后（崔总已有 GitHub CI/CD 经验）。
+9. **命名**：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 只发 `moonbaby`（unscoped；`moonkit` 不发 npm——facade 产物已含 `moonkit/js`；`@andares/moonkit` 已退役）。**S9 只做发布前配置/准备，禁止真实发布（含 `--dry-run`）；发版 workflow 已写（`.github/workflows/release.yml`）但不触发；实际发版由崔总指导（见 `docs/release.md`）。**
 10. **多后端预留 / backend-agnostic by default**（崔总 2026-12-29）：为多渲染后端预留（`gpu` 契约 + 可替换后端；浏览器走 `gpu/js`，未来 Vulkan/Metal/D3D12 走 `gpu/native`）。除后端实现包及边界层（`gpu/js`、`gpu/native`、`web`/`facade` 的 JS 边界）外，代码不得依赖限定后端/平台的 API 或类型——`window`、`document`、`navigator.gpu`、`Promise`/`JsPromise`、`@js.JsValue`、`extern "js"`、`#external`、DOM 对象。纯层（`math`、`gpu` 契约、`gpu/mock` 及后续 `shader`/`texture`/`material`/`core` 等）只用纯 MoonBit 与契约类型，平台能力由调用方显式注入；门：`tools/check_pure_layers.sh`。
 11. **上游差异必须登记**（崔总 2026-12-30）：任何与上游在**公开 API 形状**或**调用逻辑**（顺序、前置条件、副作用、资源生命周期、错误行为）上明显不一致的地方，实现前必须先在 `docs/divergences.md` 登记一行（固定列 + 稳定 `DIV-xxx` 编号，一行一个上游符号）；同一改动里同步 `tools/parity-evidence.txt` 并重新生成 `docs/parity.md`（已实现且有 DIV 行的符号是 `partial`）。内部文件/包组织与内部实现不登记（硬规则 5）。门：`tools/parity.mbtx` 对该表做 fail-closed 校验。
 
@@ -42,8 +42,12 @@ moon test --target js --deny-warn            # 单元测试 + doc tests
 moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/mock moonbaby/mesh moonbaby/shader moonbaby/material moonbaby/texture moonbaby/core moonbaby/environment moonbaby/gltf moonbaby/picking   # 纯层测试
 tools/check_pure_layers.sh                   # 纯层无 JS/DOM 泄漏门
 tools/check_coverage.sh                      # 100% 分支覆盖门（全部库包）
+tools/check_npm_types.sh                     # 手写 npm 声明（facade/npm）tsc 严格类型门
+tools/build_npm_package.sh                   # 产 npm 包目录到 _build/npm/moonbaby（纯本地，不发布）
+tools/check_skill_package.sh                 # skill 发布约束校验（frontmatter/大小/名字/无软链）
+# tools/check_npm_package.sh                 # 发版轮才跑：npm pack + tarball 安装 + Vite build + Chrome
 tools/smoke_chrome.sh                        # 无头 Chrome 冒烟（demo/00-smoke，MOONBABY_SMOKE_OK 51,102,153,255）
-tools/check_demo.sh [demo]                   # 无头 Chrome 验 demo（默认全部：01–07 + 06-shadows/07-animated-gltf 模式；像素 + CDP 交互 + 本地网络门）
+tools/check_demo.sh [demo]                   # 无头 Chrome 验 demo（默认全部：01–08 + 各模式；像素 + CDP 交互 + 本地网络门）
 tools/build_demo_site.sh && python3 -m http.server -d _site 8080   # 预览 demo 站点（/01-clear/ … /04-environment/）
 node tools/gen_environment_fixtures.mjs && node tools/gen_environment_goldens.mjs && tools/check_demo_assets.sh   # S5 合成 fixture/环境黄金复现与固定资产离线校验
 node tools/gen_gltf_fixtures.mjs && node tools/gen_gltf_goldens.mjs && node --test tools/gltf_golden_generator_test.mjs   # S6 glTF fixtures/黄金
@@ -65,7 +69,7 @@ node tools/check_webgpu_surface.mjs                                     # WebGPU
 ```text
 AGENTS.md                  会话入口与索引（本文件）
 README.md                  软链 → moonbaby/README.mbt.md（GitHub 入口）
-moon.work                  工作区 members = ["moonbaby", "moonkit", "demo/support", "demo/00-smoke" … "demo/05-gltf-viewer"]
+moon.work                  工作区 members = ["moonbaby", "moonkit", "demo/support", "demo/00-smoke" … "demo/07-animated-gltf"]（demo/08-embed 是静态页，不在 work 里）
 moonbaby/                  andares/moonbaby：moon.mod、moon.pkg（根包，仅 README doc test）、README、LICENSE/NOTICE/PORTING
 moonbaby/math/             纯 MoonBit math（Vec2/3/4, Mat4, Quat, Color, Aabb, Ray, Spherical/Polar, Observable*）
 moonbaby/gpu/              纯 MoonBit WebGPU 形状契约（句柄/描述符/枚举/flags/错误/能力/后端 trait/Surface）
@@ -79,6 +83,7 @@ moonbaby/material/         纯材质属性与 shader 装配（Material Standard/
 moonbaby/core/             纯层核心渲染闭环（engine/scene/camera/light/Mesh、frame graph、Standard/PBR IBL + tone mapping 管线、背景天空盒、环境/image-processing、S7 阴影生成器/task/生命周期/灯光筛选、S8 动画/形变、错误表）
 moonbaby/picking/          纯层 GPU picking（1×1 ID/depth/detail targets、24-bit ID、barycentric/normal/UV、thin ignore、串行队列）
 moonbaby/web/              js-only DOM 边界（engine/rAF/attach_control、纹理/立方体贴图/HDR/.env URL loaders、KTX2 主线程 decoder 配置与加载）
+moonbaby/facade/           js-only JS/TS 入口（唯一 #export_name("mount")）：FacadePlatform trait + WebPlatform、JS 选项解析、mount 编排、app 方法、Promise 桥；npm/ 手写 .d.ts、element.js、README、types_test.ts
 moonkit/                   andares/moonkit（平级模块）：moon.mod、LICENSE、README.md、js/
 demo/00-smoke/             纯 MoonBit 冒烟页（契约 + gpu/js）
 demo/01-clear/             S2 第一个真实渲染 demo（球+方块光照、4x MSAA、轨道相机；含 README 与 screenshot.png）
@@ -88,18 +93,22 @@ demo/04-environment/       S5 demo（CC0 HDR IBL/天空盒、.env、Standard cub
 demo/05-gltf-viewer/       S6 demo（BoomBox GLB PBR 查看器 + 手动/EXT thin instances 交互；`?mode=instancing`）
 demo/06-shadows/           S7 demo（方向 ESM/PCF、聚光/点光 PCF、软透明 caster、override、GPU picking 与生命周期；`?mode=pcf|spot|point|pick`）
 demo/07-animated-gltf/     S8 demo（动画 glTF、骨架/形变、动态阴影与 picking、Standard skeleton 晚启用；`?mode=blend|property|pick|std-skel`）
+demo/08-embed/             S9 demo（静态页 main.js 直接用构建好的 npm 包 dist/：mount() 场景 + <moonbaby-scene>；vite-example/ 只写待发版轮）
 demo/support/              demo 公共支撑模块 andares/moonbaby-demo-support（`@demo`）：DOM/HUD/截图探针/哈希/投影；不是 demo 页面（无 index.html）
 moonbaby/gltf/             纯层 glTF/GLB 解析、accessor/几何/材质/AssetContainer 装配（js+wasm-gc）
 demo/assets/               S5/S6 随仓离线资产（CC0 HDR、CC0 BoomBox、确定性合成 fixture 与固定哈希自托管 ktx2decoder 9.32.1 及 LICENSE/NOTICE）
-docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / divergences.md / research-render-backends.md
+docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / divergences.md / release.md / research-render-backends.md
+scripts/install-skills.sh  组合安装 moonbaby skill + 配套 babylite skill（注册表无依赖机制）
 skills/moonbaby/SKILL.md   moonbaby skill（babylite skill 的配套）
 tools/                     ci / check_coverage / check_pure_layers / smoke_chrome / check_demo / build_demo_site / fetch_upstream / gen_shader_goldens / shader_golden_generator_test /
                            fetch_webgpu_types / fetch_typescript(dev-only) / parity.mbtx / parity-evidence.txt / gen_gpu_binding /
                            webgpu_schema / webgpu_codegen / webgpu_contract_map / webgpu_generator_test / mbti / check_webgpu_surface /
-                           gen_error_messages.mjs / error_messages_generator_test.mjs
+                           gen_error_messages.mjs / error_messages_generator_test.mjs / parity-scope.txt /
+                           check_npm_types.sh / build_npm_package.sh / check_npm_package.sh / check_skill_package.sh
 specs/                     PLAN.md + S0 / S1（含收口与 gpu-contract）/ S2 spec
 .agents/                   框架材料：memory/（含必读 MBTDEV.md）、uat/、implementations/、framework/
 .github/workflows/ci.yml   CI 门（跑 tools/ci.sh）
+.github/workflows/release.yml  发版 workflow（tag v* / 手动触发；S9 只写不触发）
 ```
 
 - **模块平级**：`moonbaby/` 与 `moonkit/` 平级（仓库根不是模块）。原因（实测 2026-12-29）：`.moonignore` 按目录树继承，嵌套会让 moonkit 归档为空或主库混入 moonkit 文件。
@@ -147,7 +156,8 @@ specs/                     PLAN.md + S0 / S1（含收口与 gpu-contract）/ S2 
 | 上游错误文案表 | `tools/gen_error_messages.mjs` | 重跑生成器 → `moonbaby/core/generated_error_messages.mbt`（不手改）；`node --test tools/error_messages_generator_test.mjs`（已串入 `tools/ci.sh`） |
 | gpu 契约/后端操作 | `gpu/`、`gpu/js`、`gpu/mock`（三角色同改）；映射规则改 `tools/webgpu_contract_map.mjs` | 纯层门 + 三包 100% 覆盖；生成器重跑（4 个生成文件）+ 生成器测试 + `tools/check_webgpu_surface.mjs` 签名门 |
 | 新增 `moonkit` 工具包 | `moonkit/<pkg>/` | `docs/toolkit.md` + 100% 覆盖 + 先查 core/x/async/moonbitstack |
-| 新增 demo | `demo/<nn-name>/`（嵌套模块 + `moon.work` 成员） | `docs/demos.md` 行（`tools/build_demo_site.sh` 自动收录） |
+| 新增 demo | `demo/<nn-name>/`（嵌套模块 + `moon.work` 成员；静态页如 `demo/08-embed` 只需 `index.html`） | `docs/demos.md` 行（`tools/build_demo_site.sh` 自动收录，`index.html` 为准） |
+| facade / npm 包 / Web Component | `moonbaby/facade/`、`tools/build_npm_package.sh`、`tools/check_npm_types.sh`、`tools/check_npm_package.sh` | README 英中、`docs/release.md`、`demo/08-embed`、`docs/demos.md`、`PORTING.md`、`skills/moonbaby/SKILL.md` |
 | 工具/门 | `tools/` · `.github/workflows/ci.yml` | `tools/ci.sh` 串起来；README 英中开发命令同步 |
 | 后端边界规则 | 硬规则 10、`tools/check_pure_layers.sh` | 新纯层包加入 `pure_packages` |
 | README 目的句/广告/状态 | `moonbaby/README.mbt.md` + `README.zh-CN.md` | 两份一致；根 `README.md` 是软链 |

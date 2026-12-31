@@ -34,11 +34,35 @@ let divergence_types : Array[String] = [
 ]
 
 ///|
-let deferred_marker : String = "deferred:S3+"
+let scope_file : String = "tools/parity-scope.txt"
+
+///|
+let scope_categories : Array[String] = [
+  "core-subset-gap",
+  "adjacent-not-started",
+  "out-of-scope",
+]
+
+///|
+let scope_status_prefix : String = "out-of-0.1.0:"
 
 ///|
 suberror DivergenceError {
   Invalid(String)
+}
+
+///|
+suberror ScopeError {
+  InvalidScope(String)
+}
+
+///|
+/// One row of `tools/parity-scope.txt`: exact upstream symbol or `Prefix*` →
+/// 0.1.0 scope category plus a short reason tag.
+struct ScopeRule {
+  match_ : String
+  category : String
+  reason : String
 }
 
 ///|
@@ -53,6 +77,127 @@ struct Divergence {
   reason : String
   plan : String
   evidence : String
+}
+
+///|
+fn is_scope_char(c : Char) -> Bool {
+  c.is_ascii_alphabetic() || c.is_ascii_digit() || c == '_' || c == '*'
+}
+
+///|
+/// Parses `tools/parity-scope.txt` fail-closed: every line must be
+/// `<match>|<category>|<reason>`, the category must be a known one, the match
+/// must be an identifier or `Prefix*`, and no match may repeat.
+fn parse_scope(text : String) -> Array[ScopeRule] raise ScopeError {
+  let rules : Array[ScopeRule] = []
+  let seen : Map[String, Bool] = Map([])
+  let mut line_no = 0
+  for raw_line in text.split("\n") {
+    line_no += 1
+    let line = raw_line.to_owned().trim().to_owned()
+    if line == "" || line.has_prefix("#") {
+      continue
+    }
+    let parts : Array[String] = []
+    for p in line.split("|") {
+      parts.push(p.to_owned())
+    }
+    if parts.length() != 3 {
+      raise ScopeError::InvalidScope(
+        "line " + line_no.to_string() + ": expected <match>|<category>|<reason>",
+      )
+    }
+    let match_ = parts[0].trim().to_owned()
+    let category = parts[1].trim().to_owned()
+    let reason = parts[2].trim().to_owned()
+    if match_ == "" || category == "" || reason == "" {
+      raise ScopeError::InvalidScope(
+        "line " + line_no.to_string() + ": empty column",
+      )
+    }
+    for c in match_.to_array() {
+      if !is_scope_char(c) {
+        raise ScopeError::InvalidScope(
+          "line " + line_no.to_string() + ": bad match " + match_,
+        )
+      }
+    }
+    let is_prefix = match_.has_suffix("*")
+    if match_ == "*" || (is_prefix && match_.to_array().length() < 4) {
+      raise ScopeError::InvalidScope(
+        "line " + line_no.to_string() + ": bad match " + match_,
+      )
+    }
+    match seen.get(match_) {
+      Some(_) =>
+        raise ScopeError::InvalidScope(
+          "line " + line_no.to_string() + ": duplicate match " + match_,
+        )
+      None => seen.set(match_, true)
+    }
+    if !has_text(scope_categories, category) {
+      raise ScopeError::InvalidScope(
+        "line " + line_no.to_string() + ": unknown category " + category,
+      )
+    }
+    rules.push({ match_, category, reason })
+  }
+  rules
+}
+
+///|
+/// Exact match first, otherwise the longest matching `Prefix*` rule.
+fn scope_category(rules : Array[ScopeRule], name : String) -> String? {
+  for rule in rules {
+    if rule.match_ == name {
+      return Some(rule.category)
+    }
+  }
+  let mut best : ScopeRule? = None
+  let mut best_len = 0
+  for rule in rules {
+    if rule.match_.has_suffix("*") {
+      let prefix = rule.match_.strip_suffix("*").unwrap().to_owned()
+      if name.has_prefix(prefix) && prefix.length() > best_len {
+        best = Some(rule)
+        best_len = prefix.length()
+      }
+    }
+  }
+  match best {
+    Some(rule) => Some(rule.category)
+    None => None
+  }
+}
+
+///|
+/// Resolves a deferred upstream symbol to its `out-of-0.1.0:<category>` status.
+/// Fails closed: an unclassified deferred symbol turns the generator red.
+fn deferred_status(rules : Array[ScopeRule], name : String) -> String raise ScopeError {
+  match scope_category(rules, name) {
+    Some(category) => scope_status_prefix + category
+    None =>
+      raise ScopeError::InvalidScope(
+        "no classification for deferred symbol " + name,
+      )
+  }
+}
+
+///|
+/// `deferred_status` with the registry path attached to the abort message.
+fn classify_deferred(rules : Array[ScopeRule], name : String) -> String {
+  deferred_status(rules, name) catch {
+    ScopeError::InvalidScope(msg) => abort(scope_file + ": " + msg)
+  }
+}
+
+///|
+fn bump_scope_count(counts : Map[String, Int32], status : String) -> Unit {
+  for category in scope_categories {
+    if status == scope_status_prefix + category {
+      counts.set(category, counts.get(category).unwrap_or(0) + 1)
+    }
+  }
 }
 
 ///|
@@ -596,12 +741,21 @@ async fn main {
     }
   }
 
+  let scope_text = @fs.read_text(scope_file)
+  let scope_rules = parse_scope(scope_text) catch {
+    ScopeError::InvalidScope(msg) => abort(scope_file + ": " + msg)
+  }
+
   let rows : Array[String] = []
   let kind_counts : Map[String, Int32] = Map([])
   let mut total = 0
   let mut ported = 0
   let mut partial = 0
   let mut deferred = 0
+  let scope_counts : Map[String, Int32] = Map([])
+  for category in scope_categories {
+    scope_counts.set(category, 0)
+  }
 
   for line in decls_text.split("\n") {
     if parse_decl(line.to_owned()) is Some((kind, name)) {
@@ -661,9 +815,11 @@ async fn main {
             }
           } else {
             deferred += 1
+            let status = classify_deferred(scope_rules, name)
+            bump_scope_count(scope_counts, status)
             (
               "@" + found.pkg + "." + found.symbol,
-              deferred_marker,
+              status,
               found.pkg,
               match div_ref {
                 Some(r) => r
@@ -674,9 +830,11 @@ async fn main {
         }
         None => {
           deferred += 1
+          let status = classify_deferred(scope_rules, name)
+          bump_scope_count(scope_counts, status)
           (
             "—",
-            deferred_marker,
+            status,
             "—",
             match div_ref {
               Some(r) => r
@@ -708,7 +866,7 @@ async fn main {
   out += "> Generated by `tools/parity.mbtx` from the pinned upstream `@babylonjs/lite@" +
     upstream_version +
     "` `index.d.ts` × moonbaby `pkg.generated.mbti`. Do not edit by hand; run `moon run --target native tools/parity.mbtx`.\n"
-  out += "> Status legend: `ported` / `partial` / `skipped` / `deferred:S<n>[+]`.\n"
+  out += "> Status legend: `ported` / `partial` / `skipped` / `out-of-0.1.0:<category>` (0.1.0 scope registry: `tools/parity-scope.txt`).\n"
   out += "> Name-only matches are discovery candidates, not `ported`; `ported` requires a row in `tools/parity-evidence.txt` (signature check + test evidence).\n"
   out += "> `partial` = implemented (evidence row) **and** registered in `docs/divergences.md`; the Evidence column then carries `docs/divergences.md#DIV-xxx`.\n\n"
   out += "Upstream: `@babylonjs/lite@" +
@@ -726,7 +884,16 @@ async fn main {
   out += "| ported | " + ported.to_string() + " |\n"
   out += "| partial | " + partial.to_string() + " |\n"
   out += "| skipped | 0 |\n"
-  out += "| deferred | " + deferred.to_string() + " |\n\n"
+  out += "| deferred (total) | " + deferred.to_string() + " |\n\n"
+  out += "| out-of-0.1.0 scope | Count |\n| --- | ---: |\n"
+  for category in scope_categories {
+    out += "| " +
+      category +
+      " | " +
+      scope_counts.get(category).unwrap_or(0).to_string() +
+      " |\n"
+  }
+  out += "\n"
   out += "Divergences registered: " +
     divergences.length().to_string() +
     " (`docs/divergences.md`)\n\n"
@@ -754,7 +921,7 @@ async fn main {
     partial.to_string() +
     " partial, " +
     deferred.to_string() +
-    " deferred)",
+    " out-of-0.1.0)",
   )
 }
 
@@ -996,4 +1163,81 @@ test "record_public_fn keeps Type::method out of top-level function candidates" 
   assert_true(fns.get("set_parent") is None)
   record_public_fn(fns, "andares/moonbaby/core", "set_parent")
   assert_true(fns.get("set_parent") is Some(_))
+}
+
+///|
+fn scope_error(text : String) -> String? {
+  try {
+    let _ = parse_scope(text)
+    None
+  } catch {
+    ScopeError::InvalidScope(msg) => Some(msg)
+  }
+}
+
+///|
+test "parse_scope reads exact and prefix rules, skipping comments" {
+  let rules = parse_scope(
+    "# comment\n\nsetPbrSheen|core-subset-gap|material\nSprite*|out-of-scope|sprite\n",
+  )
+  assert_eq(rules.length(), 2)
+  assert_eq(rules[0].match_, "setPbrSheen")
+  assert_eq(rules[0].category, "core-subset-gap")
+  assert_eq(rules[0].reason, "material")
+  assert_eq(rules[1].match_, "Sprite*")
+}
+
+///|
+test "parse_scope rejects malformed rules" {
+  assert_true(scope_error("setPbrSheen|core-subset-gap\n") is Some(_))
+  assert_true(scope_error("setPbrSheen|core-subset-gap|\n") is Some(_))
+  assert_true(scope_error("setPbrSheen|unknown-dir|material\n") is Some(_))
+  assert_true(scope_error("set-Pbr|core-subset-gap|material\n") is Some(_))
+  assert_true(scope_error("*|core-subset-gap|material\n") is Some(_))
+  assert_true(scope_error("Ab*|core-subset-gap|material\n") is Some(_))
+  assert_true(
+    scope_error(
+      "setPbrSheen|core-subset-gap|material\nsetPbrSheen|out-of-scope|material\n",
+    )
+    is Some(_),
+  )
+}
+
+///|
+test "scope_category prefers exact matches and the longest prefix" {
+  let rules = parse_scope(
+    "Sprite*|out-of-scope|sprite\nSpriteAnimation*|adjacent-not-started|animation\nSpriteAnimationManager|core-subset-gap|animation\n",
+  )
+  assert_eq(scope_category(rules, "SpriteAtlas"), Some("out-of-scope"))
+  assert_eq(
+    scope_category(rules, "SpriteAnimationFrame"),
+    Some("adjacent-not-started"),
+  )
+  assert_eq(
+    scope_category(rules, "SpriteAnimationManager"),
+    Some("core-subset-gap"),
+  )
+  assert_eq(scope_category(rules, "ComputeShader"), None)
+}
+
+///|
+test "deferred_status builds the out-of-0.1.0 status and fails closed" {
+  let rules = parse_scope("Sprite*|out-of-scope|sprite\n")
+  assert_eq(deferred_status(rules, "SpriteAtlas"), "out-of-0.1.0:out-of-scope")
+  let failed = try {
+    let _ = deferred_status(rules, "ComputeShader")
+    false
+  } catch {
+    ScopeError::InvalidScope(msg) => msg.contains("ComputeShader")
+  }
+  assert_true(failed)
+  let counts : Map[String, Int32] = Map([])
+  for c in scope_categories {
+    counts.set(c, 0)
+  }
+  bump_scope_count(counts, "out-of-0.1.0:out-of-scope")
+  bump_scope_count(counts, "out-of-0.1.0:out-of-scope")
+  bump_scope_count(counts, "unknown")
+  assert_eq(counts.get("out-of-scope"), Some(2))
+  assert_eq(counts.get("core-subset-gap"), Some(0))
 }

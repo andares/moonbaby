@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moonbaby · 08-embed</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; background: #0b0e1a; color: #f4f1ea; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
+  .wrap { display: grid; grid-template-columns: 1fr 320px; grid-template-rows: 1fr 210px; gap: 12px; padding: 12px; height: 100%; }
+  #gpu { grid-column: 1; grid-row: 1 / span 2; display: block; width: 100%; height: 100%; border-radius: 10px; background: #12162a; touch-action: none; cursor: grab; }
+  #gpu:active { cursor: grabbing; }
+  .panel { grid-column: 2; grid-row: 1; overflow: auto; padding: 14px 16px; border-radius: 10px; background: rgba(18, 22, 42, 0.9); border: 1px solid rgba(255, 255, 255, 0.08); }
+  .panel h1 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+  .panel p { margin: 0 0 10px; color: #b8becb; font-size: 12.5px; }
+  .panel dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+  .panel dt { color: #8b93a5; }
+  .panel dd { margin: 0; overflow-wrap: anywhere; }
+  .panel button { margin-top: 10px; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16); background: #1b2140; color: #f4f1ea; cursor: pointer; font: inherit; font-size: 12px; }
+  .panel button:hover { background: #2a3157; }
+  moonbaby-scene { grid-column: 2; grid-row: 2; display: block; width: 100%; height: 100%; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.08); background: #141a2c; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <canvas id="gpu"></canvas>
+  <div class="panel">
+    <h1>moonbaby · 08-embed</h1>
+    <p>npm ESM <code>mount()</code> on the left, <code>&lt;moonbaby-scene&gt;</code> Web Component below right. Drag to orbit the main scene, click to run a GPU pick.</p>
+    <dl>
+      <dt>status</dt><dd id="demo08-status">MOONBABY_DEMO08_PENDING</dd>
+      <dt>element</dt><dd id="demo08-element-status">MOONBABY_DEMO08_ELEMENT_PENDING</dd>
+      <dt>pixel</dt><dd id="demo08-pixel">—</dd>
+      <dt>corner</dt><dd id="demo08-corner">—</dd>
+      <dt>hash</dt><dd id="demo08-hash">—</dd>
+      <dt>pick</dt><dd id="demo08-pick">pick=none</dd>
+      <dt>lifecycle</dt><dd id="demo08-lifecycle">disposed=false</dd>
+      <dt>info</dt><dd id="demo08-info">—</dd>
+    </dl>
+    <button id="demo08-dispose" type="button">Dispose app</button>
+  </div>
+  <moonbaby-scene
+    id="demo08-element"
+    src="/assets/gltf/animation/skin8-interleaved.glb"
+    camera='{"alpha":1.2,"beta":1.1,"radius":3.2}'
+    shadows
+    background="#141a2c"></moonbaby-scene>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

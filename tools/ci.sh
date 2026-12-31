@@ -47,8 +47,8 @@ for mbti in moonkit/*/pkg.generated.mbti; do
   fi
 done
 for d in demo/*/; do
-  [ -f "$d/moon.mod" ] || continue
-  # Shared support modules (demo/support) are not demo pages.
+  # Shared support modules (demo/support) are not demo pages; demo pages are
+  # directories holding an index.html (MoonBit modules or static S9 pages).
   [ -f "$d/index.html" ] || continue
   name="$(basename "$d")"
   if ! grep -Fq "| \`demo/$name\` |" docs/demos.md; then
@@ -91,6 +91,16 @@ git diff --exit-code -- \
   moonbaby/gpu/js/generated_webgpu_descriptors.mbt \
   moonbaby/gpu/js/generated_webgpu_calls.mbt
 
+echo "== npm declarations type-check (hand-written facade .d.ts)"
+tools/check_npm_types.sh
+
+echo "== skill package constraints (skills/moonbaby)"
+tools/check_skill_package.sh
+
+echo "== module archives package cleanly (moon package --list)"
+(cd moonbaby && moon package --list >/dev/null 2>&1) || { echo "moon package --list failed for moonbaby" >&2; exit 1; }
+(cd moonkit && moon package --list >/dev/null 2>&1) || { echo "moon package --list failed for moonkit" >&2; exit 1; }
+
 echo "== WebGPU signature-level contract completeness"
 moon check --deny-warn --target js
 node tools/check_webgpu_surface.mjs
@@ -106,7 +116,7 @@ test -z "$(git ls-files --others --exclude-standard -- demo/assets)"
 echo "== headless Chrome WebGPU smoke"
 tools/smoke_chrome.sh
 
-echo "== headless Chrome demos (01..07 all modes)"
+echo "== headless Chrome demos (01..08 all modes)"
 tools/check_demo.sh
 
 echo "== CI OK"

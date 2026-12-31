@@ -21,22 +21,35 @@ if [ -d "$root/demo/assets" ]; then
 fi
 
 for dir in "$root"/demo/*/; do
-  [ -f "$dir/moon.mod" ] || continue
   # Shared support modules (demo/support) are not demo pages.
   [ -f "$dir/index.html" ] || continue
   name="$(basename "$dir")"
-  modname="$(awk -F'"' '/^name = / { print $2; exit }' "$dir/moon.mod")"
-  bundle="$root/_build/js/debug/build/$modname/main/main.js"
-  if [ ! -f "$bundle" ]; then
-    echo "build_demo_site: missing bundle for $name: $bundle" >&2
-    exit 1
-  fi
   mkdir -p "$out/$name"
-  cp "$bundle" "$out/$name/main.js"
-  if [ -f "$bundle.map" ]; then
-    cp "$bundle.map" "$out/$name/main.js.map"
+  if [ -f "$dir/moon.mod" ]; then
+    modname="$(awk -F'"' '/^name = / { print $2; exit }' "$dir/moon.mod")"
+    bundle="$root/_build/js/debug/build/$modname/main/main.js"
+    if [ ! -f "$bundle" ]; then
+      echo "build_demo_site: missing bundle for $name: $bundle" >&2
+      exit 1
+    fi
+    cp "$bundle" "$out/$name/main.js"
+    if [ -f "$bundle.map" ]; then
+      cp "$bundle.map" "$out/$name/main.js.map"
+    fi
+    cp "$dir/index.html" "$out/$name/index.html"
+  else
+    # Static page (S9 demo/08-embed): hand-written JS that loads the npm
+    # package artifacts built by tools/build_npm_package.sh into dist/.
+    "$root/tools/build_npm_package.sh" "$root/_build/npm/moonbaby" >/dev/null
+    mkdir -p "$out/$name/dist"
+    cp "$root/_build/npm/moonbaby/dist/"* "$out/$name/dist/"
+    cp "$dir/index.html" "$out/$name/index.html"
+    for f in "$dir"*.js; do
+      if [ -f "$f" ]; then
+        cp "$f" "$out/$name/"
+      fi
+    done
   fi
-  cp "$dir/index.html" "$out/$name/index.html"
 done
 
 {

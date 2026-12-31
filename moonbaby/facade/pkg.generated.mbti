@@ -1,0 +1,143 @@
+// Generated file, DON'T EDIT IT
+package "andares/moonbaby/facade"
+
+import {
+  "andares/moonbaby/core",
+  "andares/moonbaby/gpu",
+  "andares/moonbaby/math",
+  "andares/moonbaby/mesh",
+  "andares/moonbaby/picking",
+  "andares/moonbaby/texture",
+  "andares/moonkit/js",
+}
+
+// Values
+pub fn mount(@js.JsValue, @js.JsValue) -> @js.JsValue
+
+pub fn mount_with_platform(@js.JsValue, @js.JsValue, &FacadePlatform) -> @js.JsValue
+
+pub fn parse_camera_spec(@js.JsValue, String) -> CameraSpec raise FacadeError
+
+pub fn parse_css_color(String, String) -> @math.Color4 raise FacadeError
+
+pub fn parse_material_spec(@js.JsValue, String) -> MaterialSpec raise FacadeError
+
+pub fn parse_mount_options(@js.JsValue) -> MountOptions raise FacadeError
+
+pub fn parse_options_result(@js.JsValue) -> Result[MountOptions, String]
+
+// Errors
+pub suberror FacadeError {
+  InvalidOption(String)
+}
+
+// Types and methods
+pub(all) struct AnimationSpec {
+  autoplay : Bool
+  clip : String?
+  looping : Bool?
+}
+
+pub(all) struct CameraSpec {
+  alpha : Double?
+  beta : Double?
+  radius : Double?
+  target : @math.Vec3?
+}
+
+pub(all) enum EnvironmentKind {
+  Hdr
+  EnvFile
+}
+
+pub(all) struct EnvironmentSpec {
+  url : String
+  kind : EnvironmentKind
+}
+
+pub struct FacadeApp {
+  engine : @core.EngineContext
+  scene : @core.SceneContext
+  camera : @core.ArcRotateCamera
+  platform : &FacadePlatform
+  canvas : @js.JsValue
+  groups : Array[@core.AnimationGroup]
+  mut current_clip : Int32
+  manager : @core.AnimationManager?
+  picker : @picking.GpuPicker?
+  detach_control : () -> Unit
+  click_handler : ((@js.JsValue) -> Unit)?
+  mut disposed : Bool
+}
+
+pub(all) struct MaterialSpec {
+  kind : MaterialType
+  base_color : @math.Color4?
+  metallic : Double?
+  roughness : Double?
+  emissive : @math.Color3?
+  alpha : Double?
+}
+
+pub(all) enum MaterialType {
+  Pbr
+  Standard
+}
+
+pub(all) struct MountOptions {
+  model : String?
+  environment : EnvironmentSpec?
+  camera : CameraSpec?
+  shadows : Bool
+  background : @gpu.Color?
+  primitives : Array[PrimitiveSpec]
+  animation : AnimationSpec
+  tone_mapping : ToneMappingSpec?
+  on_pick : @js.JsValue?
+}
+
+pub(all) enum PrimitiveShape {
+  Sphere(@mesh.SphereOptions)
+  Box(@mesh.BoxOptions)
+  Ground(@mesh.GroundOptions)
+  Plane(@mesh.PlaneOptions)
+  Torus(@mesh.TorusOptions)
+}
+
+pub(all) struct PrimitiveSpec {
+  shape : PrimitiveShape
+  position : (Double, Double, Double)?
+  rotation : (Double, Double, Double, Double)?
+  scale : (Double, Double, Double)?
+  material : MaterialSpec?
+}
+
+pub(all) struct ToneMappingSpec {
+  exposure : Double?
+  contrast : Double?
+}
+
+pub struct WebPlatform {
+  unit : Unit
+}
+pub fn WebPlatform::new() -> Self
+pub impl FacadePlatform for WebPlatform
+
+// Type aliases
+
+// Traits
+pub(open) trait FacadePlatform {
+  fn create_engine(Self, @js.JsValue, (@core.EngineContext) -> Unit, (@core.MoonbabyError) -> Unit) -> Unit
+  fn load_gltf(Self, @core.EngineContext, String, (@core.AssetContainer) -> Unit, (@core.MoonbabyError) -> Unit) -> Unit
+  fn load_environment(Self, @core.SceneContext, EnvironmentKind, String, (@texture.EnvironmentTextures) -> Unit, (@core.MoonbabyError) -> Unit) -> Unit
+  fn attach_control(Self, @core.ArcRotateCamera, @js.JsValue, @core.SceneContext) -> () -> Unit
+  fn start_engine(Self, @core.EngineContext) -> Unit
+  fn stop_engine(Self, @core.EngineContext) -> Unit
+  fn resize_engine(Self, @core.EngineContext) -> Unit
+  fn start_animation_manager(Self, @core.AnimationManager) -> Unit raise @core.MoonbabyError
+  fn stop_animation_manager(Self, @core.AnimationManager) -> Unit
+  fn pick_async(Self, @picking.GpuPicker, Double, Double, (@picking.PickingInfo) -> Unit, (@core.MoonbabyError) -> Unit) -> Unit
+  fn add_canvas_click_listener(Self, @js.JsValue, (@js.JsValue) -> Unit) -> Unit
+  fn remove_canvas_click_listener(Self, @js.JsValue, (@js.JsValue) -> Unit) -> Unit
+  fn click_position(Self, @js.JsValue, @js.JsValue) -> (Double, Double)
+}
