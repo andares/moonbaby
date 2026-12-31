@@ -314,6 +314,7 @@ fn create_pbr_template(
   single_light_type : String,
   max_lights : Int32,
   scene_features : Int32,
+  has_morph : Bool,
 ) -> @shader.ShaderTemplate {
   let has = fn(bit : Int32) { (features & bit) != 0 }
   let has_mesh = fn(bit : Int32) { (mesh_features & bit) != 0 }
@@ -472,8 +473,10 @@ fn create_pbr_template(
       ),
     )
   }
+  let pos_var = if has_morph { "morphedPos" } else { "position" }
+  let norm_var = if has_morph { "morphedNorm" } else { "normal" }
   let tangent_part = if has_tangent_normal {
-    pbr_tangent_frame_vertex("normal")
+    pbr_tangent_frame_vertex(norm_var)
   } else {
     ""
   }
@@ -481,7 +484,11 @@ fn create_pbr_template(
     Some(e) => e.vertex_body_extra
     None => ""
   }
-  let vertex_template = "/*SU*/ /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms; /*VH*/ /*VD*/ /*VO*/@vertex fn main( /*VP*/)->VertexOutput{var out:VertexOutput; /*VR*/var finalWorld=mesh.world; /*VW*/let worldPos4=finalWorld*vec4<f32>(position,1.0);out.worldPos=worldPos4.xyz;out.clipPos=scene.viewProjection*worldPos4;out.worldNormal=(finalWorld*vec4<f32>(normalize(normal),0.0)).xyz;" +
+  let vertex_template = "/*SU*/ /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms; /*VH*/ /*VD*/ /*VO*/@vertex fn main( /*VP*/)->VertexOutput{var out:VertexOutput; /*VR*/var finalWorld=mesh.world; /*VW*/let worldPos4=finalWorld*vec4<f32>(" +
+    pos_var +
+    ",1.0);out.worldPos=worldPos4.xyz;out.clipPos=scene.viewProjection*worldPos4;out.worldNormal=(finalWorld*vec4<f32>(normalize(" +
+    norm_var +
+    "),0.0)).xyz;" +
     tangent_part +
     " out.uv=uv;" +
     vertex_body_extra +
@@ -912,10 +919,19 @@ pub fn compose_pbr_shader(
   let sf = scene_features.unwrap_or(0)
   let mf = mesh_features.unwrap_or(0)
   let uv2 = uv2_mask.unwrap_or(0)
+  let has_morph = (mf & MSH_HAS_MORPH_TARGETS) != 0
   let template = create_pbr_template(
-    features, features2, mf, uv2, light_mode, single_light_type, light_cap, sf,
+    features, features2, mf, uv2, light_mode, single_light_type, light_cap, sf, has_morph,
   )
   let fragments : Array[@shader.ShaderFragment] = []
+  if has_morph {
+    fragments.push(create_morph_fragment())
+  }
+  if (mf & MSH_HAS_SKELETON) != 0 && (mf & MSH_HAS_THIN_INSTANCES) == 0 {
+    fragments.push(
+      create_skeleton_fragment((mf & MSH_HAS_SKELETON_8) != 0, false),
+    )
+  }
   if (features & PBR_HAS_EMISSIVE_COLOR) != 0 {
     let emissive_uv = if (features2 & PBR2_HAS_UV_TRANSFORM) != 0 {
       "emissiveUV"

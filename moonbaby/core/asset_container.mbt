@@ -3,6 +3,7 @@
 ///|
 pub(all) struct AssetContainer {
   entities : Array[SceneEntity]
+  animation_groups : Array[AnimationGroup]
 }
 
 ///|

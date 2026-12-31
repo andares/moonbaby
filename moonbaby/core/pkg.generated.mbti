@@ -8,10 +8,19 @@ import {
   "andares/moonbaby/mesh",
   "andares/moonbaby/shader",
   "andares/moonbaby/texture",
+  "moonbitlang/core/json",
   "moonbitlang/core/ref",
 }
 
 // Values
+pub const MORPH_WEIGHTS_HEADER_BYTES : Int32 = 16
+
+pub fn add_animation_group(AnimationManager, AnimationGroup) -> Unit raise MoonbabyError
+
+pub fn add_animation_groups(AnimationManager, Array[AnimationGroup]) -> Unit raise MoonbabyError
+
+pub fn add_animation_task(AnimationManager, AnimationTask) -> Unit raise MoonbabyError
+
 pub fn add_cube_skybox_background(SceneContext, @texture.CubeTexture, Double) -> Unit
 
 pub fn add_engine_disposable(EngineContext, () -> Unit) -> Unit
@@ -32,6 +41,32 @@ pub fn add_thin_instance(Mesh, FixedArray[Double]) -> Int32
 
 pub fn add_to_scene(SceneContext, SceneEntity) -> Unit raise MoonbabyError
 
+pub fn adopt_mesh_morph_targets(Mesh, MorphTargetData) -> Unit
+
+pub fn adopt_mesh_skeleton(Mesh, SkeletonData) -> Unit
+
+pub fn animation_f32(Double) -> Double
+
+pub fn animation_find_keyframe(FixedArray[Double], Double) -> Int32
+
+pub let animation_golden_numbers : Array[AnimationGoldenNumber]
+
+pub let animation_golden_samplers : Array[AnimationGoldenSampler]
+
+pub fn animation_group_mask_retains_target(AnimationGroupMask, String) -> Bool
+
+pub fn animation_interp_code(AnimationInterpolation) -> Int32
+
+pub fn animation_manager_autonomous_tick(AnimationManager, Double) -> Unit
+
+pub fn animation_manager_set_running(AnimationManager, Bool) -> Unit
+
+pub fn animation_path_code(AnimationPath) -> Int32
+
+pub fn back_ease(Double, amplitude? : Double) -> Double
+
+pub fn bezier_curve_ease(Double, x1? : Double, y1? : Double, x2? : Double, y2? : Double) -> Double
+
 pub let bg_hdr_frag_wgsl : String
 
 pub let bg_hdr_vert_wgsl : String
@@ -44,21 +79,51 @@ pub let bg_std_cube_frag_wgsl : String
 
 pub let bg_std_cube_vert_wgsl : String
 
+pub fn bounce_ease(Double, bounces? : Double, bounciness? : Double) -> Double
+
 pub fn capture_screenshot(SurfaceContext, on_done~ : (Screenshot) -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
+
+pub fn circle_ease(Double) -> Double
+
+pub fn clear_animation_manager(AnimationManager) -> Unit
+
+pub fn compute_deformed_position_to_ref(Mesh, Int32, FixedArray[Double]) -> Bool
 
 pub fn compute_scene_environment_size(SceneContext, user_skybox_size? : Double) -> (Double, Double, @math.Vec3)
 
+pub fn create_animation_controller(AnimationClip, Array[NodeRest], Array[SkeletonBinding], Array[MorphBinding], node_targets? : Array[AnimationNodeTarget?], excluded_node_indices? : Array[Int32], node_names? : Array[String?]) -> AnimationController
+
+pub fn create_animation_group_mask(names? : Array[String], mode? : AnimationGroupMaskMode) -> AnimationGroupMask
+
+pub fn create_animation_groups(GltfAnimationData) -> Array[AnimationGroup]
+
+pub fn create_animation_manager(options? : AnimationManagerOptions) -> AnimationManager
+
+pub fn create_animation_task((AnimationManager, Double, AnimationTask) -> Unit, options? : AnimationTaskOptions) -> AnimationTask
+
 pub fn create_arc_rotate_camera(Double, Double, Double, @math.Vec3) -> ArcRotateCamera
 
+pub fn create_back_ease(amplitude? : Double) -> (Double) -> Double
+
+pub fn create_bezier_curve_ease(x1? : Double, y1? : Double, x2? : Double, y2? : Double) -> (Double) -> Double
+
+pub fn create_bounce_ease(bounces? : Double, bounciness? : Double) -> (Double) -> Double
+
 pub fn create_box(EngineContext, options? : @mesh.BoxOptions) -> Mesh
+
+pub fn create_camera_property_animation_target(ArcRotateCamera) -> PropertyAnimationTarget
 
 pub fn create_default_camera(SceneContext) -> ArcRotateCamera
 
 pub fn create_directional_light(@math.Vec3, intensity? : Double) -> DirectionalLight
 
+pub fn create_elastic_ease(oscillations? : Double, springiness? : Double) -> (Double) -> Double
+
 pub fn create_engine_with(@gpu.Gpu, @gpu.Surface, options? : SurfaceOptions, on_done~ : (EngineContext) -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 
 pub fn create_esm_directional_shadow_generator(EngineContext, DirectionalLight, cfg? : EsmDirectionalShadowGeneratorConfig) -> ShadowGenerator
+
+pub fn create_exponential_ease(exponent? : Double) -> (Double) -> Double
 
 pub fn create_frame_graph_context(SurfaceContext, options? : FrameGraphContextOptions) -> FrameGraphContext
 
@@ -66,11 +131,19 @@ pub fn create_ground(EngineContext, options? : @mesh.GroundOptions) -> Mesh
 
 pub fn create_hemispheric_light(direction? : @math.Vec3, intensity? : Double) -> HemisphericLight
 
+pub fn create_light_property_animation_target(Light) -> PropertyAnimationTarget
+
+pub fn create_material_property_animation_target(@material.Material) -> PropertyAnimationTarget
+
 pub fn create_mesh_from_data(EngineContext, String, FixedArray[Double], FixedArray[Double], FixedArray[Int32], uvs? : FixedArray[Double], uvs2? : FixedArray[Double], tangents? : FixedArray[Double], colors? : FixedArray[Double]) -> Mesh
 
 pub fn create_mesh_geometry(EngineContext, String, MeshGeometrySpec, extra_interleave? : Array[(String, InterleavedAttributeSource)], interleave_pool? : Map[Int32, InterleavedAllocation]) -> MeshGeometry
 
 pub fn create_mesh_with_geometry(String, MeshGeometry, flat_normal? : Bool, topology? : Int32, mirrored? : Bool) -> Mesh
+
+pub fn create_morph_targets(EngineContext, Array[MorphTargetGeometry], Int32, FixedArray[Double]?, names? : Array[String]) -> MorphTargetData
+
+pub fn create_node_property_animation_target(&SceneNode) -> PropertyAnimationTarget
 
 pub fn create_pcf_directional_shadow_generator(EngineContext, DirectionalLight, cfg? : PcfDirectionalShadowGeneratorConfig) -> ShadowGenerator
 
@@ -82,6 +155,12 @@ pub fn create_plane(EngineContext, options? : @mesh.PlaneOptions) -> Mesh
 
 pub fn create_point_light(@math.Vec3, intensity? : Double) -> PointLight
 
+pub fn create_power_ease(power? : Double) -> (Double) -> Double
+
+pub fn create_property_animation_clip(String, Array[PropertyAnimationTrackOptions], options? : PropertyAnimationClipOptions) -> PropertyAnimationClip raise MoonbabyError
+
+pub fn create_property_animation_group(AnimationManager, PropertyAnimationTarget, PropertyAnimationClip, options? : CreatePropertyAnimationGroupOptions) -> AnimationGroup raise MoonbabyError
+
 pub fn create_render_target(RenderTargetDescriptor) -> RenderTarget
 
 pub fn create_render_task(RenderTaskConfig, EngineContext, SceneContext) -> RenderTask
@@ -90,6 +169,8 @@ pub fn create_scene_context(SurfaceContext, options? : SceneContextOptions) -> S
 
 pub fn create_scene_node_from_matrix(String, FixedArray[Double], translation? : @math.Vec3, rotation? : @math.Quat, scale? : @math.Vec3) -> TransformNode
 
+pub fn create_skeleton_data(EngineContext, FixedArray[Int32], FixedArray[Double], Int32, FixedArray[Double], FixedArray[Int32]?, FixedArray[Double]?) -> SkeletonData
+
 pub fn create_sphere(EngineContext, options? : @mesh.SphereOptions) -> Mesh
 
 pub fn create_spot_light(@math.Vec3, @math.Vec3, Double, Double, intensity? : Double) -> SpotLight
@@ -97,6 +178,10 @@ pub fn create_spot_light(@math.Vec3, @math.Vec3, Double, Double, intensity? : Do
 pub fn create_torus(EngineContext, options? : @mesh.TorusOptions) -> Mesh
 
 pub fn create_transform_node(String, px? : Double, py? : Double, pz? : Double, qx? : Double, qy? : Double, qz? : Double, qw? : Double, sx? : Double, sy? : Double, sz? : Double) -> TransformNode
+
+pub fn cross_fade_animation_groups(AnimationManager, AnimationGroup, AnimationGroup, CrossFadeAnimationGroupsOptions) -> Unit raise MoonbabyError
+
+pub fn cubic_ease(Double) -> Double
 
 pub fn decode_error(MoonbabyError) -> String
 
@@ -112,15 +197,41 @@ pub fn dispose_scene(SceneContext) -> Unit
 
 pub fn drain_gpu_retirements(EngineContext) -> Unit
 
+pub fn elastic_ease(Double, oscillations? : Double, springiness? : Double) -> Double
+
+pub fn enable_animation_blending(AnimationManager) -> Unit
+
+pub fn enable_morph_target_shadows(ShadowGenerator) -> Unit
+
+pub fn enable_property_animation_blending(AnimationManager) -> Unit
+
+pub fn enable_skeleton_shadows(ShadowGenerator) -> Unit
+
+pub fn enable_standard_skeleton() -> Unit
+
 pub fn enable_thin_instance_dynamic_draw_count(Mesh) -> Unit raise MoonbabyError
 
 pub fn enable_thin_instance_world_bounds(Mesh) -> Unit raise MoonbabyError
 
 pub fn ensure_thin_instance_gpu(Mesh) -> @gpu.Buffer?
 
+pub fn evaluate_animation_track(AnimationGroup, Int32, Double) -> FixedArray[Double] raise MoonbabyError
+
+pub fn evaluate_property_sampler(AnimationSampler, Double, Int32, Bool, ((Double) -> Double)?, FixedArray[Double], Int32) -> Unit
+
+pub fn evaluate_sampler(AnimationSampler, Double, Int32, Bool, FixedArray[Double], Int32) -> Unit
+
+pub fn exponential_ease(Double, exponent? : Double) -> Double
+
+pub fn fade_animation_weight(AnimationManager, AnimationGroup, FadeAnimationWeightOptions) -> Unit raise MoonbabyError
+
 pub fn flush_gpu_retirements(EngineContext) -> Unit
 
 pub fn flush_thin_instances(Mesh) -> Unit
+
+pub fn get_animation_group_tracks(AnimationGroup) -> Array[AnimationCurveTrack] raise MoonbabyError
+
+pub fn get_animation_groups(AnimationManager) -> Array[AnimationGroup]
 
 pub fn get_camera_position(ArcRotateCamera) -> @math.Vec3
 
@@ -131,6 +242,8 @@ pub fn get_projection_matrix(ArcRotateCamera, Double) -> FixedArray[Double]
 pub fn get_view_matrix(ArcRotateCamera) -> FixedArray[Double]
 
 pub fn get_view_projection_matrix(ArcRotateCamera, Double) -> FixedArray[Double]
+
+pub fn go_to_frame(AnimationGroup, Double) -> Unit
 
 pub let golden_hdr_sky_ubo_bytes : Bytes
 
@@ -148,6 +261,18 @@ pub fn on_engine_gpu_error(EngineContext, (@gpu.GpuError) -> Unit) -> () -> Unit
 
 pub fn on_scene_dispose(SceneContext, () -> Unit) -> () -> Unit
 
+pub fn pause_animation(AnimationGroup) -> Unit
+
+pub fn play_animation(AnimationGroup) -> Unit
+
+pub fn power_ease(Double, power? : Double) -> Double
+
+pub fn quadratic_ease(Double) -> Double
+
+pub fn quartic_ease(Double) -> Double
+
+pub fn quintic_ease(Double) -> Double
+
 pub fn rebuild_material(SceneContext, @material.Material, options? : RebuildMaterialOptions) -> Unit raise MoonbabyError
 
 pub fn rebuild_scene_renderables(SceneContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
@@ -162,6 +287,14 @@ pub fn register_scene_with_shadow_support(SceneContext, on_done~ : () -> Unit, o
 
 pub fn release_mesh_gpu_for_loader(Mesh, EngineContext) -> Unit
 
+pub fn release_morph_targets(MorphTargetData) -> Unit
+
+pub fn release_skeleton_data(SkeletonData) -> Unit
+
+pub fn remove_animation_group(AnimationManager, AnimationGroup) -> Unit
+
+pub fn remove_animation_task(AnimationManager, AnimationTask) -> Unit
+
 pub fn remove_from_scene(SceneContext, SceneEntity) -> Unit
 
 pub fn remove_mesh_from_task(RenderTask, Mesh) -> Unit raise MoonbabyError
@@ -174,9 +307,25 @@ pub fn render_frame(EngineContext, Double, surfaces? : Array[SurfaceContext]) ->
 
 pub fn render_shadow_generator(EngineContext, ShadowGenerator) -> Int32
 
+pub fn resolve_property_binding(PropertyAnimationTarget, String, Int32) -> PropertyAnimationBinding raise MoonbabyError
+
+pub fn retain_morph_targets(MorphTargetData) -> Unit
+
+pub fn retain_skeleton_data(SkeletonData) -> Unit
+
 pub fn retire_gpu_resource(EngineContext, () -> Unit) -> Unit
 
+pub fn run_frame_interpolation(SceneContext, (Double) -> Bool raise MoonbabyError, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> () -> Unit
+
 pub let scene_size_goldens : Array[SceneSizeGoldenCase]
+
+pub fn set_animation_additive(AnimationGroup, options? : AnimationAdditiveOptions) -> Unit raise MoonbabyError
+
+pub fn set_animation_task_category_handler(AnimationManager, String, (AnimationManager, Double) -> Bool) -> Unit raise MoonbabyError
+
+pub fn set_animation_track_keys(AnimationGroup, Int32, Array[AnimationCurveKey], options? : SetAnimationTrackKeysOptions) -> Unit raise MoonbabyError
+
+pub fn set_animation_weight(AnimationGroup, Double) -> Unit raise MoonbabyError
 
 pub fn set_camera_limits(ArcRotateCamera, ArcRotateCameraLimits, scene? : SceneContext) -> () -> Unit
 
@@ -193,6 +342,10 @@ pub fn set_environment_skybox_rotation(SceneContext, Double) -> Unit
 pub fn set_max_lights(Int32) -> Unit raise MoonbabyError
 
 pub fn set_mesh_visible(&SceneNode, Bool) -> Unit
+
+pub fn set_morph_target_weight(EngineContext, MorphTargetData, Int32, Double) -> Unit raise MoonbabyError
+
+pub fn set_morph_target_weights(EngineContext, MorphTargetData, FixedArray[Double]) -> Unit raise MoonbabyError
 
 pub fn set_pbr_soft_transparent_shadow(@material.PbrMaterialProps) -> Unit
 
@@ -220,11 +373,19 @@ pub fn set_thin_instances(Mesh, FixedArray[Double], Int32) -> Unit
 
 pub fn shadow_generator_shadow_type(ShadowGenerator) -> String
 
+pub fn share_mesh_morph_targets(Mesh, MorphTargetData?) -> Unit
+
+pub fn sine_ease(Double) -> Double
+
 pub let skybox_shader_goldens : Array[SkyboxShaderGolden]
+
+pub fn stop_animation(AnimationGroup) -> Unit
 
 pub fn unregister_frame_graph_context(FrameGraphContext) -> Unit
 
 pub fn unregister_scene(SceneContext) -> Unit
+
+pub fn update_animation_manager(AnimationManager, Double) -> Unit
 
 pub fn wait_for_gpu_idle(EngineContext, on_done~ : () -> Unit, on_error~ : (MoonbabyError) -> Unit) -> Unit
 
@@ -243,6 +404,179 @@ pub fn MoonbabyError::gpu(@gpu.GpuError) -> Self
 pub fn MoonbabyError::lite(Int32, args? : Array[String]) -> Self
 
 // Types and methods
+pub(all) struct AnimationAdditiveOptions {
+  reference_time : Double?
+  reference_frame : Double?
+}
+
+pub(all) struct AnimationChannel {
+  sampler_idx : Int32
+  node_idx : Int32
+  path : AnimationPath
+}
+
+pub(all) struct AnimationClip {
+  name : String
+  channels : Array[AnimationChannel]
+  samplers : Array[AnimationSampler]
+  duration : Double
+  start_time : Double?
+  frame_rate : Double?
+  metadata : @json.Json?
+}
+
+pub struct AnimationController {
+  clip : AnimationClip
+  nodes : Array[NodeRest]
+  node_targets : Array[AnimationNodeTarget?]
+  excluded_node_indices : Array[Int32]
+  node_names : Array[String?]
+  skeleton_bindings : Array[SkeletonBinding]
+  morph_bindings : Array[MorphBinding]
+  trs : FixedArray[Double]
+  local_matrices : FixedArray[Double]
+  world_matrices : FixedArray[Double]
+  has_trs_channel : Array[Bool]
+  start_time : Double
+  mut time : Double
+  mut playing : Bool
+  mut speed_ratio : Double
+  mut looping : Bool
+  // private fields
+}
+pub fn AnimationController::evaluate(Self) -> Unit
+pub fn AnimationController::set_mask(Self, AnimationGroupMask?) -> Unit
+pub fn AnimationController::tick(Self, Double) -> Unit
+
+pub(all) struct AnimationCurveKey {
+  time : Double
+  value : FixedArray[Double]
+  in_tangent : FixedArray[Double]?
+  out_tangent : FixedArray[Double]?
+}
+
+pub(all) struct AnimationCurveTrack {
+  target : TargetedAnimation
+  source : String
+  interpolation : String
+  component_count : Int32
+  quaternion : Bool
+  easing : ((Double) -> Double)?
+  shared_sampler : Bool
+  keys : Array[AnimationCurveKey]
+}
+
+pub(all) struct AnimationGoldenNumber {
+  id : String
+  func_name : String
+  input : Double
+  value : Double
+}
+
+pub(all) struct AnimationGoldenSampler {
+  id : String
+  t : Double
+  stride : Int32
+  is_quat : Bool
+  property : Bool
+  eased : Bool
+  interpolation : Int32
+  input : FixedArray[Double]
+  output : FixedArray[Double]
+  expected : FixedArray[Double]
+}
+
+pub(all) struct AnimationGroup {
+  name : String
+  duration : Double
+  frame_rate : Double
+  mut is_playing : Bool
+  mut current_time : Double
+  targeted_animations : Array[TargetedAnimation]
+  mut metadata : @json.Json?
+  mut speed_ratio : Double
+  mut loop_animation : Bool
+  mut weight : Double
+  mut mask : AnimationGroupMask?
+  // private fields
+}
+
+pub(all) struct AnimationGroupMask {
+  mut mode : AnimationGroupMaskMode
+  names : Array[String]
+  mut disabled : Bool
+}
+pub fn AnimationGroupMask::names(Self) -> Array[String]
+
+#derive(Eq)
+pub(all) enum AnimationGroupMaskMode {
+  Include
+  Exclude
+}
+
+pub(all) enum AnimationInterpolation {
+  Linear
+  Step
+  CubicSpline
+}
+
+pub(all) struct AnimationKeyframe {
+  time : Double?
+  frame : Double?
+  value : AnimationKeyframeValue
+}
+
+pub(all) enum AnimationKeyframeValue {
+  Scalar(Double)
+  Tuple(FixedArray[Double])
+}
+
+pub struct AnimationManager {
+  animations : Array[AnimationTask]
+  mut fixed_delta_ms : Double
+  mut running : Bool
+  engine : EngineContext?
+  on_update : ((Double) -> Unit)?
+  // private fields
+}
+
+pub(all) struct AnimationManagerOptions {
+  engine : EngineContext?
+  fixed_delta_ms : Double?
+  on_update : ((Double) -> Unit)?
+}
+
+pub struct AnimationNodeTarget {
+  node : &SceneNode
+}
+pub fn AnimationNodeTarget::new(&SceneNode) -> Self
+
+#derive(Eq)
+pub(all) enum AnimationPath {
+  Translation
+  Rotation
+  Scale
+  Weights
+}
+
+pub(all) struct AnimationSampler {
+  input : FixedArray[Double]
+  output : FixedArray[Double]
+  interpolation : AnimationInterpolation
+}
+pub fn AnimationSampler::new(FixedArray[Double], FixedArray[Double], AnimationInterpolation) -> Self
+pub fn AnimationSampler::with_interpolation(Self, AnimationInterpolation) -> Self
+
+pub struct AnimationTask {
+  mut active : Bool
+  // private fields
+}
+
+pub(all) struct AnimationTaskOptions {
+  category : String?
+  dispose : ((AnimationManager) -> Unit)?
+}
+
 #alias(Camera)
 pub struct ArcRotateCamera {
   id : Int32
@@ -316,6 +650,7 @@ pub fn ArcRotateCameraLimits::new(lower_alpha_limit? : Double, upper_alpha_limit
 
 pub(all) struct AssetContainer {
   entities : Array[SceneEntity]
+  animation_groups : Array[AnimationGroup]
 }
 
 pub(all) struct AttributePacking {
@@ -352,6 +687,7 @@ pub struct CasterDraw {
   uv_tx_ubo : @gpu.Buffer?
   bind_group : @gpu.BindGroup
   textures : Array[@texture.Texture2D]
+  skeleton_bone_view : @gpu.TextureView?
   mut last_ubo_version : Int32
 }
 
@@ -363,6 +699,20 @@ pub struct CasterVariant {
   fragment_module : @gpu.ShaderModule
   pipeline_layout : @gpu.PipelineLayout
   pipelines : Array[(String, @gpu.RenderPipeline)]
+}
+
+pub(all) struct CreatePropertyAnimationGroupOptions {
+  loop_ : Bool?
+  speed_ratio : Double?
+  from_frame : Double?
+  to_frame : Double?
+  from_time : Double?
+  to_time : Double?
+}
+
+pub(all) struct CrossFadeAnimationGroupsOptions {
+  duration_ms : Double
+  to_weight : Double?
 }
 
 pub struct DirectionalLight {
@@ -436,6 +786,12 @@ pub(all) struct EsmDirectionalShadowGeneratorConfig {
 }
 pub fn EsmDirectionalShadowGeneratorConfig::new(map_size? : Int32, depth_scale? : Double, bias? : Double, blur_kernel? : Double, blur_scale? : Double, darkness? : Double, frustum_edge_falloff? : Double, ortho_min_z? : Double, ortho_max_z? : Double, force_refresh_every_frame? : Bool) -> Self
 
+pub(all) struct FadeAnimationWeightOptions {
+  to : Double
+  duration_ms : Double
+  from : Double?
+}
+
 pub struct FrameGraph {
   tasks : Array[&Task]
   mut built : Bool
@@ -466,6 +822,16 @@ pub(all) struct FrameGraphContextOptions {
   name : String?
   clear_color : @gpu.Color?
   update : ((Double) -> Unit)?
+}
+
+pub(all) struct GltfAnimationData {
+  clips : Array[AnimationClip]
+  nodes : Array[NodeRest]
+  node_targets : Array[AnimationNodeTarget?]
+  excluded_node_indices : Array[Int32]
+  node_names : Array[String?]
+  skeletons : Array[SkeletonBinding]
+  morph_bindings : Array[MorphBinding]
 }
 
 pub struct HemisphericLight {
@@ -587,6 +953,9 @@ pub struct Mesh {
   gpu : MeshGpu
   mut disposed : Bool
   mut thin_instances : ThinInstanceData?
+  mut skeleton : SkeletonData?
+  mut morph_targets : MorphTargetData?
+  mut deformation_version : Int32
   mut has_vertex_alpha_flag : Bool
   mut receive_shadows_flag : Bool
   mut pickable_flag : Bool
@@ -603,9 +972,12 @@ pub fn Mesh::cpu_normals(Self) -> FixedArray[Double]?
 pub fn Mesh::cpu_positions(Self) -> FixedArray[Double]?
 pub fn Mesh::cpu_uvs(Self) -> FixedArray[Double]?
 pub fn Mesh::cpu_vertex_count(Self) -> Int32
+pub fn Mesh::deformation_version(Self) -> Int32
 pub fn Mesh::get_id(Self) -> String?
 pub fn Mesh::has_vertex_alpha(Self) -> Bool
 pub fn Mesh::is_mirrored(Self) -> Bool
+pub fn Mesh::mark_deformation_changed(Self) -> Unit
+pub fn Mesh::morph_targets(Self) -> MorphTargetData?
 pub fn Mesh::name(Self) -> String
 pub fn Mesh::parent(Self) -> &IWorldMatrixProvider?
 pub fn Mesh::pickable(Self) -> Bool
@@ -622,6 +994,7 @@ pub fn Mesh::set_parent(Self, &IWorldMatrixProvider?) -> Unit
 pub fn Mesh::set_pickable(Self, Bool) -> Unit
 pub fn Mesh::set_receive_shadows(Self, Bool) -> Unit
 pub fn Mesh::set_visible(Self, Bool) -> Unit
+pub fn Mesh::skeleton(Self) -> SkeletonData?
 pub fn Mesh::topology_mode(Self) -> Int32
 pub fn Mesh::visible(Self) -> Bool
 pub fn Mesh::world_matrix(Self) -> FixedArray[Double]
@@ -688,7 +1061,51 @@ pub(all) struct MeshGpu {
   mut ref_count : Int32
 }
 
+pub struct MorphBinding {
+  node_idx : Int32
+  target_count : Int32
+  runtime_morph : MorphTargetData?
+  mesh : Mesh?
+}
+pub fn MorphBinding::new(Int32, Int32) -> Self
+pub fn MorphBinding::with_runtime(Int32, Int32, MorphTargetData, mesh? : Mesh) -> Self
+
+pub(all) struct MorphTargetData {
+  deltas_buffer : @gpu.Buffer
+  count : Int32
+  weights_buffer : @gpu.Buffer
+  targets : Array[MorphTargetGeometry]
+  weights : FixedArray[Double]
+  names : Array[String]?
+  // private fields
+}
+pub fn MorphTargetData::is_disposed(Self) -> Bool
+pub fn MorphTargetData::target_count(Self) -> Int32
+pub fn MorphTargetData::vertex_count(Self) -> Int32
+
+pub(all) struct MorphTargetGeometry {
+  positions : FixedArray[Double]
+  normals : FixedArray[Double]?
+}
+
+pub(all) struct NodeRest {
+  parent_idx : Int32
+  matrix : FixedArray[Double]?
+  mut tx : Double
+  mut ty : Double
+  mut tz : Double
+  mut rx : Double
+  mut ry : Double
+  mut rz : Double
+  mut rw : Double
+  mut sx : Double
+  mut sy : Double
+  mut sz : Double
+}
+pub fn NodeRest::identity() -> Self
+
 pub struct NodeState {
+  entity_id : Int32
   mut name : String
   children : Array[&SceneNode]
   mut parent : &IWorldMatrixProvider?
@@ -706,6 +1123,7 @@ pub struct NodeState {
   local_override : LocalOverride
 }
 pub fn NodeState::children(Self) -> Array[&SceneNode]
+pub fn NodeState::entity_id(Self) -> Int32
 pub fn NodeState::name(Self) -> String
 pub fn NodeState::new(String) -> Self
 pub fn NodeState::parent(Self) -> &IWorldMatrixProvider?
@@ -801,6 +1219,54 @@ pub impl IParentable for PointLight
 pub impl IWorldMatrixProvider for PointLight
 pub impl SceneNode for PointLight
 
+pub struct PropertyAnimationBinding {
+  target_name : String?
+  mix_target_id : () -> Int32
+  mix_property : String
+  write : (FixedArray[Double], Int32) -> Unit
+  after_write : (() -> Unit)?
+}
+pub fn PropertyAnimationBinding::new(String?, () -> Int32, String, (FixedArray[Double], Int32) -> Unit, after_write? : () -> Unit) -> Self
+
+pub(all) struct PropertyAnimationClip {
+  name : String
+  tracks : Array[PropertyAnimationTrack]
+  duration : Double
+  frame_rate : Double
+}
+
+pub(all) struct PropertyAnimationClipOptions {
+  frame_rate : Double?
+}
+
+pub(all) enum PropertyAnimationInterpolation {
+  Linear
+  Step
+}
+
+pub struct PropertyAnimationTarget {
+  resolve : (String, Int32) -> PropertyAnimationBinding raise MoonbabyError
+}
+pub fn PropertyAnimationTarget::from_resolver((String, Int32) -> PropertyAnimationBinding raise MoonbabyError) -> Self
+
+pub(all) struct PropertyAnimationTrack {
+  path : String
+  sampler : AnimationSampler
+  stride : Int32
+  quaternion : Bool
+  easing : ((Double) -> Double)?
+  // private fields
+}
+
+pub(all) struct PropertyAnimationTrackOptions {
+  path : String
+  keys : Array[AnimationKeyframe]
+  frame_rate : Double?
+  interpolation : PropertyAnimationInterpolation?
+  quaternion : Bool?
+  easing : ((Double) -> Double)?
+}
+
 pub(all) struct RebuildMaterialOptions {
   rebuild_frame_graph : Bool?
 }
@@ -885,6 +1351,7 @@ pub struct SceneContext {
   mut clear_color : @gpu.Color
   mut camera : ArcRotateCamera?
   lights : Array[Light]
+  animation_groups : Array[AnimationGroup]
   shadow_generators : Array[ShadowGenerator]
   meshes : Array[Mesh]
   mut fixed_delta_ms : Double
@@ -945,6 +1412,10 @@ pub(all) struct Screenshot {
   data : Bytes
 }
 
+pub(all) struct SetAnimationTrackKeysOptions {
+  detach_property_track : Bool?
+}
+
 pub struct ShadowGenerator {
   id : Int32
   kind : ShadowKind
@@ -962,6 +1433,8 @@ pub struct ShadowGenerator {
   mut near : Double
   mut far : Double
   mut force_refresh_every_frame : Bool
+  mut skeleton_shadows_enabled : Bool
+  mut morph_target_shadows_enabled : Bool
   mut filtering_quality : PcfFilteringQuality
   mut enabled : Bool
   mut depth_texture : @gpu.Texture?
@@ -1031,6 +1504,43 @@ pub struct ShadowTask {
   engine : EngineContext
   scene : SceneContext
 }
+
+pub struct SkeletonBinding {
+  joint_nodes : Array[Int32]
+  inverse_bind_matrices : FixedArray[Double]
+  inv_mesh_world : FixedArray[Double]
+  bone_count : Int32
+  runtime_skeleton : SkeletonData?
+  mesh : Mesh?
+}
+pub fn SkeletonBinding::new(Array[Int32], FixedArray[Double], FixedArray[Double], Int32) -> Self
+pub fn SkeletonBinding::with_runtime(Array[Int32], FixedArray[Double], FixedArray[Double], Int32, SkeletonData, mesh? : Mesh) -> Self
+
+pub(all) struct SkeletonData {
+  bone_texture : @gpu.Texture
+  bone_count : Int32
+  joints_buffer : @gpu.Buffer
+  weights_buffer : @gpu.Buffer
+  joints1_buffer : @gpu.Buffer?
+  weights1_buffer : @gpu.Buffer?
+  joints : FixedArray[Int32]
+  weights : FixedArray[Double]
+  joints1 : FixedArray[Int32]?
+  weights1 : FixedArray[Double]?
+  bone_matrices : FixedArray[Double]
+  // private fields
+}
+pub fn SkeletonData::bone_count(Self) -> Int32
+pub fn SkeletonData::bone_matrices(Self) -> FixedArray[Double]
+pub fn SkeletonData::bone_texture(Self) -> @gpu.Texture
+pub fn SkeletonData::has_eight_influences(Self) -> Bool
+pub fn SkeletonData::is_disposed(Self) -> Bool
+pub fn SkeletonData::joints1_buffer(Self) -> @gpu.Buffer?
+pub fn SkeletonData::joints_buffer(Self) -> @gpu.Buffer
+pub fn SkeletonData::mark_dirty(Self) -> Unit
+pub fn SkeletonData::upload_bone_texture(Self) -> Bool
+pub fn SkeletonData::weights1_buffer(Self) -> @gpu.Buffer?
+pub fn SkeletonData::weights_buffer(Self) -> @gpu.Buffer
 
 pub(all) struct SkyboxShaderGolden {
   id : String
@@ -1113,6 +1623,12 @@ pub(all) struct SurfaceOptions {
   max_device_pixel_ratio : Double?
 }
 pub fn SurfaceOptions::new(msaa_samples? : Int32, alpha_mode? : @gpu.CanvasAlphaMode, format? : @gpu.TextureFormat, max_device_pixel_ratio? : Double) -> Self
+
+pub(all) struct TargetedAnimation {
+  target_name : String?
+  node_index : Int32?
+  path : String
+}
 
 pub(all) struct ThinInstanceData {
   mut matrices : FixedArray[Double]

@@ -88,6 +88,15 @@ pub const PBR_HAS_SPECULAR_AA : Int32 = 131072
 pub const MSH_HAS_TANGENTS : Int32 = 1
 
 ///|
+pub const MSH_HAS_SKELETON : Int32 = 2
+
+///|
+pub const MSH_HAS_SKELETON_8 : Int32 = 4
+
+///|
+pub const MSH_HAS_MORPH_TARGETS : Int32 = 8
+
+///|
 pub const MSH_HAS_THIN_INSTANCES : Int32 = 16
 
 ///|

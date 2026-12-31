@@ -279,6 +279,34 @@ fn AssetBuildState::build_node(
           mirrored=determinant3(self.worlds[node_idx]) > 0.0,
         )
         self.created_meshes.push(mesh_obj)
+        match field_index_opt(node, "skin") {
+          Some(skin_index) =>
+            match @core.Mesh::skeleton(mesh_obj) {
+              _ => {
+                let (skeleton, _joints, _ibm, _inv) = gltf_create_skeleton_for_primitive(
+                  self.engine,
+                  self.doc,
+                  primitive,
+                  skin_index,
+                  self.worlds[node_idx],
+                  self.worlds,
+                )
+                @core.adopt_mesh_skeleton(mesh_obj, skeleton)
+              }
+            }
+          None => ()
+        }
+        match
+          gltf_create_morph_for_primitive(
+            self.engine,
+            self.doc,
+            mesh_idx,
+            primitive,
+            p.vertex_count,
+          ) {
+          Some(morph) => @core.adopt_mesh_morph_targets(mesh_obj, morph)
+          None => ()
+        }
         let mat = self.material_for(p.material_index)
         mesh_obj.set_material(mat)
         let mesh_node : &@core.SceneNode = mesh_obj
@@ -699,6 +727,7 @@ pub fn build_gltf_asset(
   }
   apply_node_visibility(state)
   apply_gpu_instancing(state)
+  let animation_groups = build_gltf_animation_groups(state)
   let entities : Array[@core.SceneEntity] = [@core.SceneEntity::Transform(root)]
   for light_entity in build_punctual_lights(state) {
     entities.push(light_entity)
@@ -706,5 +735,5 @@ pub fn build_gltf_asset(
   let used = collect_used_material_textures(state.materials)
   prune_unused_image_textures(textures, used)
   prune_unused_composites(orm_composites, used)
-  @core.AssetContainer::{ entities, }
+  @core.AssetContainer::{ entities, animation_groups, }
 }

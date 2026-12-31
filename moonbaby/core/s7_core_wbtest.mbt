@@ -306,7 +306,10 @@ test "scene shadow entity add/remove, light removal and dispose callbacks" {
   add_to_scene(scene, SceneEntity::Shadow(sg3))
   remove_from_scene(scene, SceneEntity::Shadow(sg3))
   // Container shadow entity branch in asset container traversal.
-  let cont = AssetContainer::{ entities: [SceneEntity::Shadow(sg3)], }
+  let cont = AssetContainer::{
+    entities: [SceneEntity::Shadow(sg3)],
+    animation_groups: [],
+  }
   assert_eq(get_container_meshes(cont).length(), 0)
 
   // Rebuild before registration is a no-op callback.

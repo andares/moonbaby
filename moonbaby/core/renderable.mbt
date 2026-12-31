@@ -34,6 +34,20 @@ fn mesh_features_of(mesh : Mesh) -> Int32 {
     Some(_) => f = f | @material.MSH_HAS_TANGENTS
     None => ()
   }
+  match mesh.skeleton {
+    Some(skeleton) =>
+      if mesh.thin_instances is None {
+        f = f | @material.MSH_HAS_SKELETON
+        if skeleton.has_eight_influences() {
+          f = f | @material.MSH_HAS_SKELETON_8
+        }
+      }
+    None => ()
+  }
+  match mesh.morph_targets {
+    Some(_) => f = f | @material.MSH_HAS_MORPH_TARGETS
+    None => ()
+  }
   match mesh.thin_instances {
     Some(ti) => {
       f = f | @material.MSH_HAS_THIN_INSTANCES

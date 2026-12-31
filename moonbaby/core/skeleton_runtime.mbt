@@ -1,0 +1,320 @@
+// Live skeleton runtime and bone-texture upload (S8).
+
+///|
+/// GPU and CPU state for one live skeleton. Shared ownership is tracked by
+/// `ref_count`; the last owner retires GPU resources through the scene fence.
+pub(all) struct SkeletonData {
+  bone_texture : @gpu.Texture
+  bone_count : Int32
+  joints_buffer : @gpu.Buffer
+  weights_buffer : @gpu.Buffer
+  joints1_buffer : @gpu.Buffer?
+  weights1_buffer : @gpu.Buffer?
+  joints : FixedArray[Int32]
+  weights : FixedArray[Double]
+  joints1 : FixedArray[Int32]?
+  weights1 : FixedArray[Double]?
+  bone_matrices : FixedArray[Double]
+  priv engine : EngineContext
+  priv mut ref_count : Int32
+  priv mut disposed : Bool
+  priv mut uploaded_version : Int32
+  priv mut version : Int32
+}
+
+///|
+fn runtime_storage_buffer(
+  device : @gpu.Device,
+  bytes : Int64,
+  label : String,
+) -> @gpu.Buffer {
+  device.create_buffer(
+    @gpu.BufferDescriptor::new(
+      bytes,
+      @gpu.BUFFER_USAGE_STORAGE | @gpu.BUFFER_USAGE_COPY_DST,
+      label~,
+    ),
+  )
+}
+
+///|
+fn runtime_vertex_buffer(
+  device : @gpu.Device,
+  bytes : Int64,
+  label : String,
+) -> @gpu.Buffer {
+  device.create_buffer(
+    @gpu.BufferDescriptor::new(
+      bytes,
+      @gpu.BUFFER_USAGE_VERTEX | @gpu.BUFFER_USAGE_COPY_DST,
+      label~,
+    ),
+  )
+}
+
+///|
+/// Creates a live skeleton with `rgba32float` bone texture (4 texels per
+/// bone) and vertex buffers for joints/weights. Not a root upstream export;
+/// called by the glTF skin assembler.
+pub fn create_skeleton_data(
+  engine : EngineContext,
+  joints : FixedArray[Int32],
+  weights : FixedArray[Double],
+  bone_count : Int32,
+  bone_data : FixedArray[Double],
+  joints1 : FixedArray[Int32]?,
+  weights1 : FixedArray[Double]?,
+) -> SkeletonData {
+  let device = engine.device
+  let queue = device.queue()
+  let width = bone_count * 4
+  let bone_texture = device.create_texture(
+    @gpu.TextureDescriptor::new(
+      @gpu.Extent3D::new(width, 1),
+      @gpu.TextureFormat::Rgba32Float,
+      @gpu.TEXTURE_USAGE_TEXTURE_BINDING | @gpu.TEXTURE_USAGE_COPY_DST,
+      label="skeleton-bone-texture",
+    ),
+  )
+  queue.write_texture(
+    @gpu.TexelCopyTextureInfo::{
+      texture: bone_texture,
+      mip_level: 0,
+      origin: @gpu.Origin3D::new(),
+      aspect: @gpu.TextureAspect::All,
+    },
+    f32_bytes(bone_data),
+    @gpu.TexelCopyBufferLayout::{
+      offset: 0L,
+      bytes_per_row: Some(width * 16),
+      rows_per_image: Some(1),
+    },
+    @gpu.Extent3D::new(width, 1),
+  )
+  let joints_u32 = FixedArray::make(joints.length(), 0)
+  for i, value in joints {
+    joints_u32[i] = value
+  }
+  let j1 : FixedArray[Int32]? = joints1
+  let w1 : FixedArray[Double]? = weights1
+  let has8 = match (j1, w1) {
+    (Some(a), Some(b)) => a.length() == b.length()
+    _ => false
+  }
+  let joints1_buf = if has8 {
+    Some(
+      runtime_vertex_buffer(
+        device,
+        (j1.unwrap().length() * 4).to_int64(),
+        "skeleton-joints1",
+      ),
+    )
+  } else {
+    None
+  }
+  let weights1_buf = if has8 {
+    Some(
+      runtime_vertex_buffer(
+        device,
+        (w1.unwrap().length() * 8).to_int64(),
+        "skeleton-weights1",
+      ),
+    )
+  } else {
+    None
+  }
+  let joints_buffer = runtime_vertex_buffer(
+    device,
+    (joints.length() * 4).to_int64(),
+    "skeleton-joints",
+  )
+  let weights_buffer = runtime_vertex_buffer(
+    device,
+    (weights.length() * 8).to_int64(),
+    "skeleton-weights",
+  )
+  queue.write_buffer(joints_buffer, 0L, u32_bytes(joints_u32))
+  queue.write_buffer(weights_buffer, 0L, f32_bytes(weights))
+  match (joints1_buf, weights1_buf) {
+    (Some(jb), Some(wb)) => {
+      queue.write_buffer(jb, 0L, u32_bytes(j1.unwrap()))
+      queue.write_buffer(wb, 0L, f32_bytes(w1.unwrap()))
+    }
+    _ => ()
+  }
+  SkeletonData::{
+    bone_texture,
+    bone_count,
+    joints_buffer,
+    weights_buffer,
+    joints1_buffer: joints1_buf,
+    weights1_buffer: weights1_buf,
+    joints,
+    weights,
+    joints1: if has8 {
+      Some(j1.unwrap())
+    } else {
+      None
+    },
+    weights1: if has8 {
+      Some(w1.unwrap())
+    } else {
+      None
+    },
+    bone_matrices: bone_data,
+    engine,
+    ref_count: 1,
+    disposed: false,
+    uploaded_version: 0,
+    version: 1,
+  }
+}
+
+///|
+pub fn SkeletonData::bone_texture(self : SkeletonData) -> @gpu.Texture {
+  self.bone_texture
+}
+
+///|
+pub fn SkeletonData::bone_count(self : SkeletonData) -> Int32 {
+  self.bone_count
+}
+
+///|
+pub fn SkeletonData::is_disposed(self : SkeletonData) -> Bool {
+  self.disposed
+}
+
+///|
+pub fn SkeletonData::joints_buffer(self : SkeletonData) -> @gpu.Buffer {
+  self.joints_buffer
+}
+
+///|
+pub fn SkeletonData::weights_buffer(self : SkeletonData) -> @gpu.Buffer {
+  self.weights_buffer
+}
+
+///|
+pub fn SkeletonData::joints1_buffer(self : SkeletonData) -> @gpu.Buffer? {
+  self.joints1_buffer
+}
+
+///|
+pub fn SkeletonData::weights1_buffer(self : SkeletonData) -> @gpu.Buffer? {
+  self.weights1_buffer
+}
+
+///|
+pub fn SkeletonData::bone_matrices(self : SkeletonData) -> FixedArray[Double] {
+  self.bone_matrices
+}
+
+///|
+pub fn SkeletonData::has_eight_influences(self : SkeletonData) -> Bool {
+  self.joints1 is Some(_) && self.weights1 is Some(_)
+}
+
+///|
+/// Marks bone matrices changed for the next upload (used by controller helpers).
+pub fn SkeletonData::mark_dirty(self : SkeletonData) -> Unit {
+  self.version = self.version + 1
+}
+
+///|
+/// Uploads `bone_matrices` to the rgba32float bone texture when it changed and
+/// the resource is still alive. Returns false when disposed (CPU state stays
+/// authoritative for live controllers).
+pub fn SkeletonData::upload_bone_texture(self : SkeletonData) -> Bool {
+  if self.disposed {
+    return false
+  }
+  if self.uploaded_version != self.version {
+    let width = self.bone_count * 4
+    if width > 0 && self.bone_matrices.length() >= self.bone_count * 16 {
+      let bytes = f32_bytes(self.bone_matrices)
+      self.engine.device
+      .queue()
+      .write_texture(
+        @gpu.TexelCopyTextureInfo::{
+          texture: self.bone_texture,
+          mip_level: 0,
+          origin: @gpu.Origin3D::new(),
+          aspect: @gpu.TextureAspect::All,
+        },
+        bytes,
+        @gpu.TexelCopyBufferLayout::{
+          offset: 0L,
+          bytes_per_row: Some(width * 16),
+          rows_per_image: Some(1),
+        },
+        @gpu.Extent3D::new(width, 1),
+      )
+    }
+    self.uploaded_version = self.version
+  }
+  true
+}
+
+///|
+fn SkeletonData::retain(self : SkeletonData) -> Unit {
+  if !self.disposed {
+    self.ref_count = self.ref_count + 1
+  }
+}
+
+///|
+fn SkeletonData::release(self : SkeletonData) -> Unit {
+  if self.disposed {
+    return
+  }
+  self.ref_count = self.ref_count - 1
+  if self.ref_count > 0 {
+    return
+  }
+  self.disposed = true
+  let engine = self.engine
+  let texture = self.bone_texture
+  let jb = self.joints_buffer
+  let wb = self.weights_buffer
+  let j1 = self.joints1_buffer
+  let w1 = self.weights1_buffer
+  retire_gpu_resource(engine, fn() {
+    texture.destroy()
+    jb.destroy()
+    wb.destroy()
+    match j1 {
+      Some(b) => b.destroy()
+      None => ()
+    }
+    match w1 {
+      Some(b) => b.destroy()
+      None => ()
+    }
+  })
+}
+
+///|
+pub fn release_skeleton_data(skeleton : SkeletonData) -> Unit {
+  skeleton.release()
+}
+
+///|
+pub fn retain_skeleton_data(skeleton : SkeletonData) -> Unit {
+  skeleton.retain()
+}
+
+///|
+pub fn adopt_mesh_skeleton(mesh : Mesh, skeleton : SkeletonData) -> Unit {
+  match mesh.skeleton {
+    Some(old) =>
+      if physical_equal(old, skeleton) {
+        return
+      } else {
+        old.release()
+      }
+    None => ()
+  }
+  mesh.skeleton = Some(skeleton)
+  mesh.deformation_version = mesh.deformation_version + 1
+}

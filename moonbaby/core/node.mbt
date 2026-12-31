@@ -31,6 +31,7 @@ pub struct LocalOverride {
 /// Transform and hierarchy state shared by every scene node: TRS observables,
 /// parent/children links and the lazily recomputed world matrix.
 pub struct NodeState {
+  entity_id : Int32
   mut name : String
   children : Array[&SceneNode]
   mut parent : &IWorldMatrixProvider?
@@ -61,6 +62,7 @@ pub fn NodeState::new(name : String) -> NodeState {
     dirty.dirty = true
   }
   {
+    entity_id: next_entity_id(),
     name,
     children: [],
     parent: None,
@@ -79,6 +81,11 @@ pub fn NodeState::new(name : String) -> NodeState {
     scratch: @math.create_identity_mat4(),
     local_override,
   }
+}
+
+///|
+pub fn NodeState::entity_id(self : NodeState) -> Int32 {
+  self.entity_id
 }
 
 ///|

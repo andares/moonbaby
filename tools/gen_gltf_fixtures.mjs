@@ -754,6 +754,112 @@ function badLightGlb() {
   });
 }
 
+
+function animationRigGlb() {
+  const g = cubeGeometry();
+  const parts = [];
+  const views = [];
+  const accessors = [];
+  let total = 0;
+  function addAccessor(buf, componentType, count, type, extra = {}, viewExtra = {}) {
+    const offset = total;
+    total += align4(buf.length);
+    parts.push({ buf, offset });
+    views.push({ buffer: 0, byteOffset: offset, byteLength: buf.length, ...viewExtra });
+    accessors.push({ bufferView: views.length - 1, componentType, count, type, ...extra });
+    return accessors.length - 1;
+  }
+  const posAcc = addAccessor(g.pos, 5126, 24, 'VEC3');
+  const normAcc = addAccessor(g.norm, 5126, 24, 'VEC3');
+  const uvAcc = addAccessor(g.uv, 5126, 24, 'VEC2');
+  const idxAcc = addAccessor(g.idx, 5123, 36, 'SCALAR');
+  const joints0 = [];
+  const joints1 = [];
+  const weights0 = [];
+  const weights1 = [];
+  for (let v = 0; v < 24; v++) {
+    joints0.push(v % 2, 1 - (v % 2), 0, 0);
+    joints1.push(1, 1, 0, 0);
+    weights0.push(0.25, 0.25, 0, 0);
+    weights1.push(0.25, 0.25, 0, 0);
+  }
+  const joints0Acc = addAccessor(u8Array(joints0), 5121, 24, 'VEC4');
+  const weights0Acc = addAccessor(f32Array(weights0), 5126, 24, 'VEC4');
+  const joints1Acc = addAccessor(u8Array(joints1), 5121, 24, 'VEC4');
+  const weights1Acc = addAccessor(f32Array(weights1), 5126, 24, 'VEC4');
+  const ibm = f32Array([
+    1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+    1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
+  ]);
+  const ibmAcc = addAccessor(ibm, 5126, 2, 'MAT4');
+  const morphTargets = [];
+  for (let t = 0; t < 6; t++) {
+    const deltas = [];
+    for (let v = 0; v < 24; v++) {
+      deltas.push((t + 1) * 0.02, 0, 0);
+    }
+    const p = addAccessor(f32Array(deltas), 5126, 24, 'VEC3');
+    const target = { POSITION: p };
+    if (t === 0) {
+      const normals = [];
+      for (let v = 0; v < 24; v++) normals.push(0, 0, 0.1);
+      target.NORMAL = addAccessor(f32Array(normals), 5126, 24, 'VEC3');
+    }
+    morphTargets.push(target);
+  }
+  const inputAcc = addAccessor(f32Array([0, 1]), 5126, 2, 'SCALAR');
+  const translationAcc = addAccessor(f32Array([0, 0, 0, 2, 0, 0]), 5126, 2, 'VEC3');
+  const rotationAcc = addAccessor(f32Array([0, 0, 0, 1, 0, 0, 0.70710678, 0.70710678]), 5126, 2, 'VEC4');
+  const weightsAcc = addAccessor(f32Array([
+    0, 0, 0, 0, 0, 0,
+    0.2, 0.4, 0.1, 0.05, 0.15, 0.1,
+  ]), 5126, 12, 'SCALAR');
+  const bin = Buffer.alloc(total);
+  for (const p of parts) p.buf.copy(bin, p.offset);
+  const json = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [
+      { name: 'RigRoot', children: [1, 2, 4, 5] },
+      { name: 'SkinnedNode', mesh: 0, skin: 0 },
+      { name: 'Bone0', children: [3] },
+      { name: 'Bone1' },
+      { name: 'MorphNode', mesh: 1, translation: [0, 2, 0] },
+      { name: 'MoveNode', mesh: 2, translation: [0, 0, 0] },
+    ],
+    meshes: [
+      { name: 'SkinnedCube', primitives: [{
+        attributes: {
+          POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc,
+          JOINTS_0: joints0Acc, WEIGHTS_0: weights0Acc,
+          JOINTS_1: joints1Acc, WEIGHTS_1: weights1Acc,
+        },
+        indices: idxAcc, material: 0,
+      }] },
+      { name: 'MorphCube', primitives: [{
+        attributes: { POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc },
+        indices: idxAcc, material: 0, targets: morphTargets,
+      }], weights: [0, 0, 0, 0, 0, 0], extras: { targetNames: ['smile', 'frown', 'wide', 'tall', 'puff', 'twist'] } },
+      { name: 'MoveCube', primitives: [{
+        attributes: { POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc },
+        indices: idxAcc, material: 0,
+      }] },
+    ],
+    materials: [{ name: 'RigMat', pbrMetallicRoughness: { baseColorFactor: [0.55, 0.65, 0.9, 1], metallicFactor: 0.1, roughnessFactor: 0.55 } }],
+    skins: [{ joints: [2, 3], inverseBindMatrices: ibmAcc }],
+    animations: [
+      { name: 'MoveRight', samplers: [{ input: inputAcc, output: translationAcc, interpolation: 'LINEAR' }], channels: [{ sampler: 0, target: { node: 5, path: 'translation' } }] },
+      { name: 'BoneMove', samplers: [{ input: inputAcc, output: rotationAcc, interpolation: 'LINEAR' }], channels: [{ sampler: 0, target: { node: 3, path: 'rotation' } }] },
+      { name: 'MorphPulse', samplers: [{ input: inputAcc, output: weightsAcc, interpolation: 'LINEAR' }], channels: [{ sampler: 0, target: { node: 4, path: 'weights' } }] },
+    ],
+    accessors,
+    bufferViews: views,
+    buffers: [{ byteLength: bin.length }],
+  };
+  return makeGlb(json, bin);
+}
+
 export const FIXTURE_SPECS = [
   { key: 'core_triangle', file: 'core-triangle.glb', constName: 'fixture_core_triangle', kind: 'glb', note: 'minimal indexed triangle with PBR factors' },
   { key: 'interleaved_quad', file: 'interleaved-quad.glb', constName: 'fixture_interleaved_quad', kind: 'glb', note: 'interleaved vertex buffer quad' },
@@ -777,6 +883,7 @@ export const FIXTURE_SPECS = [
   { key: 'normal_scale', file: 'normal-scale.glb', constName: 'fixture_normal_scale', kind: 'glb', note: '`normalTexture.scale` 0.35 without UV transform/UV2/vertex color (S6 spec normal scale path)' },
   { key: 'interleaved_attributes', file: 'interleaved-attributes.glb', constName: 'fixture_interleaved_attributes', kind: 'glb', note: 'all six float32 vertex attributes (position/normal/tangent/UV0/UV1/VEC4 color) in one 72-byte-stride bufferView shared by two glTF nodes' },
   { key: 'bad_light', file: 'bad-light.glb', constName: 'fixture_bad_light', kind: 'glb', note: 'intentional error fixture: valid mesh/material before an invalid punctual light `type:"area"` (rollback test)' },
+  { key: 'animation_rig', file: 'animation/animation-rig.glb', constName: 'fixture_animation_rig', kind: 'glb', note: 'S8 synthetic rig: 8-bone skinned cube, 6-target morph cube and TRS-animated node with three clips' },
 ];
 
 export function buildGltfFixtures() {
@@ -807,6 +914,7 @@ export function buildGltfFixtures() {
     normal_scale: normalScaleGlb(),
     interleaved_attributes: fullInterleaveGlb(),
     bad_light: badLightGlb(),
+    animation_rig: animationRigGlb(),
   };
 }
 
@@ -921,7 +1029,11 @@ async function writeAll() {
   const dir = path.join(root, 'demo/assets/gltf');
   fs.mkdirSync(dir, { recursive: true });
   for (const spec of FIXTURE_SPECS) {
-    if (fixtures[spec.key]) fs.writeFileSync(path.join(dir, spec.file), fixtures[spec.key]);
+    if (fixtures[spec.key]) {
+      const outPath = path.join(dir, spec.file);
+      fs.mkdirSync(path.dirname(outPath), { recursive: true });
+      fs.writeFileSync(outPath, fixtures[spec.key]);
+    }
   }
   const lines = [
     '// Generated by tools/gen_gltf_fixtures.mjs — DO NOT EDIT.',

@@ -185,6 +185,8 @@ pub struct ShadowGenerator {
   mut near : Double
   mut far : Double
   mut force_refresh_every_frame : Bool
+  mut skeleton_shadows_enabled : Bool
+  mut morph_target_shadows_enabled : Bool
   mut filtering_quality : PcfFilteringQuality
   mut enabled : Bool
   mut depth_texture : @gpu.Texture?
@@ -671,6 +673,8 @@ pub fn create_esm_directional_shadow_generator(
     last_caster_version: -1,
     last_light_version: -1,
     last_visibility_version: -1,
+    skeleton_shadows_enabled: false,
+    morph_target_shadows_enabled: false,
     needs_render: true,
     resources_disposed: false,
     task_state: None,
@@ -816,6 +820,8 @@ pub fn create_pcf_point_light_shadow_generator(
     last_caster_version: -1,
     last_light_version: -1,
     last_visibility_version: -1,
+    skeleton_shadows_enabled: false,
+    morph_target_shadows_enabled: false,
     needs_render: true,
     resources_disposed: false,
     task_state: None,
@@ -900,6 +906,8 @@ fn make_pcf_generator(
     last_caster_version: -1,
     last_light_version: -1,
     last_visibility_version: -1,
+    skeleton_shadows_enabled: false,
+    morph_target_shadows_enabled: false,
     needs_render: true,
     resources_disposed: false,
     task_state: None,
@@ -1198,4 +1206,22 @@ pub fn ShadowGenerator::dispose_resources(self : ShadowGenerator) -> Unit {
   self.blur_h_ubo = None
   self.blur_v_ubo = None
   self.omni_face_views = []
+}
+
+///|
+/// Enables conservative skeleton-transformed bounds and deformation-version
+/// refit tracking for this shadow generator.
+pub fn enable_skeleton_shadows(generator : ShadowGenerator) -> Unit {
+  generator.skeleton_shadows_enabled = true
+  generator.needs_render = true
+  generator.caster_generation = generator.caster_generation + 1
+}
+
+///|
+/// Enables morph-expanded bounds and deformation-version refit tracking for
+/// this shadow generator.
+pub fn enable_morph_target_shadows(generator : ShadowGenerator) -> Unit {
+  generator.morph_target_shadows_enabled = true
+  generator.needs_render = true
+  generator.caster_generation = generator.caster_generation + 1
 }

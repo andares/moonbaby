@@ -121,3 +121,10 @@ S3+ 的计划分层（纹理/PBR/loaders 等）见 `docs/plan.md` §6.1 与 `doc
 - **Lifecycle**: make-before-break draw replacement + submit-fence retirement; `on_scene_dispose` snapshot-once callbacks; `wait_for_gpu_resource_retirements` loops flush/fence through injectable `set_engine_microtask` seam (web binds `js_microtask`). `dispose_mesh_gpu` is single-arg terminal and defers buffer destruction to fence.
 - **Goldens**: `tools/gen_picking_goldens.mjs` → `picking/generated_picking_goldens.mbt` (VP formula, shader token contracts, pipeline descriptors, detailed world/barycentric/helper numerics). Both generators pin upstream 1.48.0 and have positive/negative node tests; MoonBit tests assert every golden id is consumed.
 
+
+
+### S8 animation (implemented, pending acceptance)
+
+- Animation data/controllers live in pure `core` files (`animation_*`, `skeleton_*`, `morph_*`) to avoid a `core ↔ animation` cycle; `gltf`/`picking`/`web` remain upper layers. Property animation uses typed adapters (`PropertyAnimationTarget`/`Binding`) rather than JS reflection; custom MoonBit bindings supply explicit mix identity.
+- glTF node TRS, skin (`invMeshWorld * jointWorld * IBM` into rgba32float bone texture), and morph weights (6-f32 pos+normal deltas storage buffer + 16-byte-header weights storage) share the same CPU/GPU data for Standard/PBR, shadow casters, and picking. Dynamic shadow bounds expand by morph target deltas then skeleton bone boxes when enabled; deformation version drives refit. Live skeleton + thin instances is explicitly Unsupported; VAT, `KHR_animation_pointer`, manual bone control, and glTF morph-weight blending remain out.
+- `AnimationManager` autonomous rAF lives in `web` (`start_animation_manager`/`stop_animation_manager`); pure `core` exposes manager state/update and callback-based `runFrameInterpolation`. Weighted glTF mixing accumulates T/S weights without normalization, rotation by incremental slerp with rest remainder, and additive T/S quaternion deltas after overrides.

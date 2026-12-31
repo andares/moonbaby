@@ -79,10 +79,157 @@ priv struct ShadowCasterBox {
 }
 
 ///|
-fn shadow_mesh_caster_boxes(mesh : Mesh) -> Array[ShadowCasterBox] {
+fn shadow_expand_morph_bounds(
+  mesh : Mesh,
+  bmin : @math.Vec3Tuple,
+  bmax : @math.Vec3Tuple,
+) -> (@math.Vec3Tuple, @math.Vec3Tuple) {
+  let morph = match mesh.morph_targets {
+    Some(m) => m
+    None => return (bmin, bmax)
+  }
+  let mut min = bmin
+  let mut max = bmax
+  for t, target in morph.targets {
+    let mut dmin = (@double.infinity, @double.infinity, @double.infinity)
+    let mut dmax = (
+      @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
+    )
+    let count = target.positions.length() / 3
+    for v = 0; v < count; v = v + 1 {
+      let base = v * 3
+      for c = 0; c < 3; c = c + 1 {
+        let value = target.positions[base + c]
+        if c == 0 {
+          dmin = (dmin.0.min(value), dmin.1, dmin.2)
+          dmax = (dmax.0.max(value), dmax.1, dmax.2)
+        } else if c == 1 {
+          dmin = (dmin.0, dmin.1.min(value), dmin.2)
+          dmax = (dmax.0, dmax.1.max(value), dmax.2)
+        } else {
+          dmin = (dmin.0, dmin.1, dmin.2.min(value))
+          dmax = (dmax.0, dmax.1, dmax.2.max(value))
+        }
+      }
+    }
+    if !dmin.0.is_finite() || !dmax.0.is_finite() {
+      continue
+    }
+    let weight = if t < morph.weights.length() { morph.weights[t] } else { 0.0 }
+    let lo = (
+      if weight >= 0.0 {
+        dmin.0 * weight
+      } else {
+        dmax.0 * weight
+      },
+      if weight >= 0.0 {
+        dmin.1 * weight
+      } else {
+        dmax.1 * weight
+      },
+      if weight >= 0.0 {
+        dmin.2 * weight
+      } else {
+        dmax.2 * weight
+      },
+    )
+    let hi = (
+      if weight >= 0.0 {
+        dmax.0 * weight
+      } else {
+        dmin.0 * weight
+      },
+      if weight >= 0.0 {
+        dmax.1 * weight
+      } else {
+        dmin.1 * weight
+      },
+      if weight >= 0.0 {
+        dmax.2 * weight
+      } else {
+        dmin.2 * weight
+      },
+    )
+    min = (min.0 + lo.0, min.1 + lo.1, min.2 + lo.2)
+    max = (max.0 + hi.0, max.1 + hi.1, max.2 + hi.2)
+  }
+  (min, max)
+}
+
+///|
+fn shadow_transform_box(
+  matrix : @math.Mat4,
+  min : @math.Vec3Tuple,
+  max : @math.Vec3Tuple,
+) -> (@math.Vec3Tuple, @math.Vec3Tuple) {
+  let mins = [min.0, min.1, min.2]
+  let maxs = [max.0, max.1, max.2]
+  let mut out_min = (@double.infinity, @double.infinity, @double.infinity)
+  let mut out_max = (
+    @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
+  )
+  for i = 0; i < 8; i = i + 1 {
+    let x = if (i & 1) == 0 { mins[0] } else { maxs[0] }
+    let y = if (i & 2) == 0 { mins[1] } else { maxs[1] }
+    let z = if (i & 4) == 0 { mins[2] } else { maxs[2] }
+    let tx = matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]
+    let ty = matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13]
+    let tz = matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14]
+    out_min = (out_min.0.min(tx), out_min.1.min(ty), out_min.2.min(tz))
+    out_max = (out_max.0.max(tx), out_max.1.max(ty), out_max.2.max(tz))
+  }
+  (out_min, out_max)
+}
+
+///|
+fn shadow_expand_skeleton_bounds(
+  mesh : Mesh,
+  bmin : @math.Vec3Tuple,
+  bmax : @math.Vec3Tuple,
+) -> (@math.Vec3Tuple, @math.Vec3Tuple) {
+  let skeleton = match mesh.skeleton {
+    Some(s) => s
+    None => return (bmin, bmax)
+  }
+  let mut overall_min = (@double.infinity, @double.infinity, @double.infinity)
+  let mut overall_max = (
+    @double.neg_infinity, @double.neg_infinity, @double.neg_infinity,
+  )
+  for bone = 0; bone < skeleton.bone_count; bone = bone + 1 {
+    let base = bone * 16
+    if base + 16 > skeleton.bone_matrices.length() {
+      continue
+    }
+    let mat = FixedArray::make(16, 0.0)
+    for c = 0; c < 16; c = c + 1 {
+      mat[c] = skeleton.bone_matrices[base + c]
+    }
+    let (m, x) = shadow_transform_box(mat, bmin, bmax)
+    overall_min = (
+      overall_min.0.min(m.0),
+      overall_min.1.min(m.1),
+      overall_min.2.min(m.2),
+    )
+    overall_max = (
+      overall_max.0.max(x.0),
+      overall_max.1.max(x.1),
+      overall_max.2.max(x.2),
+    )
+  }
+  if !overall_min.0.is_finite() {
+    (bmin, bmax)
+  } else {
+    (overall_min, overall_max)
+  }
+}
+
+///|
+fn shadow_mesh_caster_boxes_with_bounds(
+  mesh : Mesh,
+  bmin : @math.Vec3Tuple,
+  bmax : @math.Vec3Tuple,
+) -> Array[ShadowCasterBox] {
   let out : Array[ShadowCasterBox] = []
-  let bmin = mesh.bound_min.unwrap_or((-0.5, -0.5, -0.5))
-  let bmax = mesh.bound_max.unwrap_or((0.5, 0.5, 0.5))
   let world = mesh.world_matrix()
   match mesh.thin_instances {
     Some(ti) => {
@@ -122,11 +269,46 @@ fn shadow_mesh_caster_boxes(mesh : Mesh) -> Array[ShadowCasterBox] {
 }
 
 ///|
-fn shadow_compute_directional_matrix(
+fn shadow_mesh_caster_boxes_expanded(
+  mesh : Mesh,
+  morph_shadows : Bool,
+  skeleton_shadows : Bool,
+) -> Array[ShadowCasterBox] {
+  if !morph_shadows && !skeleton_shadows {
+    return shadow_mesh_caster_boxes(mesh)
+  }
+  let mut bmin = mesh.bound_min.unwrap_or((-0.5, -0.5, -0.5))
+  let mut bmax = mesh.bound_max.unwrap_or((0.5, 0.5, 0.5))
+  if morph_shadows {
+    let (m, x) = shadow_expand_morph_bounds(mesh, bmin, bmax)
+    bmin = m
+    bmax = x
+  }
+  if skeleton_shadows {
+    let (m, x) = shadow_expand_skeleton_bounds(mesh, bmin, bmax)
+    bmin = m
+    bmax = x
+  }
+  shadow_mesh_caster_boxes_with_bounds(mesh, bmin, bmax)
+}
+
+///|
+fn shadow_mesh_caster_boxes(mesh : Mesh) -> Array[ShadowCasterBox] {
+  shadow_mesh_caster_boxes_with_bounds(
+    mesh,
+    mesh.bound_min.unwrap_or((-0.5, -0.5, -0.5)),
+    mesh.bound_max.unwrap_or((0.5, 0.5, 0.5)),
+  )
+}
+
+///|
+fn shadow_compute_directional_matrix_expanded(
   light : Light,
   casters : Array[Mesh],
   ortho_min_z : Double,
   ortho_max_z : Double,
+  morph_shadows : Bool,
+  skeleton_shadows : Bool,
 ) -> (@math.Mat4, @math.Mat4) {
   let view = shadow_light_view(light)
   let view_proj = @math.create_identity_mat4()
@@ -141,7 +323,10 @@ fn shadow_compute_directional_matrix(
       min = @double.infinity
       max = @double.neg_infinity
       for mesh in casters {
-        for box in shadow_mesh_caster_boxes(mesh) {
+        for
+          box in shadow_mesh_caster_boxes_expanded(
+            mesh, morph_shadows, skeleton_shadows,
+          ) {
           let w = box.world
           let mut lower = view[axis] * w[12] +
             view[4 + axis] * w[13] +
@@ -190,6 +375,18 @@ fn shadow_compute_directional_matrix(
     }
   }
   (view, view_proj)
+}
+
+///|
+fn shadow_compute_directional_matrix(
+  light : Light,
+  casters : Array[Mesh],
+  ortho_min_z : Double,
+  ortho_max_z : Double,
+) -> (@math.Mat4, @math.Mat4) {
+  shadow_compute_directional_matrix_expanded(
+    light, casters, ortho_min_z, ortho_max_z, false, false,
+  )
 }
 
 ///|
@@ -314,6 +511,21 @@ fn shadow_caster_version(casters : Array[Mesh]) -> Int32 {
         sum += @material.material_ubo_version(terminal)
       }
       None => ()
+    }
+  }
+  sum
+}
+
+///|
+fn shadow_caster_version_with_deform(
+  casters : Array[Mesh],
+  morph_shadows : Bool,
+  skeleton_shadows : Bool,
+) -> Int32 {
+  let mut sum = shadow_caster_version(casters)
+  if morph_shadows || skeleton_shadows {
+    for mesh in casters {
+      sum += mesh.deformation_version * 2
     }
   }
   sum

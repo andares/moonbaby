@@ -9,4 +9,5 @@ members = [
   "demo/04-environment",
   "demo/05-gltf-viewer",
   "demo/06-shadows",
+  "demo/07-animated-gltf",
 ]

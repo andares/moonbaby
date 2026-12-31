@@ -52,7 +52,11 @@ pub fn set_engine_size(@core.EngineContext, Int32, Int32) -> Unit
 
 pub fn set_ktx2_decoder_url(String, wasm_urls? : Map[String, Map[String, String]]) -> Unit
 
+pub fn start_animation_manager(@core.AnimationManager) -> Unit raise @core.MoonbabyError
+
 pub fn start_engine(@core.EngineContext) -> Unit
+
+pub fn stop_animation_manager(@core.AnimationManager) -> Unit
 
 pub fn stop_engine(@core.EngineContext) -> Unit
 

@@ -54,7 +54,7 @@ fi
 
 demos=("$@")
 if [ "${#demos[@]}" -eq 0 ]; then
-  demos=(01-clear 02-lit-sphere 03-pbr-sphere 04-environment 05-gltf-viewer 06-shadows)
+  demos=(01-clear 02-lit-sphere 03-pbr-sphere 04-environment 05-gltf-viewer 06-shadows 07-animated-gltf)
 fi
 
 export CHECK_DEMO_SITE_DIR="$site" CHECK_DEMO_CHROME_BIN="$chrome" CHECK_DEMO_SCREENSHOT="${DEMO_SCREENSHOT:-}"
@@ -92,6 +92,7 @@ const DEMOS = {
   '04-environment': { prefix: 'demo04', ok: 'MOONBABY_DEMO04_OK' },
   '05-gltf-viewer': { prefix: 'demo05', ok: 'MOONBABY_DEMO05_OK' },
   '06-shadows': { prefix: 'demo06', ok: 'MOONBABY_DEMO06_OK' },
+  '07-animated-gltf': { prefix: 'demo07', ok: 'MOONBABY_DEMO07_OK' },
 };
 
 // `?probe=1` is the test-only screenshot probe: it makes a demo read back a
@@ -156,6 +157,13 @@ const DEMO05_CASES = [
   })),
 ];
 
+const DEMO07_CASES = [
+  { label: '07-animated-gltf', sub: 'default', urlPath: '/07-animated-gltf/?probe=1', prefix: 'demo07', ok: 'MOONBABY_DEMO07_OK', kind: 'animation', shot: true, netStrict: true },
+  { label: '07-animated-gltf?mode=blend', sub: 'blend', urlPath: '/07-animated-gltf/?mode=blend&probe=1', prefix: 'demo07', ok: 'MOONBABY_DEMO07_BLEND_OK', kind: 'animation', shot: false, netStrict: true },
+  { label: '07-animated-gltf?mode=property', sub: 'property', urlPath: '/07-animated-gltf/?mode=property&probe=1', prefix: 'demo07', ok: 'MOONBABY_DEMO07_PROPERTY_OK', kind: 'animation', shot: false, netStrict: true },
+  { label: '07-animated-gltf?mode=pick', sub: 'pick', urlPath: '/07-animated-gltf/?mode=pick&probe=1', prefix: 'demo07', ok: 'MOONBABY_DEMO07_PICK_OK', kind: 'animation', shot: false, netStrict: true },
+];
+
 const DEMO06_CASES = [
   { label: '06-shadows', sub: 'default', urlPath: '/06-shadows/?probe=1', prefix: 'demo06', ok: 'MOONBABY_DEMO06_ESM_OK', kind: 'shadows', shot: true, netStrict: true, algo: 'esm' },
   { label: '06-shadows?mode=pcf', sub: 'pcf', urlPath: '/06-shadows/?mode=pcf&probe=1', prefix: 'demo06', ok: 'MOONBABY_DEMO06_PCF_OK', kind: 'shadows', shot: false, netStrict: true, algo: 'pcf' },
@@ -200,6 +208,8 @@ async function main() {
       cases.push(...DEMO05_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
     } else if (name === '06-shadows') {
       cases.push(...DEMO06_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
+    } else if (name === '07-animated-gltf') {
+      cases.push(...DEMO07_CASES.filter((c) => !onlySub || c.sub === onlySub).map((c) => onlySub ? { ...c, shot: true } : c));
     } else {
       const c = DEMOS[name];
       cases.push({ label: name, sub: '', urlPath: `/${name}/?probe=1`, prefix: c.prefix, ok: c.ok, kind: name, shot: true, netStrict: false });
@@ -422,6 +432,19 @@ async function main() {
     }
 
     console.log(`check_demo: ${cfg.label} initial render OK (pixel=${state.pixel}, corner=${state.corner}, sky=${state.sky})`);
+
+    if (cfg.kind === 'animation' && cfg.sub === 'pick') {
+      let cur = state;
+      for (let i = 0; i < 80; i++) {
+        if (String(cur.pick || '').includes('hit=true')) break;
+        await sleep(100);
+        cur = await readDom();
+      }
+      if (!String(cur.pick || '').includes('hit=true')) {
+        await fail(`${cfg.label}: deformed pick did not hit (pick=${cur.pick})`);
+      }
+      console.log(`check_demo: ${cfg.label} pick contract OK (${cur.pick})`);
+    }
 
     if (cfg.kind === 'hdr' || cfg.kind === 'lighting') {
       const countsStr = await evalText('JSON.stringify(window.__prefilterCounts || {})');

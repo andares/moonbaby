@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// Generates deterministic S8 animation numeric goldens by executing the pinned
+// upstream @babylonjs/lite@1.48.0 easing/evaluate runtime modules.
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { formatMoonBitText } from './gen_environment_fixtures.mjs';
+
+export const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+export const EXPECTED_VERSION = '1.48.0';
+export const OUT_FILE = path.join(root, 'moonbaby/core/generated_animation_goldens.mbt');
+
+function numLit(v) {
+  if (Number.isNaN(v)) throw new Error('golden contains NaN');
+  if (!Number.isFinite(v)) return v > 0 ? '1.0e300' : '-1.0e300';
+  const s = String(v);
+  return /[.e]/.test(s) ? s : `${s}.0`;
+}
+const arr = (xs) => '[' + xs.map(numLit).join(', ') + ']';
+
+export async function loadUpstream() {
+  const pkgPath = path.join(root, '.repos/@babylonjs/lite/package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  if (pkg.version !== EXPECTED_VERSION) {
+    throw new Error(`pinned upstream version mismatch: expected ${EXPECTED_VERSION}, found ${pkg.version}`);
+  }
+  const lib = path.join(root, '.repos/@babylonjs/lite/lib/animation');
+  const easing = await import(pathToFileURL(path.join(lib, 'easing.js')).href);
+  const evaluate = await import(pathToFileURL(path.join(lib, 'evaluate.js')).href);
+  return { easing, evaluate };
+}
+
+export function buildAnimationGoldens(upstream) {
+  const { easing, evaluate } = upstream;
+  if (typeof evaluate.evaluateSampler !== 'function' ||
+      typeof evaluate.evaluatePropertySampler !== 'function' ||
+      typeof easing.circleEase !== 'function') {
+    throw new Error('upstream animation runtime missing required exports');
+  }
+  const scalars = [];
+  const addScalar = (id, fn) => {
+    const value = fn();
+    if (!Number.isFinite(value)) throw new Error(`non-finite golden ${id}`);
+    scalars.push({ id, value });
+  };
+  for (const g of [0.25, 0.5, 0.75]) {
+    addScalar(`circle:${g}`, () => easing.circleEase(g));
+    addScalar(`quadratic:${g}`, () => easing.quadraticEase(g));
+    addScalar(`cubic:${g}`, () => easing.cubicEase(g));
+    addScalar(`quartic:${g}`, () => easing.quarticEase(g));
+    addScalar(`quintic:${g}`, () => easing.quinticEase(g));
+    addScalar(`sine:${g}`, () => easing.sineEase(g));
+    addScalar(`power:${g}`, () => easing.powerEase(g, 2));
+    addScalar(`exponential:${g}`, () => easing.exponentialEase(g, 2));
+    addScalar(`back:${g}`, () => easing.backEase(g, 1));
+    addScalar(`elastic:${g}`, () => easing.elasticEase(g, 3, 3));
+    addScalar(`bounce:${g}`, () => easing.bounceEase(g, 3, 2));
+    addScalar(`bezier:${g}`, () => easing.bezierCurveEase(g, 0.25, 0.1, 0.75, 0.9));
+    addScalar(`factory_power:${g}`, () => easing.createPowerEase(2)(g));
+    addScalar(`factory_bounce:${g}`, () => easing.createBounceEase(3, 2)(g));
+  }
+  const linear = {
+    input: [0, 1, 2],
+    output: [0, 0, 0, 10, 20, 30, 40, 50, 60],
+    interpolation: 0,
+  };
+  const step = { ...linear, interpolation: 1 };
+  const cubic = {
+    input: [0, 1],
+    output: [0, 0, 0, 0, 0, 0, 1, 2, 3, 0, 0, 0, 5, 5, 5, 0, 0, 0],
+    interpolation: 2,
+  };
+  const quat = {
+    input: [0, 1],
+    output: [0, 0, 0, 1, 0, 0.70710677, 0, 0.70710677],
+    interpolation: 0,
+  };
+  const propStep = { input: [0, 1], output: [0, 10], interpolation: 1 };
+  const propLinear = { input: [0, 1], output: [0, 10], interpolation: 0 };
+  const samplerCases = [];
+  for (const [id, sampler, t, stride, isQuat, property, easingFn] of [
+    ['sampler:linear:0.5', linear, 0.5, 3, false, false, null],
+    ['sampler:linear:clamp', linear, 99, 3, false, false, null],
+    ['sampler:step:1.0', step, 1.0, 3, false, false, null],
+    ['sampler:cubic:0.5', cubic, 0.5, 3, false, false, null],
+    ['sampler:quat:0.5', quat, 0.5, 4, true, false, null],
+    ['sampler:property:step:1.0', propStep, 1.0, 1, false, true, null],
+    ['sampler:property:eased:0.5', propLinear, 0.5, 1, false, true, easing.quadraticEase],
+  ]) {
+    const out = new Float32Array(stride);
+    if (property) evaluate.evaluatePropertySampler(sampler, t, stride, isQuat, easingFn, out, 0);
+    else evaluate.evaluateSampler(sampler, t, stride, isQuat, out, 0);
+    samplerCases.push({
+      id,
+      t,
+      stride,
+      isQuat,
+      property,
+      eased: easingFn !== null,
+      interpolation: sampler.interpolation,
+      input: sampler.input,
+      output: sampler.output,
+      expected: Array.from(out),
+    });
+  }
+  return { scalars, samplerCases };
+}
+
+export function emitAnimationGoldens(goldens) {
+  const seen = new Set();
+  for (const row of goldens.scalars) {
+    if (seen.has(row.id)) throw new Error(`duplicate golden id ${row.id}`);
+    seen.add(row.id);
+  }
+  for (const row of goldens.samplerCases) {
+    if (seen.has(row.id)) throw new Error(`duplicate golden id ${row.id}`);
+    seen.add(row.id);
+  }
+  const lines = [
+    '// Generated by tools/gen_animation_goldens.mjs — DO NOT EDIT.',
+    '// Numeric goldens executed from pinned @babylonjs/lite@1.48.0 runtime modules.',
+    '',
+    '///|',
+    'pub(all) struct AnimationGoldenNumber {',
+    '  id : String',
+    '  func_name : String',
+    '  input : Double',
+    '  value : Double',
+    '}',
+    '',
+    '///|',
+    'pub(all) struct AnimationGoldenSampler {',
+    '  id : String',
+    '  t : Double',
+    '  stride : Int32',
+    '  is_quat : Bool',
+    '  property : Bool',
+    '  eased : Bool',
+    '  interpolation : Int32',
+    '  input : FixedArray[Double]',
+    '  output : FixedArray[Double]',
+    '  expected : FixedArray[Double]',
+    '}',
+    '',
+    '///|',
+    'pub let animation_golden_numbers : Array[AnimationGoldenNumber] = [',
+    ...goldens.scalars.map((r) => {
+      const idx = r.id.lastIndexOf(':');
+      const fn = r.id.slice(0, idx);
+      const input = Number(r.id.slice(idx + 1));
+      return `  { id: ${JSON.stringify(r.id)}, func_name: ${JSON.stringify(fn)}, input: ${numLit(input)}, value: ${numLit(r.value)} },`;
+    }),
+    ']',
+    '',
+    '///|',
+    'pub let animation_golden_samplers : Array[AnimationGoldenSampler] = [',
+    ...goldens.samplerCases.map((r) => `  { id: ${JSON.stringify(r.id)}, t: ${numLit(r.t)}, stride: ${r.stride}, is_quat: ${r.isQuat}, property: ${r.property}, eased: ${r.eased}, interpolation: ${r.interpolation}, input: FixedArray::from_array(${arr(r.input)}), output: FixedArray::from_array(${arr(r.output)}), expected: FixedArray::from_array(${arr(r.expected)}) },`),
+    ']',
+    '',
+  ];
+  return formatMoonBitText(lines.join('\n')).replace(/\s+$/u, '') + '\n';
+}
+
+async function main() {
+  const upstream = await loadUpstream();
+  const goldens = buildAnimationGoldens(upstream);
+  fs.writeFileSync(OUT_FILE, emitAnimationGoldens(goldens));
+  console.log(`gen_animation_goldens: OK (${goldens.scalars.length} scalars, ${goldens.samplerCases.length} samplers)`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+  await main();
+}

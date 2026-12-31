@@ -132,3 +132,8 @@ Consumer setup: `moon add andares/moonbaby`, `preferred_target = "js"`, and in `
 - `PORTING.md` — API mapping rules (mechanical `snake_case`, Promise→callback, union→enum, provenance headers).
 - `docs/divergences.md` — single registry of deliberate upstream API/calling-logic divergences (`DIV-xxx`, surfaced as `partial` in `docs/parity.md`).
 - `.agents/memory/MBTDEV.md` — MoonBit project conventions.
+
+
+## S8 animation
+
+Use `create_animation_groups` / `AnimationManager` (`web.start_animation_manager` for rAF), `create_property_animation_clip` + typed `PropertyAnimationTarget`, `create_morph_targets`, `enable_standard_skeleton`, `enable_skeleton_shadows` / `enable_morph_target_shadows`, and `compute_deformed_position_to_ref`. Texture/morph data stay on `core`; picking/shadow APIs live in their packages. VAT, `KHR_animation_pointer`, manual bone control (`enableBoneControl`) and glTF morph-weight mixing are not part of S8.

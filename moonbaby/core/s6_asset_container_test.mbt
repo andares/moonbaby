@@ -23,6 +23,7 @@ test "get_container_meshes walks nested entities and dedups meshes" {
   cam.children.push(mdup_node)
   let inner = @core.AssetContainer::{
     entities: [@core.SceneEntity::Transform(node), @core.SceneEntity::Mesh(m1)],
+    animation_groups: [],
   }
   let outer = @core.AssetContainer::{
     entities: [
@@ -32,6 +33,7 @@ test "get_container_meshes walks nested entities and dedups meshes" {
       @core.SceneEntity::Transform(@core.create_transform_node("plain")),
       @core.SceneEntity::Transform(@core.create_transform_node("empty")),
     ],
+    animation_groups: [],
   }
   let meshes = @core.get_container_meshes(outer)
   assert_eq(meshes.length(), 2)
@@ -79,7 +81,10 @@ test "container add/remove, shared geometry refcount and scene disposal" {
   let tn = @core.create_transform_node("parent")
   let m1_node : &@core.SceneNode = m1
   tn.children().push(m1_node)
-  let inner = @core.AssetContainer::{ entities: [@core.SceneEntity::Mesh(m2)], }
+  let inner = @core.AssetContainer::{
+    entities: [@core.SceneEntity::Mesh(m2)],
+    animation_groups: [],
+  }
   let container = @core.AssetContainer::{
     entities: [
       @core.SceneEntity::Container(inner),
@@ -90,6 +95,7 @@ test "container add/remove, shared geometry refcount and scene disposal" {
         @core.Light::Hemispheric(@core.create_hemispheric_light()),
       ),
     ],
+    animation_groups: [],
   }
   try! @core.add_to_scene(scene1, @core.SceneEntity::Container(container))
   assert_eq(scene1.meshes.length(), 2)
@@ -133,6 +139,7 @@ test "add_to_scene through a container rejects disposed meshes and remove handle
   assert_eq(m.disposed, true)
   let container = @core.AssetContainer::{
     entities: [@core.SceneEntity::Mesh(m)],
+    animation_groups: [],
   }
   let raised = try {
     @core.add_to_scene(scene, @core.SceneEntity::Container(container))
@@ -156,7 +163,10 @@ test "add_to_scene through a container rejects disposed meshes and remove handle
   )
   @core.remove_from_scene(
     scene,
-    @core.SceneEntity::Container(@core.AssetContainer::{ entities: [], }),
+    @core.SceneEntity::Container(@core.AssetContainer::{
+      entities: [],
+      animation_groups: [],
+    }),
   )
   // Add a light then remove it; add camera then a different camera removes old.
   let l = @core.create_hemispheric_light()

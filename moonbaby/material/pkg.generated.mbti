@@ -12,6 +12,12 @@ pub const MSH_FLAT_NORMAL : Int32 = 1024
 
 pub const MSH_HAS_INSTANCE_COLOR : Int32 = 32
 
+pub const MSH_HAS_MORPH_TARGETS : Int32 = 8
+
+pub const MSH_HAS_SKELETON : Int32 = 2
+
+pub const MSH_HAS_SKELETON_8 : Int32 = 4
+
 pub const MSH_HAS_TANGENTS : Int32 = 1
 
 pub const MSH_HAS_THIN_INSTANCES : Int32 = 16
@@ -100,13 +106,19 @@ pub fn compose_pbr_shader(Int32, Int32, Int32, String, mesh_features? : Int32, u
 
 pub fn compose_standard_shader(Int32, fragments? : Array[@shader.ShaderFragment], max_lights? : Int32, mesh_features? : Int32, soft_transparent? : Bool, shadow_slots? : Array[ShadowSlot]) -> @shader.ComposedShader
 
+pub fn create_morph_fragment() -> @shader.ShaderFragment
+
 pub fn create_pbr_material(props? : PbrMaterialProps) -> PbrMaterialProps
 
 pub fn create_shadow_fragment(String, Array[ShadowSlot], Bool) -> @shader.ShaderFragment
 
+pub fn create_skeleton_fragment(Bool, Bool) -> @shader.ShaderFragment
+
 pub fn create_standard_material() -> StandardMaterialProps
 
 pub fn enable_material_uv_transform(Material) -> Bool
+
+pub fn enable_standard_skeleton() -> Unit
 
 pub fn enable_standard_uv_offset() -> Unit
 
@@ -143,6 +155,10 @@ pub let material_shader_goldens : Array[@shader.ShaderGolden]
 pub fn material_ubo_version(Material) -> Int32
 
 pub fn materials_equal(Material, Material) -> Bool
+
+pub let morph_helpers : String
+
+pub let morph_pre_skinning : String
 
 pub let pbr_brdf_wgsl : String
 
@@ -190,11 +206,15 @@ pub let shadow_goldens : Array[ShadowGolden]
 
 pub fn shadow_variant_key(Array[ShadowSlot]) -> String
 
+pub let skeleton_helpers : String
+
 pub fn standard_cube_reflection_fragment() -> @shader.ShaderFragment
 
 pub fn standard_lighting_function() -> String
 
 pub fn standard_material_features(StandardMaterialProps) -> MaterialRenderFeatures
+
+pub fn standard_skeleton_is_enabled() -> Bool
 
 pub fn standard_soft_transparent_shadow_fragment(Bool) -> @shader.ShaderFragment
 

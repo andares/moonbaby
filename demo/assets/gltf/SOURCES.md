@@ -31,6 +31,7 @@ uncompressed RGBA8 KTX2 containers verified with the pinned `demo/assets/ktx2-de
 - `normal-scale.glb` — `normalTexture.scale` 0.35 without UV transform/UV2/vertex color (S6 spec normal scale path).
 - `interleaved-attributes.glb` — all six float32 vertex attributes (position/normal/tangent/UV0/UV1/VEC4 color) in one 72-byte-stride bufferView shared by two glTF nodes.
 - `bad-light.glb` — intentional error fixture: valid mesh/material before an invalid punctual light `type:"area"` (rollback test).
+- `animation/animation-rig.glb` — S8 synthetic rig: 8-bone skinned cube, 6-target morph cube and TRS-animated node with three clips.
 - `SOURCES.md` — this provenance manifest.
 
 ## BoomBox model (fetched, not generated)

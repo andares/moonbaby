@@ -113,6 +113,9 @@ pub struct Mesh {
   gpu : MeshGpu
   mut disposed : Bool
   mut thin_instances : ThinInstanceData?
+  mut skeleton : SkeletonData?
+  mut morph_targets : MorphTargetData?
+  mut deformation_version : Int32
   mut has_vertex_alpha_flag : Bool
   mut receive_shadows_flag : Bool
   mut pickable_flag : Bool
@@ -551,6 +554,9 @@ pub fn create_mesh_with_geometry(
     gpu: geometry.gpu,
     disposed: false,
     thin_instances: None,
+    skeleton: None,
+    morph_targets: None,
+    deformation_version: 0,
     has_vertex_alpha_flag: false,
     receive_shadows_flag: false,
     pickable_flag: true,
@@ -887,6 +893,14 @@ fn Mesh::release_gpu(self : Mesh, engine : EngineContext) -> Unit {
   }
   match self.thin_instances {
     Some(ti) => ti.release_gpu(engine)
+    None => ()
+  }
+  match self.skeleton {
+    Some(skeleton) => skeleton.release()
+    None => ()
+  }
+  match self.morph_targets {
+    Some(morph) => release_morph_targets(morph)
     None => ()
   }
 }

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>moonbaby · 07-animated-gltf</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #101219; color: #f4f1ea; font: 13px/1.45 ui-sans-serif, system-ui, sans-serif; }
+  #gpu { display: block; width: 100vw; height: 100vh; touch-action: none; cursor: crosshair; }
+  .hud {
+    position: fixed; left: 14px; bottom: 14px; width: 410px; max-width: calc(100vw - 28px);
+    padding: 10px 14px; border-radius: 10px;
+    background: rgba(13, 15, 22, 0.82); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .hud h1 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+  .hud p { margin: 0 0 8px; color: #b8becb; font-size: 11px; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+  .ctl button { width: 100%; padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: #232a3a; color: #f4f1ea; cursor: pointer; }
+  .ctl input[type=range] { width: 100%; }
+  .hud dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; word-break: break-all; }
+  .hud dt { color: #8b93a5; }
+  .hud dd { margin: 0; }
+</style>
+</head>
+<body>
+<canvas id="gpu"></canvas>
+<div class="hud">
+  <h1>moonbaby · 07-animated-gltf</h1>
+  <p id="demo07-desc">S8 animation core · skinned 8-bone + 6 morph targets + TRS clips</p>
+  <div class="controls">
+    <div class="ctl" data-modes="default">
+      <button id="demo07-play-move" type="button">Play MoveRight</button>
+      <button id="demo07-play-bone" type="button">Play BoneMove</button>
+      <button id="demo07-play-morph" type="button">Play MorphPulse</button>
+      <button id="demo07-freeze" type="button">Seek 30 &amp; pause</button>
+    </div>
+    <div class="ctl" data-modes="blend">
+      <button id="demo07-blend-low" type="button">Weights 0.25 / 0.75</button>
+      <button id="demo07-blend-high" type="button">Crossfade back</button>
+      <input id="demo07-weight-slider" type="range" min="0" max="1" step="0.01" value="0.5">
+    </div>
+    <div class="ctl" data-modes="property">
+      <button id="demo07-property-seek" type="button">Seek property 30</button>
+      <button id="demo07-property-curve" type="button">Edit curve keys</button>
+      <button id="demo07-property-interp" type="button">Run frame interpolation</button>
+      <button id="demo07-property-cancel" type="button">Cancel interpolation</button>
+    </div>
+    <div class="ctl" data-modes="pick">
+      <button id="demo07-pick-ignore" type="button">Toggle ignore first mesh</button>
+      <button id="demo07-pick-deform" type="button">Compute deformed vertex</button>
+      <button id="demo07-pick-frame" type="button">Advance animation frame</button>
+    </div>
+  </div>
+  <dl>
+    <dt>status</dt><dd id="demo07-status">MOONBABY_DEMO07_PENDING</dd>
+    <dt>info</dt><dd id="demo07-info">—</dd>
+    <dt>frame</dt><dd id="demo07-frame">—</dd>
+    <dt>pose</dt><dd id="demo07-pose">—</dd>
+    <dt>pixel</dt><dd id="demo07-pixel">—</dd>
+    <dt>rest</dt><dd id="demo07-rest">—</dd>
+    <dt>corner</dt><dd id="demo07-corner">—</dd>
+    <dt>shadow</dt><dd id="demo07-shadow">—</dd>
+    <dt>pick</dt><dd id="demo07-pick">—</dd>
+    <dt>hash</dt><dd id="demo07-hash">—</dd>
+    <dt>lifecycle</dt><dd id="demo07-lifecycle">—</dd>
+  </dl>
+</div>
+<script type="module">
+  import { run_demo } from "./main.js";
+  run_demo();
+</script>
+</body>
+</html>

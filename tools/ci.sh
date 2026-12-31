@@ -26,6 +26,11 @@ moon test --target wasm-gc --deny-warn moonbaby/math moonbaby/gpu moonbaby/gpu/m
 echo "== coverage (100% branch, library packages)"
 tools/check_coverage.sh
 
+echo "== S8 animation goldens up to date"
+node --test tools/animation_golden_generator_test.mjs
+node tools/gen_animation_goldens.mjs
+git diff --exit-code -- moonbaby/core/generated_animation_goldens.mbt
+
 echo "== S6 glTF fixtures/goldens up to date"
 node --test tools/gltf_golden_generator_test.mjs
 node tools/gen_gltf_fixtures.mjs

@@ -59,6 +59,7 @@ fn create_standard_template(
   max_lights : Int32,
   no_color_output : Bool,
   esm_shadow_output : Bool,
+  has_morph : Bool,
 ) -> @shader.ShaderTemplate {
   let max_str = max_lights.to_string()
   let attrs = [
@@ -108,9 +109,15 @@ fn create_standard_template(
       ),
     )
   }
+  let pos_var = if has_morph { "morphedPos" } else { "position" }
+  let norm_var = if has_morph { "morphedNorm" } else { "normal" }
   let vertex_template = "/*SU*/ /*MU*/@group(1)@binding(0)var<uniform>mesh:MeshUniforms;" +
     (if needs_uv { "struct upUniforms{u:vec4<f32>,}" } else { "" }) +
-    " /*VH*/ /*VD*/ /*VO*/@vertex fn main( /*VP*/)->VertexOutput{var out:VertexOutput; /*VR*/var finalWorld=mesh.world; /*VW*/let worldPos4=finalWorld*vec4<f32>(position,1.0);out.vp=worldPos4.xyz;let normalWorld=mat3x3<f32>(finalWorld[0].xyz,finalWorld[1].xyz,finalWorld[2].xyz);out.vn=normalize(normalWorld* normal);out.clipPos=scene.viewProjection*worldPos4;" +
+    " /*VH*/ /*VD*/ /*VO*/@vertex fn main( /*VP*/)->VertexOutput{var out:VertexOutput; /*VR*/var finalWorld=mesh.world; /*VW*/let worldPos4=finalWorld*vec4<f32>(" +
+    pos_var +
+    ",1.0);out.vp=worldPos4.xyz;let normalWorld=mat3x3<f32>(finalWorld[0].xyz,finalWorld[1].xyz,finalWorld[2].xyz);out.vn=normalize(normalWorld* " +
+    norm_var +
+    ");out.clipPos=scene.viewProjection*worldPos4;" +
     (if needs_uv { "out.vu=uv*up.u.xy+up.u.zw;" } else { "" }) +
     "  /*VB*/return out;}"
   let lights_structs = "struct LightEntry{vLightData:vec4<f32>,vLightDiffuse:vec4<f32>,vLightSpecular:vec4<f32>,vLightDirection:vec4<f32>};struct lightsUniforms{count:u32,_p0:u32,_p1:u32,_p2:u32,lights:array<LightEntry," +
@@ -225,14 +232,24 @@ pub fn compose_standard_shader(
   let no_color_output = (features & STD_NO_COLOR_OUTPUT) != 0
   let esm_shadow_output = (features & STD_ESM_SHADOW_OUTPUT) != 0
   let light_cap = max_lights.unwrap_or(@shader.max_lights())
+  let mf = mesh_features.unwrap_or(0)
+  let has_morph = (mf & MSH_HAS_MORPH_TARGETS) != 0
   let template = create_standard_template(
     diffuse, needs_uv, disable_lighting, light_cap, no_color_output, esm_shadow_output,
+    has_morph,
   )
   let frags = match fragments {
     Some(f) => f.copy()
     None => []
   }
-  let mf = mesh_features.unwrap_or(0)
+  if has_morph {
+    frags.push(create_morph_fragment())
+  }
+  if (mf & MSH_HAS_SKELETON) != 0 &&
+    (mf & MSH_HAS_THIN_INSTANCES) == 0 &&
+    standard_skeleton_is_enabled() {
+    frags.push(create_skeleton_fragment((mf & MSH_HAS_SKELETON_8) != 0, true))
+  }
   if (mf & MSH_HAS_THIN_INSTANCES) != 0 {
     frags.push(pbr_thin_instance_fragment((mf & MSH_HAS_INSTANCE_COLOR) != 0))
   }

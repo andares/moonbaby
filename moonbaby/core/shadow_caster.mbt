@@ -29,6 +29,7 @@ pub struct CasterDraw {
   uv_tx_ubo : @gpu.Buffer?
   bind_group : @gpu.BindGroup
   textures : Array[@texture.Texture2D]
+  skeleton_bone_view : @gpu.TextureView?
   mut last_ubo_version : Int32
 }
 
@@ -548,6 +549,20 @@ fn create_shadow_caster_draw(
     resource: @gpu.BindingResource::Buffer(@gpu.BufferBinding::new(world_ubo)),
   })
   let mut binding = 1
+  let skeleton_bone_view = match mesh.skeleton {
+    Some(skeleton) =>
+      if (mesh_features & @material.MSH_HAS_SKELETON) != 0 {
+        Some(skeleton.bone_texture.create_view())
+      } else {
+        None
+      }
+    None => None
+  }
+  let morph_buffers = match mesh.morph_targets {
+    // mesh_features_of always sets MSH_HAS_MORPH_TARGETS when morph targets exist.
+    Some(morph) => Some((morph.deltas_buffer, morph.weights_buffer))
+    None => None
+  }
   match terminal {
     @material.Material::Pbr(props) => {
       entries.push(@gpu.BindGroupEntry::{
@@ -557,6 +572,35 @@ fn create_shadow_caster_draw(
         ),
       })
       binding += 1
+      match morph_buffers {
+        Some((deltas, weights)) => {
+          entries.push(@gpu.BindGroupEntry::{
+            binding,
+            resource: @gpu.BindingResource::Buffer(
+              @gpu.BufferBinding::new(deltas),
+            ),
+          })
+          binding += 1
+          entries.push(@gpu.BindGroupEntry::{
+            binding,
+            resource: @gpu.BindingResource::Buffer(
+              @gpu.BufferBinding::new(weights),
+            ),
+          })
+          binding += 1
+        }
+        None => ()
+      }
+      match skeleton_bone_view {
+        Some(view) => {
+          entries.push(@gpu.BindGroupEntry::{
+            binding,
+            resource: @gpu.BindingResource::TextureView(view),
+          })
+          binding += 1
+        }
+        None => ()
+      }
       let (base_view, base_sampler) = shadow_texture_pair(
         props.base_color_texture,
         state.white_texture,
@@ -631,6 +675,25 @@ fn create_shadow_caster_draw(
       }
     }
     @material.Material::Standard(props) => {
+      match morph_buffers {
+        Some((deltas, weights)) => {
+          entries.push(@gpu.BindGroupEntry::{
+            binding,
+            resource: @gpu.BindingResource::Buffer(
+              @gpu.BufferBinding::new(deltas),
+            ),
+          })
+          binding += 1
+          entries.push(@gpu.BindGroupEntry::{
+            binding,
+            resource: @gpu.BindingResource::Buffer(
+              @gpu.BufferBinding::new(weights),
+            ),
+          })
+          binding += 1
+        }
+        None => ()
+      }
       entries.push(@gpu.BindGroupEntry::{
         binding,
         resource: @gpu.BindingResource::Buffer(
@@ -704,6 +767,16 @@ fn create_shadow_caster_draw(
           None => ()
         }
       }
+      match skeleton_bone_view {
+        Some(view) => {
+          entries.push(@gpu.BindGroupEntry::{
+            binding,
+            resource: @gpu.BindingResource::TextureView(view),
+          })
+          binding += 1
+        }
+        None => ()
+      }
     }
   }
   let _ = binding
@@ -728,6 +801,7 @@ fn create_shadow_caster_draw(
     uv_tx_ubo: uv_tx,
     bind_group,
     textures,
+    skeleton_bone_view,
     last_ubo_version: @material.material_ubo_version(terminal),
   })
 }
@@ -740,7 +814,12 @@ fn retire_caster_draw(engine : EngineContext, draw : CasterDraw) -> Unit {
   let up_ubo = draw.up_ubo
   let uv_tx_ubo = draw.uv_tx_ubo
   let textures = draw.textures.copy()
+  let skeleton_bone_view = draw.skeleton_bone_view
   retire_gpu_resource(engine, fn() {
+    match skeleton_bone_view {
+      Some(view) => view.release()
+      None => ()
+    }
     bind_group.release()
     world_ubo.destroy()
     material_ubo.destroy()
@@ -971,6 +1050,23 @@ fn draw_shadow_casters(
         pass.set_vertex_buffer(slot, Some(mesh.gpu.uvs2.unwrap()))
       } else if first == "color" {
         pass.set_vertex_buffer(slot, Some(mesh.gpu.colors.unwrap()))
+      } else if first == "joints" {
+        pass.set_vertex_buffer(slot, Some(mesh.skeleton.unwrap().joints_buffer))
+      } else if first == "weights" {
+        pass.set_vertex_buffer(
+          slot,
+          Some(mesh.skeleton.unwrap().weights_buffer),
+        )
+      } else if first == "joints1" {
+        pass.set_vertex_buffer(
+          slot,
+          Some(mesh.skeleton.unwrap().joints1_buffer.unwrap()),
+        )
+      } else if first == "weights1" {
+        pass.set_vertex_buffer(
+          slot,
+          Some(mesh.skeleton.unwrap().weights1_buffer.unwrap()),
+        )
       } else if first == "world0" {
         let ti = mesh.thin_instances.unwrap()
         pass.set_vertex_buffer(slot, Some(ti.gpu_buffer.unwrap()))
@@ -1049,7 +1145,11 @@ pub fn render_shadow_generator(
     }
   }
   let caster_changed = ensure_shadow_caster_draws(engine, sg, state)
-  let caster_version = shadow_caster_version(sg.casters)
+  let caster_version = shadow_caster_version_with_deform(
+    sg.casters,
+    sg.morph_target_shadows_enabled,
+    sg.skeleton_shadows_enabled,
+  )
   if !caster_changed && !shadow_light_matrix_dirty(sg, caster_version) {
     return 0
   }
@@ -1079,12 +1179,23 @@ pub fn render_shadow_generator(
       let (view, vp) = match sg.light {
         Light::Spot(_) => shadow_compute_spot_matrix(sg.light, sg.near, sg.far)
         _ =>
-          shadow_compute_directional_matrix(
-            sg.light,
-            sg.casters,
-            sg.ortho_min_z,
-            sg.ortho_max_z,
-          )
+          if sg.morph_target_shadows_enabled || sg.skeleton_shadows_enabled {
+            shadow_compute_directional_matrix_expanded(
+              sg.light,
+              sg.casters,
+              sg.ortho_min_z,
+              sg.ortho_max_z,
+              sg.morph_target_shadows_enabled,
+              sg.skeleton_shadows_enabled,
+            )
+          } else {
+            shadow_compute_directional_matrix(
+              sg.light,
+              sg.casters,
+              sg.ortho_min_z,
+              sg.ortho_max_z,
+            )
+          }
       }
       let _ = view
       for i in 0..<16 {
@@ -1092,12 +1203,24 @@ pub fn render_shadow_generator(
       }
     }
     Esm => {
-      let (_view, vp) = shadow_compute_directional_matrix(
-        sg.light,
-        sg.casters,
-        sg.ortho_min_z,
-        sg.ortho_max_z,
-      )
+      let (_view, vp) = if sg.morph_target_shadows_enabled ||
+        sg.skeleton_shadows_enabled {
+        shadow_compute_directional_matrix_expanded(
+          sg.light,
+          sg.casters,
+          sg.ortho_min_z,
+          sg.ortho_max_z,
+          sg.morph_target_shadows_enabled,
+          sg.skeleton_shadows_enabled,
+        )
+      } else {
+        shadow_compute_directional_matrix(
+          sg.light,
+          sg.casters,
+          sg.ortho_min_z,
+          sg.ortho_max_z,
+        )
+      }
       for i in 0..<16 {
         sg.light_matrix[i] = vp[i]
       }

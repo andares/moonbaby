@@ -27,6 +27,7 @@ pub struct SceneContext {
   mut clear_color : @gpu.Color
   mut camera : Camera?
   lights : Array[Light]
+  animation_groups : Array[AnimationGroup]
   shadow_generators : Array[ShadowGenerator]
   meshes : Array[Mesh]
   mut fixed_delta_ms : Double
@@ -78,6 +79,7 @@ pub fn create_scene_context(
     clear_color: @gpu.Color::new(0.2, 0.2, 0.3, a=1.0),
     camera: None,
     lights: [],
+    animation_groups: [],
     shadow_generators: [],
     meshes: [],
     fixed_delta_ms: 0.0,
@@ -187,6 +189,10 @@ pub fn SceneContext::update(self : SceneContext, delta_ms : Double) -> Unit {
   for callback in self.before_render {
     callback(delta)
   }
+  let groups = self.animation_groups.copy()
+  for group in groups {
+    animation_scene_tick(group, delta)
+  }
 }
 
 ///|
@@ -247,10 +253,14 @@ pub fn add_to_scene(
   entity : SceneEntity,
 ) -> Unit raise MoonbabyError {
   match entity {
-    SceneEntity::Container(container) =>
+    SceneEntity::Container(container) => {
       for child in container.entities {
         add_to_scene(scene, child)
       }
+      for group in container.animation_groups {
+        animation_attach_scene_group(scene, group)
+      }
+    }
     SceneEntity::Shadow(sg) => {
       let mut present = false
       for existing in scene.shadow_generators {
@@ -265,6 +275,14 @@ pub fn add_to_scene(
     SceneEntity::Mesh(mesh) => {
       if mesh.disposed {
         raise MoonbabyError::lite(916, args=[mesh.name()])
+      }
+      if mesh.skeleton is Some(_) && mesh.thin_instances is Some(_) {
+        raise MoonbabyError::gpu(
+          @gpu.GpuError::new(
+            @gpu.GpuErrorKind::Unsupported,
+            "Live skeleton animation with thin instances is not supported; use baked VAT or a regular mesh.",
+          ),
+        )
       }
       if !mesh.scene_ids.contains(scene.id) {
         mesh.scene_ids.push(scene.id)
@@ -299,10 +317,14 @@ pub fn add_to_scene(
 /// a submission fence, and re-adding that retired mesh raises error 916.
 pub fn remove_from_scene(scene : SceneContext, entity : SceneEntity) -> Unit {
   match entity {
-    SceneEntity::Container(container) =>
+    SceneEntity::Container(container) => {
+      for group in container.animation_groups {
+        animation_detach_scene_group(scene, group)
+      }
       for child in container.entities {
         remove_from_scene(scene, child)
       }
+    }
     SceneEntity::Shadow(sg) => {
       let mut index = -1
       for i in 0..<scene.shadow_generators.length() {
@@ -635,6 +657,7 @@ pub fn dispose_scene(scene : SceneContext) -> Unit {
   scene.renderables.clear()
   scene.meshes.clear()
   scene.lights.clear()
+  scene.animation_groups.clear()
   scene.before_render.clear()
   scene.camera = None
 }

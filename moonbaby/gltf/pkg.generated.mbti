@@ -26,6 +26,8 @@ pub fn extract_primitive(GltfDocument, Int32, Int32, Int32, Map[String, @json.Js
 
 pub fn extract_scene_primitives(GltfDocument) -> Array[GltfPrimitiveData] raise GltfError
 
+pub let fixture_animation_rig : Bytes
+
 pub let fixture_bad_light : Bytes
 
 pub let fixture_basisu : Bytes

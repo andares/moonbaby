@@ -739,3 +739,37 @@ test "stop_engine flushes retired resources via the microtask hook" {
   set_sync_microtasks(false)
   @core.dispose_engine(engine)
 }
+
+///|
+test "animation manager autonomous rAF loop and no-rAF error" {
+  setup()
+  fake_set_raf_available(true)
+  let manager = @core.create_animation_manager()
+  let steps : Array[Double] = []
+  let task = @core.create_animation_task(fn(_m, delta, _t) { steps.push(delta) })
+  @core.add_animation_task(manager, task)
+  // start is idempotent while running
+  @web.start_animation_manager(manager)
+  @web.start_animation_manager(manager)
+  assert_eq(fake_raf_queue_len(), 1)
+  // first frame delta is 0, second uses now - last
+  fake_step_raf(100.0) |> ignore
+  fake_step_raf(125.0) |> ignore
+  assert_eq(steps.length(), 2)
+  assert_eq(steps[0], 0.0)
+  assert_eq(steps[1], 25.0)
+  @web.stop_animation_manager(manager)
+  assert_false(manager.running)
+  assert_eq(fake_raf_queue_len(), 0)
+  @web.stop_animation_manager(manager)
+  // missing requestAnimationFrame raises MoonbabyError
+  fake_set_raf_available(false)
+  let raised = try {
+    @web.start_animation_manager(manager)
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(raised)
+  fake_set_raf_available(true)
+}

@@ -211,6 +211,8 @@ test "detailed world matrices, barycentrics and helpers match pinned goldens" {
     cpu_positions: Some(positions),
     cpu_normals: Some(normals),
     cpu_indices: Some(indices),
+    bone_snapshot: None,
+    morph_weights_snapshot: None,
   }
   let info = empty_picking_info()
   info.picked_mesh = Some(tri)

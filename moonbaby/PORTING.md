@@ -118,3 +118,13 @@ Any deliberate difference from upstream in public API shape or calling logic (ca
 - **Picking coordinates and feature gate**: `web.pick_async` accepts CSS-space canvas coordinates and scales by canvas backing/client sizes; pure `pick_async_pixels` takes backing pixels. `enable_detailed_picking` enables detailed decoding only on devices exposing `primitive-index`; otherwise picking stays basic (`normal=None`, `uv=None`). Non-triangle-list topology candidates raise an explicit Unsupported error.
 - **Lifecycle**: `dispose_mesh_gpu` / scene removals / task draw replacement queue resource destruction behind the submit fence; `wait_for_gpu_resource_retirements` loops flush/fence through the engine's microtask seam and must be called after stopping producers (scene/task disposal). `remove_mesh(es)_from_task` raises once the task is disposed.
 
+
+## S8 animation mapping (pinned 1.48.0)
+
+- Public animation types live in pure `andares/moonbaby/core` (`animation_*`, `skeleton_*`, `morph_*`) because `core` owns `Mesh`/`SceneContext`/`AssetContainer`; no standalone `moonbaby/animation` package (avoids import cycle).
+- `target: object` property reflection maps to strongly typed `PropertyAnimationTarget` + `PropertyAnimationBinding`; built-in targets cover SceneNode/Camera/Light/Material, custom MoonBit structs provide their own resolver (`DIV-176`). No `@js.JsValue` reflection is allowed in the pure layer.
+- `Promise`/`AbortSignal` APIs (`runFrameInterpolation`, shadow/pick/lifecycle async entries) map to `on_done~`/`on_error~` callbacks plus an idempotent cancel function (`DIV-179`). `startAnimationManager`/`stopAnimationManager` live in `web` with DOM rAF; core owns manager state/update (`DIV-180`).
+- glTF animation channels write node TRS, skeleton bone matrices (`invMeshWorld * jointWorld * IBM` into rgba32float bone texture), and morph weights (6-float position+normal deltas storage buffer, 16-byte-header weights storage buffer). Only the first clip auto-plays; `goToFrame` seeks and pauses.
+- `computeDeformedPositionToRef` applies morph position deltas then 4/8-bone skinning to a single vertex (`DIV-182`). Skeleton+thin-instance live rendering/picking is guarded as Unsupported; VAT and `KHR_animation_pointer` are out of S8.
+- Typed arrays map to `FixedArray[Double]` / `FixedArray[Int32]` per `DIV-005`; Float32 rounding is applied explicitly at sampler outputs, TRS/matrix/bone/morph mirrors and property sample-time boundaries.
+- Curve editing replaces sampler buffers atomically; property tracks share a sampler cell across groups from one clip unless `detach_property_track=true`. Material writers mark the material UBO dirty and leave build-time feature changes to `rebuild_material` / `rebuild_scene_renderables` (`DIV-183`).

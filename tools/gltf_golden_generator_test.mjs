@@ -36,6 +36,7 @@ const EXPECTED_FIXTURE_FILES = [
   'normal-scale.glb',
   'interleaved-attributes.glb',
   'bad-light.glb',
+  'animation/animation-rig.glb',
 ];
 
 function sha256(buf) {
@@ -172,4 +173,16 @@ test('golden ids are unique and include expected upstream cases', async () => {
   const output = emitGoldens(entries);
   assert.ok(output.includes('GltfNumberGolden'));
   assert.equal(output, emitGoldens(entries));
+});
+
+test('animation rig fixture exposes skin, 6 morph targets and three clips', () => {
+  const f = buildGltfFixtures();
+  const { json } = readGlbChunks(f.animation_rig);
+  assert.equal(json.animations.length, 3);
+  assert.deepEqual(json.animations.map((a) => a.name), ['MoveRight', 'BoneMove', 'MorphPulse']);
+  assert.equal(json.skins[0].joints.length, 2);
+  assert.equal(json.meshes[1].primitives[0].targets.length, 6);
+  assert.deepEqual(json.meshes[1].extras.targetNames, ['smile', 'frown', 'wide', 'tall', 'puff', 'twist']);
+  const attrs = json.meshes[0].primitives[0].attributes;
+  for (const name of ['JOINTS_0', 'WEIGHTS_0', 'JOINTS_1', 'WEIGHTS_1']) assert.ok(attrs[name] !== undefined, name);
 });

@@ -1,0 +1,19 @@
+import {
+  "andares/moonbaby-demo-support" @demo,
+  "andares/moonbaby/core",
+  "andares/moonbaby/web",
+  "andares/moonbaby/picking",
+  "andares/moonbaby/mesh",
+  "andares/moonbaby/material",
+  "andares/moonbaby/math",
+  "andares/moonbaby/gpu",
+  "andares/moonkit/js",
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "js"
+
+options(
+  link: { "js": { "format": "esm" } },
+)

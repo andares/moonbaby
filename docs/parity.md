@@ -19,12 +19,12 @@ Upstream: `@babylonjs/lite@1.48.0` — 2262 exported symbols.
 
 | Status | Count |
 | --- | ---: |
-| ported | 150 |
-| partial | 137 |
+| ported | 208 |
+| partial | 149 |
 | skipped | 0 |
-| deferred | 1975 |
+| deferred | 1905 |
 
-Divergences registered: 168 (`docs/divergences.md`)
+Divergences registered: 178 (`docs/divergences.md`)
 
 Library packages scanned: 10
 
@@ -51,9 +51,9 @@ Library packages scanned: 10
 | activateSignal | function | — | deferred:S3+ | — | — |
 | addAccessibilityNode | function | — | deferred:S3+ | — | — |
 | addAgent | function | — | deferred:S3+ | — | — |
-| addAnimationGroup | function | — | deferred:S3+ | — | — |
-| addAnimationGroups | function | — | deferred:S3+ | — | — |
-| addAnimationTask | function | — | deferred:S3+ | — | — |
+| addAnimationGroup | function | @andares/moonbaby/core.add_animation_group | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| addAnimationGroups | function | @andares/moonbaby/core.add_animation_groups | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| addAnimationTask | function | @andares/moonbaby/core.add_animation_task | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | addBillboardSprite | function | — | deferred:S3+ | — | — |
 | addBillboardSpriteIndex | function | — | deferred:S3+ | — | — |
 | addBillboardSystemToScene | function | — | deferred:S3+ | — | — |
@@ -93,30 +93,30 @@ Library packages scanned: 10
 | addVec3 | function | @andares/moonbaby/math.add_vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | addVec3InPlace | function | @andares/moonbaby/math.add_vec3_in_place | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | addVec3ToRef | function | @andares/moonbaby/math.add_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
-| adoptMeshMorphTargets | function | — | deferred:S3+ | — | — |
+| adoptMeshMorphTargets | function | @andares/moonbaby/core.adopt_mesh_morph_targets | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
 | agentGoto | function | — | deferred:S3+ | — | — |
 | AgentParameters | interface | — | deferred:S3+ | — | — |
 | AlphaToCoverageTarget | type | — | deferred:S3+ | — | — |
 | AnaglyphPostProcessTask | interface | — | deferred:S3+ | — | — |
 | AnaglyphPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
 | animateParticleSystem | function | — | deferred:S3+ | — | — |
-| AnimationAdditiveOptions | interface | — | deferred:S3+ | — | — |
-| AnimationClip | interface | — | deferred:S3+ | — | — |
-| AnimationController | interface | — | deferred:S3+ | — | — |
-| AnimationCurveKey | interface | — | deferred:S3+ | — | — |
-| AnimationCurveTrack | interface | — | deferred:S3+ | — | — |
+| AnimationAdditiveOptions | interface | @andares/moonbaby/core.AnimationAdditiveOptions | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| AnimationClip | interface | @andares/moonbaby/core.AnimationClip | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| AnimationController | interface | @andares/moonbaby/core.AnimationController | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| AnimationCurveKey | interface | @andares/moonbaby/core.AnimationCurveKey | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| AnimationCurveTrack | interface | @andares/moonbaby/core.AnimationCurveTrack | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | AnimationEasing | type | — | deferred:S3+ | — | — |
-| AnimationGroup | interface | — | deferred:S3+ | — | — |
-| AnimationGroupMask | interface | — | deferred:S3+ | — | — |
-| AnimationGroupMaskMode | enum | — | deferred:S3+ | — | — |
-| animationGroupMaskRetainsTarget | function | — | deferred:S3+ | — | — |
-| AnimationKeyframe | interface | — | deferred:S3+ | — | — |
-| AnimationKeyframeValue | type | — | deferred:S3+ | — | — |
-| AnimationManager | interface | — | deferred:S3+ | — | — |
-| AnimationManagerOptions | interface | — | deferred:S3+ | — | — |
-| AnimationTask | interface | — | deferred:S3+ | — | — |
+| AnimationGroup | interface | @andares/moonbaby/core.AnimationGroup | partial | andares/moonbaby/core | docs/divergences.md#DIV-183 |
+| AnimationGroupMask | interface | @andares/moonbaby/core.AnimationGroupMask | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| AnimationGroupMaskMode | enum | @andares/moonbaby/core.AnimationGroupMaskMode | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| animationGroupMaskRetainsTarget | function | @andares/moonbaby/core.animation_group_mask_retains_target | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| AnimationKeyframe | interface | @andares/moonbaby/core.AnimationKeyframe | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| AnimationKeyframeValue | type | @andares/moonbaby/core.AnimationKeyframeValue | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| AnimationManager | interface | @andares/moonbaby/core.AnimationManager | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| AnimationManagerOptions | interface | @andares/moonbaby/core.AnimationManagerOptions | partial | andares/moonbaby/core | docs/divergences.md#DIV-184 |
+| AnimationTask | interface | @andares/moonbaby/core.AnimationTask | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | AnimationTaskCategoryHandler | type | — | deferred:S3+ | — | — |
-| AnimationTaskOptions | interface | — | deferred:S3+ | — | — |
+| AnimationTaskOptions | interface | @andares/moonbaby/core.AnimationTaskOptions | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | AnimationTaskUpdate | type | — | deferred:S3+ | — | — |
 | animationTypeForFgType | function | — | deferred:S3+ | — | — |
 | AnisotropyProps | interface | — | deferred:S3+ | — | — |
@@ -177,7 +177,7 @@ Library packages scanned: 10
 | AxisLockedBillboardSpriteSystem | type | — | deferred:S3+ | — | — |
 | AxisScaleGizmo | interface | — | deferred:S3+ | — | — |
 | AxisScaleGizmoOptions | interface | — | deferred:S3+ | — | — |
-| backEase | function | — | deferred:S3+ | — | — |
+| backEase | function | @andares/moonbaby/core.back_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | bakeCurrentTransformIntoVertices | function | — | deferred:S3+ | — | — |
 | bakeSkeleton | function | — | deferred:S3+ | — | — |
 | bakeStdPluginMaterial | function | — | deferred:S3+ | — | — |
@@ -186,7 +186,7 @@ Library packages scanned: 10
 | bakeVatMany | function | — | deferred:S3+ | — | — |
 | BankedFreeCamera | interface | — | deferred:S3+ | — | — |
 | batchAccessibilityUpdates | function | — | deferred:S3+ | — | — |
-| bezierCurveEase | function | — | deferred:S3+ | — | — |
+| bezierCurveEase | function | @andares/moonbaby/core.bezier_curve_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | billboardBlendAdditive | const | — | deferred:S3+ | — | — |
 | billboardBlendAlpha | const | — | deferred:S3+ | — | — |
 | billboardBlendCutout | const | — | deferred:S3+ | — | — |
@@ -210,7 +210,7 @@ Library packages scanned: 10
 | BlurPostProcessTask | interface | — | deferred:S3+ | — | — |
 | BlurPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
 | Bone | interface | — | deferred:S3+ | — | — |
-| bounceEase | function | — | deferred:S3+ | — | — |
+| bounceEase | function | @andares/moonbaby/core.bounce_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | BoundingBoxGizmo | interface | — | deferred:S3+ | — | — |
 | BoundingBoxGizmoOptions | interface | — | deferred:S3+ | — | — |
 | Bounds2D | interface | — | deferred:S3+ | — | — |
@@ -247,13 +247,13 @@ Library packages scanned: 10
 | CharacterSurfaceInfo | interface | — | deferred:S3+ | — | — |
 | ChromaticAberrationPostProcessTask | interface | — | deferred:S3+ | — | — |
 | ChromaticAberrationPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
-| circleEase | function | — | deferred:S3+ | — | — |
+| circleEase | function | @andares/moonbaby/core.circle_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | CircleOfConfusionPostProcessTask | interface | — | deferred:S3+ | — | — |
 | CircleOfConfusionPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
 | clampCenterFromPoles | function | — | deferred:S3+ | — | — |
 | clampGaussianSplattingGpuSortKeyBits | function | — | deferred:S3+ | — | — |
 | clampZoomDistance | function | — | deferred:S3+ | — | — |
-| clearAnimationManager | function | — | deferred:S3+ | — | — |
+| clearAnimationManager | function | @andares/moonbaby/core.clear_animation_manager | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | clearBillboardSprites | function | — | deferred:S3+ | — | — |
 | clearBoneOverride | function | — | deferred:S3+ | — | — |
 | ClearCoatProps | interface | — | deferred:S3+ | — | — |
@@ -287,7 +287,7 @@ Library packages scanned: 10
 | ComputeBindingDecl | interface | — | deferred:S3+ | — | — |
 | ComputeBindingResources | type | — | deferred:S3+ | — | — |
 | ComputeBindingSet | interface | — | deferred:S3+ | — | — |
-| computeDeformedPositionToRef | function | — | deferred:S3+ | — | — |
+| computeDeformedPositionToRef | function | @andares/moonbaby/core.compute_deformed_position_to_ref | partial | andares/moonbaby/core | docs/divergences.md#DIV-182 |
 | ComputeDirectDispatch | interface | — | deferred:S3+ | — | — |
 | ComputeDispatch | interface | — | deferred:S3+ | — | — |
 | ComputeDispatchOptions | interface | — | deferred:S3+ | — | — |
@@ -355,13 +355,13 @@ Library packages scanned: 10
 | CopyToTextureTaskConfig | interface | — | deferred:S3+ | — | — |
 | createAccessibilityTree | function | — | deferred:S3+ | — | — |
 | createAnaglyphPostProcessTask | function | — | deferred:S3+ | — | — |
-| createAnimationController | function | — | deferred:S3+ | — | — |
-| createAnimationController | function | — | deferred:S3+ | — | — |
-| createAnimationController | function | — | deferred:S3+ | — | — |
-| createAnimationGroupMask | function | — | deferred:S3+ | — | — |
-| createAnimationGroups | function | — | deferred:S3+ | — | — |
-| createAnimationManager | function | — | deferred:S3+ | — | — |
-| createAnimationTask | function | — | deferred:S3+ | — | — |
+| createAnimationController | function | @andares/moonbaby/core.create_animation_controller | partial | andares/moonbaby/core | docs/divergences.md#DIV-177 |
+| createAnimationController | function | @andares/moonbaby/core.create_animation_controller | partial | andares/moonbaby/core | docs/divergences.md#DIV-177 |
+| createAnimationController | function | @andares/moonbaby/core.create_animation_controller | partial | andares/moonbaby/core | docs/divergences.md#DIV-177 |
+| createAnimationGroupMask | function | @andares/moonbaby/core.create_animation_group_mask | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| createAnimationGroups | function | @andares/moonbaby/core.create_animation_groups | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| createAnimationManager | function | @andares/moonbaby/core.create_animation_manager | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| createAnimationTask | function | @andares/moonbaby/core.create_animation_task | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createArcRotateCamera | function | @andares/moonbaby/core.create_arc_rotate_camera | ported | andares/moonbaby/core | moonbaby/core/engine_test.mbt |
 | createAudioBusAsync | function | — | deferred:S3+ | — | — |
 | createAudioEngineAsync | function | — | deferred:S3+ | — | — |
@@ -370,14 +370,14 @@ Library packages scanned: 10
 | createAxisDragGizmo | function | — | deferred:S3+ | — | — |
 | createAxisLockedBillboardSystem | function | — | deferred:S3+ | — | — |
 | createAxisScaleGizmo | function | — | deferred:S3+ | — | — |
-| createBackEase | function | — | deferred:S3+ | — | — |
+| createBackEase | function | @andares/moonbaby/core.create_back_ease | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createBankedFreeCamera | function | — | deferred:S3+ | — | — |
-| createBezierCurveEase | function | — | deferred:S3+ | — | — |
+| createBezierCurveEase | function | @andares/moonbaby/core.create_bezier_curve_ease | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createBillboardCustomShader | function | — | deferred:S3+ | — | — |
 | createBlackAndWhitePostProcessTask | function | — | deferred:S3+ | — | — |
 | createBloomPostProcessTask | function | — | deferred:S3+ | — | — |
 | createBlurPostProcessTask | function | — | deferred:S3+ | — | — |
-| createBounceEase | function | — | deferred:S3+ | — | — |
+| createBounceEase | function | @andares/moonbaby/core.create_bounce_ease | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createBoundingBoxGizmo | function | — | deferred:S3+ | — | — |
 | createBox | function | @andares/moonbaby/core.create_box | partial | andares/moonbaby/core | docs/divergences.md#DIV-046 |
 | createBoxData | function | @andares/moonbaby/mesh.create_box_data | partial | andares/moonbaby/mesh | docs/divergences.md#DIV-017 |
@@ -435,13 +435,13 @@ Library packages scanned: 10
 | createEffectRenderer | function | — | deferred:S3+ | — | — |
 | createEffectRenderTask | function | — | deferred:S3+ | — | — |
 | createEffectWrapper | function | — | deferred:S3+ | — | — |
-| createElasticEase | function | — | deferred:S3+ | — | — |
+| createElasticEase | function | @andares/moonbaby/core.create_elastic_ease | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createEngine | function | @andares/moonbaby/web.create_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-026, DIV-065, DIV-066 |
 | createEngine | function | @andares/moonbaby/web.create_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-026, DIV-065, DIV-066 |
 | createEngineWithFeatures | function | — | deferred:S3+ | — | — |
 | createEnvironmentSpecularTextureDescription | function | — | deferred:S3+ | — | — |
 | createEsmDirectionalShadowGenerator | function | @andares/moonbaby/core.create_esm_directional_shadow_generator | partial | andares/moonbaby/core | docs/divergences.md#DIV-143 |
-| createExponentialEase | function | — | deferred:S3+ | — | — |
+| createExponentialEase | function | @andares/moonbaby/core.create_exponential_ease | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createExternalTexture | function | — | deferred:S3+ | — | — |
 | createExtractHighlightsPostProcessTask | function | — | deferred:S3+ | — | — |
 | createExtrudeShape | function | — | deferred:S3+ | — | — |
@@ -496,7 +496,7 @@ Library packages scanned: 10
 | createMeshLoDInstance | function | — | deferred:S3+ | — | — |
 | createMicrophoneSoundSourceAsync | function | — | deferred:S3+ | — | — |
 | createMipMappedRenderTarget | function | — | deferred:S3+ | — | — |
-| createMorphTargets | function | — | deferred:S3+ | — | — |
+| createMorphTargets | function | @andares/moonbaby/core.create_morph_targets | partial | andares/moonbaby/core | docs/divergences.md#DIV-181 |
 | createMsaaResolveTask | function | — | deferred:S3+ | — | — |
 | createNavcatDebugGeometry | function | — | deferred:S3+ | — | — |
 | createNavcatManager | function | — | deferred:S3+ | — | — |
@@ -533,11 +533,11 @@ Library packages scanned: 10
 | createPointLight | function | @andares/moonbaby/core.create_point_light | ported | andares/moonbaby/core | moonbaby/core/light_test.mbt |
 | createPolyhedron | function | — | deferred:S3+ | — | — |
 | createPositionGizmo | function | — | deferred:S3+ | — | — |
-| createPowerEase | function | — | deferred:S3+ | — | — |
+| createPowerEase | function | @andares/moonbaby/core.create_power_ease | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createProceduralGaussianSplattingMesh | function | — | deferred:S3+ | — | — |
-| createPropertyAnimationClip | function | — | deferred:S3+ | — | — |
-| createPropertyAnimationGroup | function | — | deferred:S3+ | — | — |
-| CreatePropertyAnimationGroupOptions | interface | — | deferred:S3+ | — | — |
+| createPropertyAnimationClip | function | @andares/moonbaby/core.create_property_animation_clip | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| createPropertyAnimationGroup | function | @andares/moonbaby/core.create_property_animation_group | partial | andares/moonbaby/core | docs/divergences.md#DIV-176 |
+| CreatePropertyAnimationGroupOptions | interface | @andares/moonbaby/core.CreatePropertyAnimationGroupOptions | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | createQuatFromLookDirectionRH | function | @andares/moonbaby/math.create_quat_from_look_direction_rh | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | createQuatFromRotationMat4 | function | @andares/moonbaby/math.create_quat_from_rotation_mat4 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | createRectAreaLight | function | — | deferred:S3+ | — | — |
@@ -622,8 +622,8 @@ Library packages scanned: 10
 | createXrInputManager | function | — | deferred:S3+ | — | — |
 | createXrPointer | function | — | deferred:S3+ | — | — |
 | createXrTeleportation | function | — | deferred:S3+ | — | — |
-| crossFadeAnimationGroups | function | — | deferred:S3+ | — | — |
-| CrossFadeAnimationGroupsOptions | interface | — | deferred:S3+ | — | — |
+| crossFadeAnimationGroups | function | @andares/moonbaby/core.cross_fade_animation_groups | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| CrossFadeAnimationGroupsOptions | interface | @andares/moonbaby/core.CrossFadeAnimationGroupsOptions | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | crossVec3 | function | @andares/moonbaby/math.cross_vec3 | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | crossVec3InPlace | function | @andares/moonbaby/math.cross_vec3_in_place | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | crossVec3ToRef | function | @andares/moonbaby/math.cross_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
@@ -642,7 +642,7 @@ Library packages scanned: 10
 | CsmRefitGateOptions | interface | — | deferred:S3+ | — | — |
 | CsmStaticCacheOptions | interface | — | deferred:S3+ | — | — |
 | CubeTexture | interface | @andares/moonbaby/texture.CubeTexture | partial | andares/moonbaby/texture | docs/divergences.md#DIV-100 |
-| cubicEase | function | — | deferred:S3+ | — | — |
+| cubicEase | function | @andares/moonbaby/core.cubic_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | cubicToQuadratics | function | — | deferred:S3+ | — | — |
 | CurveSetId | type | — | deferred:S3+ | — | — |
 | CustomPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
@@ -776,9 +776,9 @@ Library packages scanned: 10
 | EffectRenderTaskConfig | interface | — | deferred:S3+ | — | — |
 | EffectWrapper | interface | — | deferred:S3+ | — | — |
 | EffectWrapperOptions | interface | — | deferred:S3+ | — | — |
-| elasticEase | function | — | deferred:S3+ | — | — |
+| elasticEase | function | @andares/moonbaby/core.elastic_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | enableAnalyzer | function | — | deferred:S3+ | — | — |
-| enableAnimationBlending | function | — | deferred:S3+ | — | — |
+| enableAnimationBlending | function | @andares/moonbaby/core.enable_animation_blending | ported | andares/moonbaby/core | moonbaby/core/animation_blending.mbt |
 | enableArcRotateKeyboardControls | function | — | deferred:S3+ | — | docs/divergences.md#DIV-014 |
 | enableAsyncShaderPipelineCompilation | function | — | deferred:S3+ | — | — |
 | enableBentNormals | function | — | deferred:S3+ | — | — |
@@ -810,7 +810,7 @@ Library packages scanned: 10
 | enableMaterialUvTransform | function | @andares/moonbaby/material.enable_material_uv_transform | partial | andares/moonbaby/material | docs/divergences.md#DIV-093 |
 | enableMaterialUvTransform | function | @andares/moonbaby/material.enable_material_uv_transform | partial | andares/moonbaby/material | docs/divergences.md#DIV-093 |
 | enableMirroredMeshes | function | — | deferred:S3+ | — | — |
-| enableMorphTargetShadows | function | — | deferred:S3+ | — | — |
+| enableMorphTargetShadows | function | @andares/moonbaby/core.enable_morph_target_shadows | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
 | enableNodeParticleBlendModes | function | — | deferred:S3+ | — | — |
 | enableOrthographicCamera | function | — | deferred:S3+ | — | — |
 | enablePbrLightmap | function | — | deferred:S3+ | — | — |
@@ -818,7 +818,7 @@ Library packages scanned: 10
 | enablePbrMaterialPluginVertexData | function | — | deferred:S3+ | — | — |
 | enablePbrSsao | function | — | deferred:S3+ | — | — |
 | enablePcfReceiverPlaneBias | function | — | deferred:S3+ | — | — |
-| enablePropertyAnimationBlending | function | — | deferred:S3+ | — | — |
+| enablePropertyAnimationBlending | function | @andares/moonbaby/core.enable_property_animation_blending | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | enableRectAreaLights | function | — | deferred:S3+ | — | — |
 | enableRenderTaskMeshRefresh | function | — | deferred:S3+ | — | — |
 | enableRenderTaskTransmission | function | — | deferred:S3+ | — | — |
@@ -830,14 +830,14 @@ Library packages scanned: 10
 | enableShaderMaterialUniformCaching | function | — | deferred:S3+ | — | — |
 | enableShaderMaterialVisiblePacketUpdates | function | — | deferred:S3+ | — | — |
 | enableShaderUniformRangeUpdates | function | — | deferred:S3+ | — | — |
-| enableSkeletonShadows | function | — | deferred:S3+ | — | — |
+| enableSkeletonShadows | function | @andares/moonbaby/core.enable_skeleton_shadows | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
 | enableSpatial | function | — | deferred:S3+ | — | — |
 | enableSprite2DInstanceParams | function | — | deferred:S3+ | — | — |
 | enableSprite2DYSort | function | — | deferred:S3+ | — | — |
 | enableSsaoHalfResolution | function | — | deferred:S3+ | — | — |
 | enableSsaoMotionPruning | function | — | deferred:S3+ | — | — |
 | enableSsaoTaa | function | — | deferred:S3+ | — | — |
-| enableStandardSkeleton | function | — | deferred:S3+ | — | — |
+| enableStandardSkeleton | function | @andares/moonbaby/material.enable_standard_skeleton | deferred:S3+ | andares/moonbaby/material | unverified name match |
 | enableStandardUvOffset | function | @andares/moonbaby/material.enable_standard_uv_offset | ported | andares/moonbaby/material | moonbaby/material/s4_material_test.mbt |
 | enableStandardVertexColors | function | — | deferred:S3+ | — | — |
 | enableStereo | function | — | deferred:S3+ | — | — |
@@ -871,10 +871,10 @@ Library packages scanned: 10
 | EnvironmentTextures | interface | @andares/moonbaby/texture.EnvironmentTextures | partial | andares/moonbaby/texture | docs/divergences.md#DIV-101 |
 | EsmDirectionalShadowGeneratorConfig | interface | @andares/moonbaby/core.EsmDirectionalShadowGeneratorConfig | partial | andares/moonbaby/core | docs/divergences.md#DIV-144 |
 | eulerXYZToQuatTuple | function | @andares/moonbaby/math.euler_xyz_to_quat_tuple | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
-| evaluateAnimationTrack | function | — | deferred:S3+ | — | — |
+| evaluateAnimationTrack | function | @andares/moonbaby/core.evaluate_animation_track | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | exitXr | function | — | deferred:S3+ | — | — |
 | expDampFactor | function | — | deferred:S3+ | — | — |
-| exponentialEase | function | — | deferred:S3+ | — | — |
+| exponentialEase | function | @andares/moonbaby/core.exponential_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | exportNavcatMesh | function | — | deferred:S3+ | — | — |
 | exportSceneAsGlb | function | — | deferred:S3+ | — | — |
 | ExternalImageTexture2DOptions | interface | @andares/moonbaby/texture.ExternalImageTexture2DOptions | ported | andares/moonbaby/texture | moonbaby/texture/texture_test.mbt |
@@ -885,8 +885,8 @@ Library packages scanned: 10
 | extractNavcatGeometry | function | — | deferred:S3+ | — | — |
 | ExtrudeShapeOptions | interface | — | deferred:S3+ | — | — |
 | FacingBillboardSpriteSystem | type | — | deferred:S3+ | — | — |
-| fadeAnimationWeight | function | — | deferred:S3+ | — | — |
-| FadeAnimationWeightOptions | interface | — | deferred:S3+ | — | — |
+| fadeAnimationWeight | function | @andares/moonbaby/core.fade_animation_weight | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| FadeAnimationWeightOptions | interface | @andares/moonbaby/core.FadeAnimationWeightOptions | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | FgAccessor | interface | — | deferred:S3+ | — | — |
 | FgAnimationValueType | const | — | deferred:S3+ | — | — |
 | FgAnimationValueType | type | — | deferred:S3+ | — | — |
@@ -977,8 +977,8 @@ Library packages scanned: 10
 | getAgentPosition | function | — | deferred:S3+ | — | — |
 | getAgentVelocity | function | — | deferred:S3+ | — | — |
 | getAlphaToCoverage | function | — | deferred:S3+ | — | — |
-| getAnimationGroups | function | — | deferred:S3+ | — | — |
-| getAnimationGroupTracks | function | — | deferred:S3+ | — | — |
+| getAnimationGroups | function | @andares/moonbaby/core.get_animation_groups | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| getAnimationGroupTracks | function | @andares/moonbaby/core.get_animation_group_tracks | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | getBillboardSpriteHandleIndex | function | — | deferred:S3+ | — | — |
 | getBlockDef | function | — | deferred:S3+ | — | — |
 | getBoneByName | function | — | deferred:S3+ | — | — |
@@ -1095,14 +1095,14 @@ Library packages scanned: 10
 | GlowEmissiveTextureSelector | type | — | deferred:S3+ | — | — |
 | GlowPostProcessTask | interface | — | deferred:S3+ | — | — |
 | GlowPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
-| GltfAnimationData | interface | — | deferred:S3+ | — | — |
+| GltfAnimationData | interface | @andares/moonbaby/core.GltfAnimationData | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | GltfMetadata | interface | — | deferred:S3+ | — | — |
 | GltfSpzCompressionOptions | interface | — | deferred:S3+ | — | — |
 | GlyphBounds | type | — | deferred:S3+ | — | — |
 | GlyphCurves | type | — | deferred:S3+ | — | — |
 | GlyphRun | type | — | deferred:S3+ | — | — |
 | GlyphStorage | interface | — | deferred:S3+ | — | — |
-| goToFrame | function | — | deferred:S3+ | — | — |
+| goToFrame | function | @andares/moonbaby/core.go_to_frame | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | GpuPicker | interface | @andares/moonbaby/picking.GpuPicker | partial | andares/moonbaby/picking | docs/divergences.md#DIV-157 |
 | GridAtlasOptions | interface | — | deferred:S3+ | — | — |
 | GridMaterialOptions | interface | — | deferred:S3+ | — | — |
@@ -1282,7 +1282,7 @@ Library packages scanned: 10
 | MetallicReflectanceOptions | interface | — | deferred:S3+ | — | — |
 | MinTemperatureKelvin | const | — | deferred:S3+ | — | — |
 | MipmapFilter | interface | — | deferred:S3+ | — | — |
-| MorphTargetData | interface | — | deferred:S3+ | — | — |
+| MorphTargetData | interface | @andares/moonbaby/core.MorphTargetData | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
 | MotionController | interface | — | deferred:S3+ | — | — |
 | moveAlongNavcatSurface | function | — | deferred:S3+ | — | — |
 | moveRenderingContext | function | — | deferred:S3+ | — | — |
@@ -1483,7 +1483,7 @@ Library packages scanned: 10
 | ParticleSprite2DBridgeOptions | interface | — | deferred:S3+ | — | — |
 | ParticleSystem | interface | — | deferred:S3+ | — | — |
 | Pass | interface | — | deferred:S3+ | — | — |
-| pauseAnimation | function | — | deferred:S3+ | — | — |
+| pauseAnimation | function | @andares/moonbaby/core.pause_animation | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | pauseSound | function | — | deferred:S3+ | — | — |
 | pauseStreamingSound | function | — | deferred:S3+ | — | — |
 | PbrLightmapOptions | interface | — | deferred:S3+ | — | — |
@@ -1552,7 +1552,7 @@ Library packages scanned: 10
 | PlaneOptions | interface | @andares/moonbaby/mesh.PlaneOptions | ported | andares/moonbaby/mesh | moonbaby/mesh/mesh_test.mbt |
 | PlaneRotationGizmo | interface | — | deferred:S3+ | — | — |
 | PlaneRotationGizmoOptions | interface | — | deferred:S3+ | — | — |
-| playAnimation | function | — | deferred:S3+ | — | — |
+| playAnimation | function | @andares/moonbaby/core.play_animation | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | playBillboardSpriteAnimation | function | — | deferred:S3+ | — | — |
 | playBillboardSpriteIndexAnimation | function | — | deferred:S3+ | — | — |
 | playSound | function | — | deferred:S3+ | — | — |
@@ -1585,7 +1585,7 @@ Library packages scanned: 10
 | PostProcessSamplingMode | type | — | deferred:S3+ | — | — |
 | PostProcessTask | interface | — | deferred:S3+ | — | — |
 | PostProcessTaskSettings | interface | — | deferred:S3+ | — | — |
-| powerEase | function | — | deferred:S3+ | — | — |
+| powerEase | function | @andares/moonbaby/core.power_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | PreciseRayPickOptions | interface | — | deferred:S3+ | — | — |
 | prefilterCubeTexture | function | @andares/moonbaby/texture.prefilter_cube_texture | partial | andares/moonbaby/texture | docs/divergences.md#DIV-115 |
 | PrefilterCubeTextureOptions | interface | @andares/moonbaby/texture.PrefilterCubeTextureOptions | ported | andares/moonbaby/texture | moonbaby/texture/s5_cube_wbtest.mbt |
@@ -1610,21 +1610,21 @@ Library packages scanned: 10
 | projectPointToViewportToRef | function | — | deferred:S3+ | — | — |
 | projectWorldToScreen | function | — | deferred:S3+ | — | — |
 | projectWorldToScreenToRef | function | — | deferred:S3+ | — | — |
-| PropertyAnimationClip | interface | — | deferred:S3+ | — | — |
-| PropertyAnimationClipOptions | interface | — | deferred:S3+ | — | — |
-| PropertyAnimationInterpolation | type | — | deferred:S3+ | — | — |
-| PropertyAnimationTrack | interface | — | deferred:S3+ | — | — |
-| PropertyAnimationTrackOptions | interface | — | deferred:S3+ | — | — |
+| PropertyAnimationClip | interface | @andares/moonbaby/core.PropertyAnimationClip | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| PropertyAnimationClipOptions | interface | @andares/moonbaby/core.PropertyAnimationClipOptions | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| PropertyAnimationInterpolation | type | @andares/moonbaby/core.PropertyAnimationInterpolation | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| PropertyAnimationTrack | interface | @andares/moonbaby/core.PropertyAnimationTrack | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| PropertyAnimationTrackOptions | interface | @andares/moonbaby/core.PropertyAnimationTrackOptions | partial | andares/moonbaby/core | docs/divergences.md#DIV-178 |
 | pumpFgEvent | function | — | deferred:S3+ | — | — |
 | QuadCurve | type | — | deferred:S3+ | — | — |
-| quadraticEase | function | — | deferred:S3+ | — | — |
-| quarticEase | function | — | deferred:S3+ | — | — |
+| quadraticEase | function | @andares/moonbaby/core.quadratic_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| quarticEase | function | @andares/moonbaby/core.quartic_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | Quat | interface | @andares/moonbaby/math.Quat | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | quatToBabylonAlphaBetaGammaToRef | function | @andares/moonbaby/math.quat_to_babylon_alpha_beta_gamma_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | quatToBabylonEulerToRef | function | @andares/moonbaby/math.quat_to_babylon_euler_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | quatToEulerXYZTuple | function | @andares/moonbaby/math.quat_to_euler_xyz_tuple | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
 | queueFgEvent | function | — | deferred:S3+ | — | — |
-| quinticEase | function | — | deferred:S3+ | — | — |
+| quinticEase | function | @andares/moonbaby/core.quintic_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | RampOptions | interface | — | deferred:S3+ | — | — |
 | Ray | interface | @andares/moonbaby/math.Ray | partial | andares/moonbaby/math | docs/divergences.md#DIV-004 |
 | raycast | function | — | deferred:S3+ | — | — |
@@ -1661,13 +1661,13 @@ Library packages scanned: 10
 | registerTextRenderer | function | — | deferred:S3+ | — | — |
 | registerUtilityLayer | function | — | deferred:S3+ | — | — |
 | releaseMaterialViewGpu | function | — | deferred:S3+ | — | — |
-| releaseMorphTargets | function | — | deferred:S3+ | — | — |
+| releaseMorphTargets | function | @andares/moonbaby/core.release_morph_targets | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
 | releasePhysicsConstraint | function | — | deferred:S3+ | — | — |
 | releasePhysicsShape | function | — | deferred:S3+ | — | — |
 | releaseTexture | function | @andares/moonbaby/texture.release_texture | ported | andares/moonbaby/texture | moonbaby/texture/texture_test.mbt |
 | removeAccessibilityNode | function | — | deferred:S3+ | — | — |
-| removeAnimationGroup | function | — | deferred:S3+ | — | — |
-| removeAnimationTask | function | — | deferred:S3+ | — | — |
+| removeAnimationGroup | function | @andares/moonbaby/core.remove_animation_group | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| removeAnimationTask | function | @andares/moonbaby/core.remove_animation_task | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | removeBillboardSprite | function | — | deferred:S3+ | — | — |
 | removeBillboardSpriteIndex | function | — | deferred:S3+ | — | — |
 | removeBillboardSystemFromScene | function | — | deferred:S3+ | — | — |
@@ -1732,12 +1732,12 @@ Library packages scanned: 10
 | resolveMeshBlendingTag | function | — | deferred:S3+ | — | — |
 | resumeSound | function | — | deferred:S3+ | — | — |
 | resumeStreamingSound | function | — | deferred:S3+ | — | — |
-| retainMorphTargets | function | — | deferred:S3+ | — | — |
+| retainMorphTargets | function | @andares/moonbaby/core.retain_morph_targets | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
 | RibbonOptions | interface | — | deferred:S3+ | — | — |
 | RotationGizmo | interface | — | deferred:S3+ | — | — |
 | RotationGizmoOptions | interface | — | deferred:S3+ | — | — |
 | runFlowGraphs | function | — | deferred:S3+ | — | — |
-| runFrameInterpolation | function | — | deferred:S3+ | — | — |
+| runFrameInterpolation | function | @andares/moonbaby/core.run_frame_interpolation | partial | andares/moonbaby/core | docs/divergences.md#DIV-179 |
 | runHeadlessSteps | function | — | deferred:S3+ | — | — |
 | sampleArcThroughThreePoints | function | — | deferred:S3+ | — | — |
 | sampleCatmullRomSpline | function | — | deferred:S3+ | — | — |
@@ -1789,11 +1789,11 @@ Library packages scanned: 10
 | setAccessibilityParent | function | — | deferred:S3+ | — | — |
 | setAccessibilityTag | function | — | deferred:S3+ | — | — |
 | setAlphaToCoverage | function | — | deferred:S3+ | — | — |
-| setAnimationAdditive | function | — | deferred:S3+ | — | — |
-| setAnimationTaskCategoryHandler | function | — | deferred:S3+ | — | — |
-| setAnimationTrackKeys | function | — | deferred:S3+ | — | — |
-| SetAnimationTrackKeysOptions | interface | — | deferred:S3+ | — | — |
-| setAnimationWeight | function | — | deferred:S3+ | — | — |
+| setAnimationAdditive | function | @andares/moonbaby/core.set_animation_additive | ported | andares/moonbaby/core | moonbaby/core/animation_blending.mbt |
+| setAnimationTaskCategoryHandler | function | @andares/moonbaby/core.set_animation_task_category_handler | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| setAnimationTrackKeys | function | @andares/moonbaby/core.set_animation_track_keys | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| SetAnimationTrackKeysOptions | interface | @andares/moonbaby/core.SetAnimationTrackKeysOptions | deferred:S3+ | andares/moonbaby/core | unverified name match |
+| setAnimationWeight | function | @andares/moonbaby/core.set_animation_weight | partial | andares/moonbaby/core | docs/divergences.md#DIV-185 |
 | setBillboardShaderParams | function | — | deferred:S3+ | — | — |
 | setBillboardSpriteFrame | function | — | deferred:S3+ | — | — |
 | setBillboardSpriteFrameIndex | function | — | deferred:S3+ | — | — |
@@ -1849,8 +1849,8 @@ Library packages scanned: 10
 | setMeshLoDStreamingPaused | function | — | deferred:S3+ | — | — |
 | setMeshOpacity | function | — | deferred:S3+ | — | — |
 | setMeshoptBaseUrl | function | — | deferred:S3+ | — | — |
-| setMorphTargetWeight | function | — | deferred:S3+ | — | — |
-| setMorphTargetWeights | function | — | deferred:S3+ | — | — |
+| setMorphTargetWeight | function | @andares/moonbaby/core.set_morph_target_weight | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
+| setMorphTargetWeights | function | @andares/moonbaby/core.set_morph_target_weights | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
 | setNavcatFilter | function | — | deferred:S3+ | — | — |
 | setNavigationRandomSeed | function | — | deferred:S3+ | — | — |
 | setNodeSoftTransparentShadow | function | — | deferred:S3+ | — | — |
@@ -1990,11 +1990,11 @@ Library packages scanned: 10
 | shapeProximity | function | — | deferred:S3+ | — | — |
 | ShapeProximityQuery | interface | — | deferred:S3+ | — | — |
 | ShapeProximityResult | interface | — | deferred:S3+ | — | — |
-| shareMeshMorphTargets | function | — | deferred:S3+ | — | — |
+| shareMeshMorphTargets | function | @andares/moonbaby/core.share_mesh_morph_targets | ported | andares/moonbaby/core | moonbaby/core/s8_core_wbtest.mbt |
 | SheenProps | interface | — | deferred:S3+ | — | — |
 | showPhysicsBody | function | — | deferred:S3+ | — | — |
 | showPhysicsConstraint | function | — | deferred:S3+ | — | — |
-| sineEase | function | — | deferred:S3+ | — | — |
+| sineEase | function | @andares/moonbaby/core.sine_ease | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | singleScatterToMultiScatterAlbedoConstants | function | — | deferred:S3+ | — | — |
 | Skeleton | interface | — | deferred:S3+ | — | — |
 | slerpVec3ToRef | function | @andares/moonbaby/math.slerp_vec3_to_ref | ported | andares/moonbaby/math | moonbaby/math/math_test.mbt |
@@ -2063,7 +2063,7 @@ Library packages scanned: 10
 | SsaoTemporalSettings | interface | — | deferred:S3+ | — | — |
 | StandardMaterialProps | interface | @andares/moonbaby/material.StandardMaterialProps | partial | andares/moonbaby/material | docs/divergences.md#DIV-019 |
 | StandardToneMapping | const | — | deferred:S3+ | — | — |
-| startAnimationManager | function | — | deferred:S3+ | — | — |
+| startAnimationManager | function | @andares/moonbaby/web.start_animation_manager | partial | andares/moonbaby/web | docs/divergences.md#DIV-180 |
 | startAudioVisualizer | function | — | deferred:S3+ | — | — |
 | startEngine | function | @andares/moonbaby/web.start_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-067, DIV-068 |
 | startFlowGraph | function | — | deferred:S3+ | — | — |
@@ -2077,8 +2077,8 @@ Library packages scanned: 10
 | stepScene | function | — | deferred:S3+ | — | — |
 | StereoSoundOptions | interface | — | deferred:S3+ | — | — |
 | stillPending | function | — | deferred:S3+ | — | — |
-| stopAnimation | function | — | deferred:S3+ | — | — |
-| stopAnimationManager | function | — | deferred:S3+ | — | — |
+| stopAnimation | function | @andares/moonbaby/core.stop_animation | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
+| stopAnimationManager | function | @andares/moonbaby/web.stop_animation_manager | ported | andares/moonbaby/web | moonbaby/web/animation_dom.mbt |
 | stopAudioVisualizer | function | — | deferred:S3+ | — | — |
 | stopEngine | function | @andares/moonbaby/web.stop_engine | partial | andares/moonbaby/web | docs/divergences.md#DIV-069 |
 | stopFgEventPropagation | function | — | deferred:S3+ | — | — |
@@ -2111,7 +2111,7 @@ Library packages scanned: 10
 | syncParticleSprite2DBridgeWithBlendModes | function | — | deferred:S3+ | — | — |
 | TaaPostProcessTask | interface | — | deferred:S3+ | — | — |
 | TaaPostProcessTaskConfig | interface | — | deferred:S3+ | — | — |
-| TargetedAnimation | interface | — | deferred:S3+ | — | — |
+| TargetedAnimation | interface | @andares/moonbaby/core.TargetedAnimation | deferred:S3+ | andares/moonbaby/core | unverified name match |
 | Task | interface | @andares/moonbaby/core.Task | partial | andares/moonbaby/core | docs/divergences.md#DIV-052 |
 | teleportation | function | — | deferred:S3+ | — | — |
 | temperatureTintToXyz | function | — | deferred:S3+ | — | — |
@@ -2177,7 +2177,7 @@ Library packages scanned: 10
 | unregisterSpriteRenderer | function | — | deferred:S3+ | — | — |
 | unregisterTextRenderer | function | — | deferred:S3+ | — | — |
 | updateAccessibilityNode | function | — | deferred:S3+ | — | — |
-| updateAnimationManager | function | — | deferred:S3+ | — | — |
+| updateAnimationManager | function | @andares/moonbaby/core.update_animation_manager | ported | andares/moonbaby/core | moonbaby/core/animation_wbtest.mbt |
 | updateBillboardSprite | function | — | deferred:S3+ | — | — |
 | updateBillboardSpriteIndex | function | — | deferred:S3+ | — | — |
 | updateComputeUniformSlot | function | — | deferred:S3+ | — | — |

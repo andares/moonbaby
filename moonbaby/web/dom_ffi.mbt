@@ -70,6 +70,10 @@ extern "js" fn js_request_animation_frame(cb : (Double) -> Unit) -> Int32 =
   #|(cb) => globalThis.requestAnimationFrame((now) => cb(now))
 
 ///|
+extern "js" fn js_has_cancel_raf() -> Bool =
+  #|() => typeof globalThis.cancelAnimationFrame === 'function'
+
+///|
 extern "js" fn js_cancel_animation_frame(id : Int32) -> Unit =
   #|(id) => { if (typeof globalThis.cancelAnimationFrame === 'function') globalThis.cancelAnimationFrame(id); }
 
