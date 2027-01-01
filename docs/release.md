@@ -69,7 +69,8 @@ moonbaby。pin 重写与两个版本 bump 在同一个 release commit 里（早�
 - 阶段 4 之后未外发：按 `--prepare-only` 打印的命令回退（`git reset --hard HEAD~1` + `git tag -d ...`）。
 - 阶段 6 中途失败（moonkit 已发、moonbaby 未发，或 mooncakes 已发、tag 未推）：`pnpm release --resume`
   —— 不 bump、不重写 CHANGELOG，tag 已在 HEAD 则跳过，重跑门禁后进确认点，把当前版本发完；
-  moonkit 已在 registry 上则跳过发布。
+  moonkit 已在 registry 上则跳过发布，但本次 release 的 `moonkit-v…` tag 仍会保留、必要时补打并推送
+  （tag 属于 release，不属于「是否需要再次 publish」的判定）。
 - 阶段 6 之后不可回退：mooncakes 只能 `moon deprecate`，npm 只能弃用或发新版。
 
 ### `--manual` 手动直发（首版走这条，D19/D22）

@@ -161,9 +161,12 @@ async function npmPackageInfo() {
   if (res.status === 404) return { exists: false, maintainers: [] };
   if (!res.ok) throw new ReleaseError(`npm registry 查询失败：${NPM_NAME} HTTP ${res.status}`);
   const data = await res.json();
-  const maintainers = Array.isArray(data.maintainers)
-    ? data.maintainers.map((entry) => (entry && typeof entry.name === 'string' ? entry.name : '')).filter(Boolean)
-    : [];
+  const maintainers = [];
+  if (Array.isArray(data.maintainers)) {
+    for (const entry of data.maintainers) {
+      if (entry && typeof entry.name === 'string' && entry.name !== '') maintainers.push(entry.name);
+    }
+  }
   return { exists: true, maintainers };
 }
 
@@ -402,7 +405,10 @@ async function main() {
   const kit = detectMoonkitChange({ resume, registryKit });
   const version = resume ? curBaby : nextVersion(curBaby, parsed.bump);
   assertPublishableVersion(version);
-  const moonkitTarget = kit.changed ? (resume ? curKit : nextVersion(curKit, parsed.bump)) : null;
+  let moonkitTarget = null;
+  if (kit.changed) {
+    moonkitTarget = resume ? curKit : nextVersion(curKit, parsed.bump);
+  }
   if (moonkitTarget) assertPublishableVersion(moonkitTarget);
   // The tag belongs to the release, not to the publish decision: on --resume
   // moonkit may already be on the registry while its tag still needs pushing.
@@ -606,6 +612,9 @@ async function main() {
     );
   }
 
+  // Stage 6 · publish
+  step('阶段 6 · 外发（不可逆）');
+  assertClean('外发前');
   writeGatesReport(
     buildGatesReport({
       version,
@@ -617,10 +626,6 @@ async function main() {
       checks,
     }),
   );
-
-  // Stage 6 · publish
-  step('阶段 6 · 外发（不可逆）');
-  assertClean('外发前');
 
   if (moonkitTarget) {
     const nowKit = await mooncakesLatest(MOONKIT_MODULE);
