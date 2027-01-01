@@ -1,0 +1,173 @@
+---
+# npm 发布（staged）：推 `v*` tag 触发（或手动 workflow_dispatch）。
+#
+# 流程（与 paintress 的 publish.yml 同思路）：
+#   校验 tag == moonbaby/moon.mod 版本 → 目标版本已在 npm 上就跳过 →
+#   等同一提交的 ci.yml 结论为 success（测试只在 ci.yml 跑一遍）→
+#   tools/build_npm_package.sh → 包内容校验 → `npm stage publish`。
+#
+# 发布走 npm 可信发布（OIDC，无 token）：trusted publisher 只给
+# `npm stage publish` 权限，公开必须由维护者用 2FA 在 npmjs.com 的
+# Staged Packages 页或 `npm stage approve <stage-id>` 批准；批准前可 reject。
+# 配置见 docs/release.md 的 Trusted publisher 表。
+name: publish
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      skip_ci_check:
+        description: 'ci 自身故障时强制暂存：跳过 ci 结论校验'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # trusted publishing (OIDC)
+  actions: read # 读同一提交的 ci 结论
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MOONBIT_VERSION: 0.1.20261218
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+
+      - name: Install npm CLI with npm stage support
+        # staged publishing 需要 npm >= 11.15；Node 24 自带的 npm
+        # 版本不保证，显式装一个。
+        run: npm install -g npm@12.2.3
+
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh \
+            -o /tmp/moonbit-install.sh
+          bash /tmp/moonbit-install.sh "$MOONBIT_VERSION"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Read version and validate the tag
+        run: |
+          set -euo pipefail
+          version="$(
+            awk -F'"' '/^version = / { print $2; exit }' moonbaby/moon.mod
+          )"
+          if [ -z "$version" ]; then
+            echo "::error::cannot read version from moonbaby/moon.mod"
+            exit 1
+          fi
+          if [ "${{ github.event_name }}" = "push" ]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [ "$tag" != "$version" ]; then
+              echo "::error::tag ${GITHUB_REF_NAME} != moonbaby/moon.mod"
+              echo "::error::manifests version ${version}"
+              exit 1
+            fi
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=${version}"
+
+      - name: Skip if this version is already on npm
+        id: exists
+        run: |
+          set -euo pipefail
+          if npm view "moonbaby@${VERSION}" version >/dev/null 2>&1; then
+            echo "::notice::moonbaby@${VERSION} 已在 npm 上"
+            echo "::notice::（--manual 本机 2FA 直发过）— 跳过 staged 发布"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 测试由 ci.yml 把关，这里只等它的结论 —— 不重复执行（同一套用例
+      # 跑两遍只会让抖动概率翻倍、发版时间变长）。
+      - name: Require green ci for this commit
+        if: ${{ steps.exists.outputs.skip != 'true' && !inputs.skip_ci_check }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          repo="${GITHUB_REPOSITORY}"
+          api="repos/${repo}/actions/workflows/ci.yml/runs"
+          api="${api}?head_sha=${GITHUB_SHA}&per_page=1"
+          deadline=$((SECONDS + 600))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            json=$(gh api "$api" 2>/dev/null) || {
+              echo "查询 ci 运行失败，10s 后重试"
+              sleep 10
+              continue
+            }
+            status=$(jq -r '.workflow_runs[0].status // ""' <<<"$json")
+            concl=$(jq -r '.workflow_runs[0].conclusion // ""' <<<"$json")
+            url=$(jq -r '.workflow_runs[0].html_url // ""' <<<"$json")
+            if [ -z "$status" ]; then
+              echo "该提交还没有 ci 运行（等待中）"
+            elif [ "$status" != "completed" ]; then
+              echo "ci $status — $url"
+            elif [ "$concl" = "success" ]; then
+              echo "ci success — $url"
+              exit 0
+            else
+              echo "::error::ci 结论 ${concl}，拒绝发布：${url}"
+              echo "修好后：pnpm release --resume（不 bump 版本）"
+              echo "确认是 ci 自身故障：workflow_dispatch 勾 skip_ci_check"
+              exit 1
+            fi
+            sleep 15
+          done
+          echo "::error::等待 ci 结论超时（10 分钟）"
+          exit 1
+
+      - name: Build npm package
+        if: ${{ steps.exists.outputs.skip != 'true' }}
+        run: tools/build_npm_package.sh
+
+      - name: Verify package contents
+        if: ${{ steps.exists.outputs.skip != 'true' }}
+        run: |
+          set -euo pipefail
+          pkg=_build/npm/moonbaby
+          node tools/verify_npm_package.mjs "$pkg" "$VERSION"
+          tarball="$(cd "$pkg" && npm pack --pack-destination /tmp | tail -1)"
+          tar -tzf "/tmp/${tarball}" | sort > /tmp/contents.txt
+          for want in \
+            package/package.json \
+            package/README.md \
+            package/LICENSE \
+            package/NOTICE \
+            package/dist/moonbaby.js \
+            package/dist/moonbaby.d.ts \
+            package/dist/element.js \
+            package/dist/element.d.ts; do
+            if ! grep -Fxq "$want" /tmp/contents.txt; then
+              echo "verify: tarball is missing $want" >&2
+              exit 1
+            fi
+          done
+          echo "verify: OK ($(wc -l < /tmp/contents.txt) files)"
+
+      - name: Publish to npm (staged)
+        if: ${{ steps.exists.outputs.skip != 'true' }}
+        working-directory: _build/npm/moonbaby
+        run: npm stage publish --access public
+
+      - name: Approval reminder
+        if: ${{ steps.exists.outputs.skip != 'true' }}
+        run: |
+          echo "::notice::moonbaby@${VERSION} 已暂存。请用 2FA 在 npmjs.com"
+          echo "::notice::的 Staged Packages 页或 npm stage list moonbaby /"
+          echo "::notice::npm stage approve <stage-id> 批准后才会公开。"

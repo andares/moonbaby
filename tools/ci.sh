@@ -101,6 +101,12 @@ echo "== module archives package cleanly (moon package --list)"
 (cd moonbaby && moon package --list >/dev/null 2>&1) || { echo "moon package --list failed for moonbaby" >&2; exit 1; }
 (cd moonkit && moon package --list >/dev/null 2>&1) || { echo "moon package --list failed for moonkit" >&2; exit 1; }
 
+echo "== version pins (workspace moon.mod imports match module versions)"
+tools/check_version_pins.sh
+
+echo "== release scripts unit tests (scripts/lib)"
+node --test scripts/lib/release-core.test.mjs
+
 echo "== WebGPU signature-level contract completeness"
 moon check --deny-warn --target js
 node tools/check_webgpu_surface.mjs

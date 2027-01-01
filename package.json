@@ -1,0 +1,17 @@
+{
+  "name": "moonbaby-workspace",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Repository-level tooling for moonbaby (release scripts). Not published: the npm package is built from moonbaby/facade by tools/build_npm_package.sh.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/andares/moonbaby"
+  },
+  "scripts": {
+    "release": "node ./scripts/release.mjs",
+    "release-skill": "node ./scripts/release-skill.mjs",
+    "test:release": "node --test scripts/lib/release-core.test.mjs"
+  }
+}

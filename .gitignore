@@ -4,3 +4,4 @@ _site/
 _coverage/
 node_modules/
 .vscode/
+.release/
