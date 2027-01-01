@@ -154,6 +154,8 @@ disallow tokens」。
   发版轮首次真发时确认。
 - `npm stage` 子命令：`publish <package-spec> [--access public] [--provenance] [--dry-run] [--otp]`、
   `list [<package-spec>]`、`view <stage-id>`、`approve <stage-id>`、`reject <stage-id>`、`download <stage-id>`。
+  已在 `_build/npm/moonbaby` 实测 `npm stage publish --dry-run --ignore-scripts`：包目录内**无参数**可运行，
+  dry-run 只打印 staging 计划，不创建 registry 包；`publish.yml` 的无参数调用形态与此一致。
 - `moonx moonbit-community/skills`：`publish --version <semver> <dir>`、`list [--json]`（数组，含
   `owner`/`name`/`version`）、`download`；凭据与 `moon` 同一个 `credentials.json`。
   `pnpm release-skill` 用 `list --json` 判断同版本是否已存在。

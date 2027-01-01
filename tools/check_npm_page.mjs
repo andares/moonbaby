@@ -13,7 +13,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const [distDir, timeoutArg] = process.argv.slice(2);
 if (!distDir) {
@@ -49,15 +49,23 @@ function chromeBinary() {
 
 const root = resolve(distDir);
 const server = createServer((req, res) => {
-  let urlPath = decodeURIComponent(req.url.split('?')[0]);
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent(req.url.split('?')[0]);
+  } catch {
+    res.writeHead(400);
+    res.end('bad URL encoding');
+    return;
+  }
   if (urlPath === '/favicon.ico') {
     res.writeHead(204);
     res.end();
     return;
   }
   if (urlPath.endsWith('/')) urlPath += 'index.html';
-  const file = normalize(join(root, urlPath));
-  if (!file.startsWith(root)) {
+  const file = resolve(root, `.${urlPath}`);
+  const relativePath = relative(root, file);
+  if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
     res.writeHead(403);
     res.end('forbidden');
     return;
