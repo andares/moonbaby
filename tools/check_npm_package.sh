@@ -15,6 +15,10 @@ cd "$root"
 "$root/tools/build_npm_package.sh" >/dev/null
 pkg_dir="$root/_build/npm/moonbaby"
 
+version="$(awk -F'"' '/^version = / { print $2; exit }' moonbaby/moon.mod)"
+echo "== package metadata (tools/verify_npm_package.mjs)"
+node tools/verify_npm_package.mjs "$pkg_dir" "$version"
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/moonbaby-npm-check.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
@@ -52,28 +56,7 @@ JS
 (cd "$work/vite-example" && npm install --no-audit --no-fund >/dev/null && npm run build >/dev/null)
 [ -f "$work/vite-example/dist/index.html" ] || { echo "check_npm_package: vite build produced no dist" >&2; exit 1; }
 
-echo "== headless Chrome page check"
-chrome="${CHROME:-}"
-if [ -z "$chrome" ]; then
-  for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
-    if command -v "$candidate" >/dev/null 2>&1; then chrome="$(command -v "$candidate")"; break; fi
-  done
-fi
-[ -n "$chrome" ] || { echo "check_npm_package: no Chrome/Chromium found (set CHROME=...)" >&2; exit 1; }
-
-port=$((18000 + RANDOM % 2000))
-python3 -m http.server "$port" -d "$work/vite-example/dist" >/dev/null 2>&1 &
-server_pid=$!
-trap 'kill "$server_pid" 2>/dev/null || true; rm -rf "$work"' EXIT
-sleep 1
-
-dom="$("$chrome" --headless=new --disable-gpu-sandbox --enable-unsafe-webgpu \
-  --enable-unsafe-swiftshader --enable-features=Vulkan --use-vulkan=swiftshader \
-  --use-angle=swiftshader --virtual-time-budget=15000 --dump-dom \
-  "http://127.0.0.1:${port}/" 2>/dev/null || true)"
-if ! printf '%s' "$dom" | grep -q "MOONBABY_VITE_OK"; then
-  echo "check_npm_package: Vite example page did not reach MOONBABY_VITE_OK" >&2
-  exit 1
-fi
+echo "== headless Chrome page check (CDP, waits for the async WebGPU capture)"
+node tools/check_npm_page.mjs "$work/vite-example/dist"
 
 echo "check_npm_package: OK (tarball contents, Vite build and headless page verified)"
