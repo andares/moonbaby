@@ -82,6 +82,7 @@ priv enum StubGltfMode {
   Rig
   RigAttachedElsewhere
   DisposedEntity
+  PartiallyDisposedEntities
 }
 
 ///|
@@ -93,6 +94,7 @@ priv struct StubPlatform {
   mut fail_environment : Bool
   mut fail_start_manager : Int32
   mut engine : @core.EngineContext?
+  mut unattached_mesh : @core.Mesh?
   mut env_kind : EnvironmentKind?
   mut click_cb : ((@js.JsValue) -> Unit)?
   mut click_x : Double
@@ -114,6 +116,7 @@ fn StubPlatform::new(mock : @mock.MockBackend) -> StubPlatform {
     fail_environment: false,
     fail_start_manager: 0,
     engine: None,
+    unattached_mesh: None,
     env_kind: None,
     click_cb: None,
     click_x: 0.0,
@@ -217,6 +220,21 @@ impl FacadePlatform for StubPlatform with fn load_gltf(
       @core.remove_from_scene(scratch, mesh.as_entity())
       on_done(@core.AssetContainer::{
         entities: [@core.SceneEntity::Mesh(mesh)],
+        animation_groups: [],
+      })
+    }
+    PartiallyDisposedEntities => {
+      let mesh = @core.create_box(engine)
+      let scratch = @core.create_scene_context(engine.surfaces[0])
+      try! @core.add_to_scene(scratch, mesh.as_entity())
+      @core.remove_from_scene(scratch, mesh.as_entity())
+      let fresh = @core.create_box(engine)
+      self.unattached_mesh = Some(fresh)
+      on_done(@core.AssetContainer::{
+        entities: [
+          @core.SceneEntity::Mesh(mesh),
+          @core.SceneEntity::Mesh(fresh),
+        ],
         animation_groups: [],
       })
     }
@@ -554,9 +572,29 @@ test "mount minimal scene resolves, exposes methods and disposes once" {
   // capture returns a pending promise object.
   let pending = js_call0(js_app, "capture")
   assert_true(js_is_function(pending.get("then")))
+  js_swallow_promise(pending)
+  // A capture queued but not serviced by a frame must reject on dispose rather
+  // than leave its JavaScript promise pending forever.
+  let queued_capture = wb_resolvers()
+  app.capture_into(queued_capture.resolvers)
+  assert_true(queued_capture.rejected.val is None)
+  // An unrelated completion must not consume another capture's pending entry.
+  app.finish_capture(wb_resolvers().resolvers)
+  assert_eq(app.pending_captures.length(), 2)
   // dispose releases the controls and engine.
   let _ = js_call0(js_app, "dispose")
   assert_true(app.disposed)
+  assert_eq(app.pending_captures.length(), 0)
+  // A late completion for an already rejected capture finds no pending entry.
+  app.finish_capture(wb_resolvers().resolvers)
+  assert_eq(queued_capture.rejected.val.unwrap().get("code").as_int(), -1)
+  assert_true(
+    queued_capture.rejected.val
+    .unwrap()
+    .get("message")
+    .as_string()
+    .contains("disposed"),
+  )
   assert_true(stub.calls.contains("stop_engine"))
   assert_eq(stub.detach_count.val, 1)
   assert_eq(stub.listener_removes.val, 0)
@@ -684,6 +722,8 @@ test "mount full scene wires model, environment, shadows, primitives, animation 
     assert_true(group.loop_animation)
   }
   assert_eq(app.groups[1].name, "BoneMove")
+  assert_false(app.groups[0].is_playing)
+  assert_false(app.groups[2].is_playing)
   assert_true(app.groups[1].is_playing)
   assert_eq(app.current_clip, 1)
   assert_true(app.manager.unwrap().running)
@@ -747,6 +787,7 @@ test "mount full scene wires model, environment, shadows, primitives, animation 
   assert_eq(shot.get("width").as_int(), 64)
   assert_eq(shot.get("height").as_int(), 1)
   assert_eq(js_byte_length(shot.get("data")), 256)
+  assert_eq(app.pending_captures.length(), 0)
   // A too-short mapped range reports through the capture rejection path.
   mock.set_mapped_bytes(b"\x00\x01")
   let bad_capture = wb_resolvers()
@@ -755,6 +796,7 @@ test "mount full scene wires model, environment, shadows, primitives, animation 
   let failure = bad_capture.rejected.val.unwrap()
   assert_eq(failure.get("code").as_int(), -1)
   assert_true(failure.get("message").as_string().contains("capture_screenshot"))
+  assert_eq(app.pending_captures.length(), 0)
   // dispose tears everything down including the picker and manager.
   let _ = js_call0(js_app, "dispose")
   assert_true(stub.calls.contains("stop_animation_manager"))
@@ -809,6 +851,24 @@ test "mount failure paths reject and release partial resources" {
   let _ = wb_assert_error(capture, 916)
   assert_true(app_opt is None)
   assert_true(ctx.scene.unwrap().disposed)
+  // A partial container add also retires entities the failing add never reached.
+  let stub = StubPlatform::new(@mock.MockBackend::new())
+  stub.gltf_mode = StubGltfMode::PartiallyDisposedEntities
+  let (ctx, app_opt, capture) = wb_mount(
+    stub,
+    wb_obj([("model", wb_str("/assets/partial.glb"))]),
+  )
+  let _ = wb_assert_error(capture, 916)
+  assert_true(app_opt is None)
+  let fresh = stub.unattached_mesh.unwrap()
+  let fresh_retired = try {
+    @core.add_to_scene(ctx.scene.unwrap(), fresh.as_entity())
+    false
+  } catch {
+    @core.MoonbabyError::LiteError(916, _) => true
+    _ => false
+  }
+  assert_true(fresh_retired)
   // Animation groups owned by another manager reject and release.
   let stub = StubPlatform::new(@mock.MockBackend::new())
   stub.gltf_mode = StubGltfMode::RigAttachedElsewhere
@@ -874,7 +934,9 @@ test "mount .env environment, autoplay off and unknown clip name" {
   let app = app_opt.unwrap()
   // Unknown clip name skips autoplay and keeps the first group selected.
   assert_eq(app.current_clip, 0)
-  assert_false(app.groups[1].is_playing)
+  for group in app.groups {
+    assert_false(group.is_playing)
+  }
   // autoplay=false skips play entirely.
   let stub2 = StubPlatform::new(@mock.MockBackend::new())
   let (_ctx2, app2_opt, capture2) = wb_mount(
@@ -886,7 +948,9 @@ test "mount .env environment, autoplay off and unknown clip name" {
   )
   assert_true(capture2.rejected.val is None)
   let app2 = app2_opt.unwrap()
-  assert_false(app2.groups[1].is_playing)
+  for group in app2.groups {
+    assert_false(group.is_playing)
+  }
 }
 
 ///|

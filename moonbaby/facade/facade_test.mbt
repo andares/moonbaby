@@ -461,6 +461,35 @@ test "parse_camera_spec reads optional fields and rejects bad shapes" {
     )
   })
   assert_true(bad_int.unwrap().contains("segments must be an integer"))
+  let too_large = option_error(fn() raise @facade.FacadeError {
+    let _ = @facade.parse_mount_options(
+      jobj([
+        (
+          "primitives",
+          jarr([
+            jobj([("kind", jstr("sphere")), ("segments", jnum(2147483648.0))]),
+          ]),
+        ),
+      ]),
+    )
+  })
+  assert_true(too_large.unwrap().contains("must be a 32-bit integer"))
+  let too_small = option_error(fn() raise @facade.FacadeError {
+    let _ = @facade.parse_mount_options(
+      jobj([
+        (
+          "primitives",
+          jarr([
+            jobj([
+              ("kind", jstr("torus")),
+              ("tessellation", jnum(-2147483649.0)),
+            ]),
+          ]),
+        ),
+      ]),
+    )
+  })
+  assert_true(too_small.unwrap().contains("must be a 32-bit integer"))
   let bad_pair = option_error(fn() raise @facade.FacadeError {
     let _ = @facade.parse_mount_options(
       jobj([

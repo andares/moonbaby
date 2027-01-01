@@ -17,6 +17,8 @@ export class MoonbabyScene extends HTMLElement {
     this._app = null;
     this._observer = null;
     this._generation = 0;
+    this._mounting = false;
+    this._needsMount = false;
     this._error = null;
   }
 
@@ -45,7 +47,7 @@ export class MoonbabyScene extends HTMLElement {
       });
       this._observer.observe(this._canvas);
     }
-    this._mount();
+    this._requestMount();
   }
 
   disconnectedCallback() {
@@ -54,6 +56,7 @@ export class MoonbabyScene extends HTMLElement {
       this._observer = null;
     }
     this._generation += 1;
+    this._needsMount = false;
     if (this._app) {
       this._app.dispose();
       this._app = null;
@@ -61,7 +64,9 @@ export class MoonbabyScene extends HTMLElement {
   }
 
   attributeChangedCallback() {
-    if (this.isConnected && this._app) this._remount();
+    // Retry after an error, replace an existing app, and coalesce changes made
+    // while an older mount is still loading into one mount of the latest state.
+    if (this.isConnected) this._requestMount();
   }
 
   _options() {
@@ -93,31 +98,44 @@ export class MoonbabyScene extends HTMLElement {
     this.dispatchEvent(new CustomEvent("error", { detail: error }));
   }
 
-  _remount() {
+  _requestMount() {
     this._generation += 1;
     if (this._app) {
       this._app.dispose();
       this._app = null;
     }
-    this._mount();
+    if (this._mounting) {
+      this._needsMount = true;
+      return;
+    }
+    this._startMount();
   }
 
-  _mount() {
+  _startMount() {
+    if (!this.isConnected || this._mounting) return;
+    this._needsMount = false;
     const options = this._options();
     if (options === null) return;
     const generation = this._generation;
     this._error = null;
+    this._mounting = true;
     mount(this._canvas, options).then(
       (app) => {
-        if (generation !== this._generation) {
+        this._mounting = false;
+        if (generation !== this._generation || !this.isConnected) {
           app.dispose();
+          if (this._needsMount && this.isConnected) this._startMount();
           return;
         }
         this._app = app;
         this.dispatchEvent(new CustomEvent("ready", { detail: app }));
       },
       (error) => {
-        if (generation !== this._generation) return;
+        this._mounting = false;
+        if (generation !== this._generation || !this.isConnected) {
+          if (this._needsMount && this.isConnected) this._startMount();
+          return;
+        }
         this._fail(error);
       },
     );

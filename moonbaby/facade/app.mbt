@@ -14,6 +14,7 @@ pub struct FacadeApp {
   picker : @picking.GpuPicker?
   detach_control : () -> Unit
   click_handler : ((@js.JsValue) -> Unit)?
+  pending_captures : Array[@js.JsValue]
   mut disposed : Bool
 }
 
@@ -181,15 +182,32 @@ fn FacadeApp::capture_js(self : FacadeApp) -> @js.JsValue {
 }
 
 ///|
+fn FacadeApp::finish_capture(self : FacadeApp, resolvers : @js.JsValue) -> Unit {
+  for i = 0; i < self.pending_captures.length(); i = i + 1 {
+    if physical_equal(self.pending_captures[i], resolvers) {
+      let _ = self.pending_captures.remove(i)
+      return
+    }
+  }
+}
+
+///|
 fn FacadeApp::capture_into(self : FacadeApp, resolvers : @js.JsValue) -> Unit {
   if self.disposed {
     js_reject(resolvers, error_object(-1, "moonbaby: app is disposed"))
     return
   }
+  self.pending_captures.push(resolvers)
   @core.capture_screenshot(
     self.scene.surface,
-    on_done=fn(shot) { js_resolve(resolvers, screenshot_object(shot)) },
-    on_error=fn(err) { js_reject(resolvers, moonbaby_error_object(err)) },
+    on_done=fn(shot) {
+      self.finish_capture(resolvers)
+      js_resolve(resolvers, screenshot_object(shot))
+    },
+    on_error=fn(err) {
+      self.finish_capture(resolvers)
+      js_reject(resolvers, moonbaby_error_object(err))
+    },
   )
 }
 
@@ -199,6 +217,13 @@ fn FacadeApp::dispose(self : FacadeApp) -> Unit {
     return
   }
   self.disposed = true
+  // Core disposal clears the screenshot queue, so reject facade-owned capture
+  // promises here instead of leaving their callers pending forever.
+  let pending = self.pending_captures.copy()
+  self.pending_captures.clear()
+  for resolvers in pending {
+    js_reject(resolvers, error_object(-1, "moonbaby: app is disposed"))
+  }
   self.platform.stop_engine(self.engine)
   match self.manager {
     Some(manager) => self.platform.stop_animation_manager(manager)

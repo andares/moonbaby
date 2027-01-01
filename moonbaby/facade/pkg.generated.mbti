@@ -67,6 +67,7 @@ pub struct FacadeApp {
   picker : @picking.GpuPicker?
   detach_control : () -> Unit
   click_handler : ((@js.JsValue) -> Unit)?
+  pending_captures : Array[@js.JsValue]
   mut disposed : Bool
 }
 

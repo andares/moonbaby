@@ -53,6 +53,12 @@ fn int_from(value : @js.JsValue, field : String) -> Int32 raise FacadeError {
   if js_typeof(value) != "number" || !js_is_integer(value) {
     raise invalid(field, "must be an integer")
   }
+  let number = value.as_double()
+  // JsValue::as_int uses JavaScript `| 0`; reject out-of-range input instead
+  // of silently wrapping a large integer into an unrelated Int32 value.
+  if number < -2147483648.0 || number > 2147483647.0 {
+    raise invalid(field, "must be a 32-bit integer")
+  }
   value.as_int()
 }
 

@@ -155,19 +155,6 @@ fn start_mount(ctx : MountContext) -> Unit {
 }
 
 ///|
-fn add_or_fail(ctx : MountContext, entity : @core.SceneEntity) -> Bool {
-  try {
-    @core.add_to_scene(ctx.scene.unwrap(), entity)
-    true
-  } catch {
-    err => {
-      fail_mount(ctx, err)
-      false
-    }
-  }
-}
-
-///|
 fn color3_of_color4(color : @math.Color4) -> @math.Color3 {
   @math.Color3::{ r: color.r, g: color.g, b: color.b, }
 }
@@ -303,8 +290,18 @@ fn attach_container(
   container : @core.AssetContainer,
 ) -> Unit {
   ctx.groups = container.animation_groups.copy()
-  if !add_or_fail(ctx, @core.SceneEntity::Container(container)) {
-    return
+  let scene = ctx.scene.unwrap()
+  @core.add_to_scene(scene, @core.SceneEntity::Container(container)) catch {
+    err => {
+      // The container owns every loaded mesh, including entities not reached by
+      // a partially failed add. Removing every entity releases both the meshes
+      // already attached to this scene and the still-unattached GPU resources.
+      for entity in container.entities {
+        @core.remove_from_scene(scene, entity)
+      }
+      fail_mount(ctx, err)
+      return
+    }
   }
   on_model_ready(ctx)
 }
@@ -406,6 +403,7 @@ fn after_register(ctx : MountContext) -> Unit {
     picker: ctx.picker,
     detach_control: ctx.detach_control.unwrap(),
     click_handler: ctx.click_handler,
+    pending_captures: [],
     disposed: false,
   }
   ctx.app = Some(app)
@@ -478,6 +476,12 @@ fn setup_animation(ctx : MountContext, engine : @core.EngineContext) -> Bool {
   }
   if !started {
     return false
+  }
+  // glTF marks its first clip playing at load time. Mount owns playback policy:
+  // stop every clip first so autoplay=false and a named non-default clip never
+  // leave the loader's default clip running in the background.
+  for group in ctx.groups {
+    @core.stop_animation(group)
   }
   if ctx.options.animation.autoplay {
     let index = resolve_clip_index(ctx.groups, ctx.options.animation.clip)

@@ -451,6 +451,39 @@ async function main() {
       }
       if (!elementOk) await fail(`${cfg.label}: <moonbaby-scene> did not mount`);
       if (!/^[0-9a-f]{8}$/.test(String(state.hash || ''))) await fail(`${cfg.label}: invalid hash (${state.hash})`);
+      // Attribute edits must retry a failed element mount. The old shell only
+      // reacted when an app already existed, so fixing invalid camera JSON left
+      // the element permanently failed.
+      await evalText(`(() => {
+        const el = document.createElement('moonbaby-scene');
+        el.id = 'demo08-retry';
+        window.__demo08Retry = { errors: 0, ready: 0 };
+        el.addEventListener('error', () => { window.__demo08Retry.errors++; });
+        el.addEventListener('ready', () => { window.__demo08Retry.ready++; });
+        el.setAttribute('camera', 'not-json');
+        document.body.appendChild(el);
+        return 'created';
+      })()`);
+      let retry = {};
+      for (let i = 0; i < 100; i++) {
+        const text = await evalText('JSON.stringify(window.__demo08Retry || {})');
+        try { retry = JSON.parse(text); } catch (_) { retry = {}; }
+        if (Number(retry.errors) >= 1) break;
+        await sleep(100);
+      }
+      if (Number(retry.errors) !== 1) await fail(`${cfg.label}: invalid camera did not report exactly one element error (${JSON.stringify(retry)})`);
+      await evalText(`(() => {
+        document.getElementById('demo08-retry').setAttribute('camera', JSON.stringify({ alpha: 1.2, beta: 1.1, radius: 3 }));
+        return 'updated';
+      })()`);
+      for (let i = 0; i < 150; i++) {
+        const text = await evalText('JSON.stringify(window.__demo08Retry || {})');
+        try { retry = JSON.parse(text); } catch (_) { retry = {}; }
+        if (Number(retry.ready) >= 1) break;
+        await sleep(100);
+      }
+      if (Number(retry.ready) !== 1) await fail(`${cfg.label}: correcting camera JSON did not retry the element mount (${JSON.stringify(retry)})`);
+      await evalText(`(() => { document.getElementById('demo08-retry').remove(); return 'removed'; })()`);
       const centerStr = await evalText(`(() => { const c = document.getElementById('gpu'); const r = c.getBoundingClientRect(); return JSON.stringify({ x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }); })()`);
       const center = JSON.parse(centerStr);
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: center.x, y: center.y, button: 'left', clickCount: 1, buttons: 1 });

@@ -62,7 +62,9 @@ const pkg = {
   version,
   description,
   type: "module",
-  sideEffects: false,
+  // The main facade is side-effect free; element.js intentionally registers
+  // the custom element on import and must survive bundler tree-shaking.
+  sideEffects: ["./dist/element.js"],
   types: "./dist/moonbaby.d.ts",
   exports: {
     ".": { types: "./dist/moonbaby.d.ts", import: "./dist/moonbaby.js" },
