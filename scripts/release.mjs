@@ -375,7 +375,7 @@ async function main() {
   const version = resume ? curBaby : nextVersion(curBaby, parsed.bump);
   assertPublishableVersion(version);
   const moonkitTarget = kit.changed ? (resume ? curKit : nextVersion(curKit, parsed.bump)) : null;
-  assertPublishableVersion(moonkitTarget ?? '0.0.1');
+  if (moonkitTarget) assertPublishableVersion(moonkitTarget);
 
   if (!resume) {
     for (const tag of [`v${version}`, ...(moonkitTarget ? [`moonkit-v${moonkitTarget}`] : [])]) {
@@ -392,7 +392,13 @@ async function main() {
       record('tags-resume', 'fail', `tag ${tag} 不指向 HEAD`);
       throw new ReleaseError(`tag ${tag} 存在但不指向 HEAD — 中止（--resume 只续发当前 HEAD 这一版）`);
     }
-    record('tags-resume', tagExists(tag) ? 'pass' : 'informational', tagExists(tag) ? `${tag} 指向当前 HEAD` : `${tag} 尚不存在（阶段 4 会打）`);
+    if (!tagExists(tag)) {
+      record('tags-resume', 'fail', `${tag} 不存在`);
+      throw new ReleaseError(
+        `--resume 需要本地已有 release tag ${tag}（它只续发已提交的版本）— 正常发版请用 pnpm release <patch|minor>`,
+      );
+    }
+    record('tags-resume', 'pass', `${tag} 指向当前 HEAD`);
   }
 
   const npmHasPackage = await npmExists('');
