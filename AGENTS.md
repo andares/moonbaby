@@ -23,7 +23,7 @@
 6. **三张清单必维护**：`docs/parity.md`（`tools/parity.mbtx` 生成，不手改）、`docs/toolkit.md`、`docs/demos.md`；新接口/工具包/demo 在同一改动里更新；阶段结束未更新 = 阶段未完成。
 7. **工具库集群**：先查 `moonbitlang/core` / `x` / `async` / `moonbitstack`，没有再自建；新工具进 `moonkit/`（`andares/moonkit`，绝不依赖 `andares/moonbaby`）；禁止在引擎包内重复手搓。
 8. 实测约束（2026-12-29，`docs/plan.md` 附录 A #2）：`wasm-gc` 不支持 `extern "js"`（E4156），浏览器 WebGPU 只能走 JS 后端（含 `extern "js"` 的包声明 `supported_targets = "js"`）。
-9. **命名**：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 只发 `moonbaby`（unscoped；`moonkit` 不发 npm——facade 产物已含 `moonkit/js`；`@andares/moonkit` 已退役）。**S9 只做发布前配置/准备，禁止真实发布（含 `--dry-run`）；发版 workflow 已写（`.github/workflows/release.yml`）但不触发；实际发版由崔总指导（见 `docs/release.md`）。**
+9. **命名**：mooncakes `andares/moonbaby` + `andares/moonkit`；npm 只发 `moonbaby`（unscoped；`moonkit` 不发 npm——facade 产物已含 `moonkit/js`；`@andares/moonkit` 已退役）。**发版走 `pnpm release <patch|minor>`（手册 `docs/release.md`，崔总 2027-01-01）：mooncakes 由本机 `moon publish` 发（moonkit 仅在有变更时按同档位提升，先 moonkit 后 moonbaby）；npm 由推 tag 触发的 `.github/workflows/publish.yml` 走 OIDC 可信发布，只做 `npm stage publish`（崔总 2FA 批准才公开）；skill 走独立 `pnpm release-skill`；首次建库/首版用 `--manual` 本机 2FA 直发；确认点之后的外发动作只能由崔总执行。目前尚未真实发布。**
 10. **多后端预留 / backend-agnostic by default**（崔总 2026-12-29）：为多渲染后端预留（`gpu` 契约 + 可替换后端；浏览器走 `gpu/js`，未来 Vulkan/Metal/D3D12 走 `gpu/native`）。除后端实现包及边界层（`gpu/js`、`gpu/native`、`web`/`facade` 的 JS 边界）外，代码不得依赖限定后端/平台的 API 或类型——`window`、`document`、`navigator.gpu`、`Promise`/`JsPromise`、`@js.JsValue`、`extern "js"`、`#external`、DOM 对象。纯层（`math`、`gpu` 契约、`gpu/mock` 及后续 `shader`/`texture`/`material`/`core` 等）只用纯 MoonBit 与契约类型，平台能力由调用方显式注入；门：`tools/check_pure_layers.sh`。
 11. **上游差异必须登记**（崔总 2026-12-30）：任何与上游在**公开 API 形状**或**调用逻辑**（顺序、前置条件、副作用、资源生命周期、错误行为）上明显不一致的地方，实现前必须先在 `docs/divergences.md` 登记一行（固定列 + 稳定 `DIV-xxx` 编号，一行一个上游符号）；同一改动里同步 `tools/parity-evidence.txt` 并重新生成 `docs/parity.md`（已实现且有 DIV 行的符号是 `partial`）。内部文件/包组织与内部实现不登记（硬规则 5）。门：`tools/parity.mbtx` 对该表做 fail-closed 校验。
 
@@ -44,8 +44,12 @@ tools/check_pure_layers.sh                   # 纯层无 JS/DOM 泄漏门
 tools/check_coverage.sh                      # 100% 分支覆盖门（全部库包）
 tools/check_npm_types.sh                     # 手写 npm 声明（facade/npm）tsc 严格类型门
 tools/build_npm_package.sh                   # 产 npm 包目录到 _build/npm/moonbaby（纯本地，不发布）
+tools/check_npm_package.sh                   # npm pack + tarball 安装 + Vite build + 无头 Chrome（CDP 等异步 WebGPU）
 tools/check_skill_package.sh                 # skill 发布约束校验（frontmatter/大小/名字/无软链）
-# tools/check_npm_package.sh                 # 发版轮才跑：npm pack + tarball 安装 + Vite build + Chrome
+tools/check_version_pins.sh                  # 工作区 moon.mod 的 moonbaby/moonkit pin 必须等于模块当前版本（串入 ci）
+pnpm release patch --dry-run                 # 发版预演（零写入）；--prepare-only / --manual / --resume / --no-wait 见 docs/release.md
+pnpm release-skill [--dry-run]               # 独立发 skill（版本跟随 moonbaby/moon.mod，不动 git）
+node --test scripts/lib/release-core.test.mjs # 发版脚本纯函数单测（已串入 ci）
 tools/smoke_chrome.sh                        # 无头 Chrome 冒烟（demo/00-smoke，MOONBABY_SMOKE_OK 51,102,153,255）
 tools/check_demo.sh [demo]                   # 无头 Chrome 验 demo（默认全部：01–08 + 各模式；像素 + CDP 交互 + 本地网络门）
 tools/build_demo_site.sh && python3 -m http.server -d _site 8080   # 预览 demo 站点（/01-clear/ … /04-environment/）
@@ -98,17 +102,24 @@ demo/support/              demo 公共支撑模块 andares/moonbaby-demo-support
 moonbaby/gltf/             纯层 glTF/GLB 解析、accessor/几何/材质/AssetContainer 装配（js+wasm-gc）
 demo/assets/               S5/S6 随仓离线资产（CC0 HDR、CC0 BoomBox、确定性合成 fixture 与固定哈希自托管 ktx2decoder 9.32.1 及 LICENSE/NOTICE）
 docs/                      plan.md / plan-v2.md / parity.md / toolkit.md / demos.md / divergences.md / release.md / research-render-backends.md
+package.json               仓库根（private，无依赖）：`pnpm release` / `pnpm release-skill` 入口（不发 npm）
+scripts/release.mjs        `pnpm release` 编排（阶段 0–7；--dry-run/--prepare-only/--manual/--resume/--no-wait）
+scripts/lib/release-core.mjs (+ .test.mjs)  发版纯函数（版本/pin/CHANGELOG/moonkit 变更判定/moonkit→moonbaby 闸门）+ node --test 单测
+scripts/release-skill.mjs  `pnpm release-skill`（skill 独立发布；版本跟随 moonbaby，不动 git）
 scripts/install-skills.sh  组合安装 moonbaby skill + 配套 babylite skill（注册表无依赖机制）
+CHANGELOG.md / CHANGELOG.dev.md   发版记录（开发期条目写 dev，发版时归档）与开发期条目（归档后删除）
+.release/gates/            `pnpm release` 的 gates 报告（gitignored）
 skills/moonbaby/SKILL.md   moonbaby skill（babylite skill 的配套）
 tools/                     ci / check_coverage / check_pure_layers / smoke_chrome / check_demo / build_demo_site / fetch_upstream / gen_shader_goldens / shader_golden_generator_test /
                            fetch_webgpu_types / fetch_typescript(dev-only) / parity.mbtx / parity-evidence.txt / gen_gpu_binding /
                            webgpu_schema / webgpu_codegen / webgpu_contract_map / webgpu_generator_test / mbti / check_webgpu_surface /
                            gen_error_messages.mjs / error_messages_generator_test.mjs / parity-scope.txt /
-                           check_npm_types.sh / build_npm_package.sh / check_npm_package.sh / check_skill_package.sh
+                           check_npm_types.sh / build_npm_package.sh / check_npm_package.sh / check_npm_page.mjs / verify_npm_package.mjs /
+                           check_skill_package.sh / check_version_pins.sh
 specs/                     PLAN.md + S0 / S1（含收口与 gpu-contract）/ S2 spec
 .agents/                   框架材料：memory/（含必读 MBTDEV.md）、uat/、implementations/、framework/
 .github/workflows/ci.yml   CI 门（跑 tools/ci.sh）
-.github/workflows/release.yml  发版 workflow（tag v* / 手动触发；S9 只写不触发）
+.github/workflows/publish.yml  npm 发布（tag v* / workflow_dispatch）：等 ci 结论 → build → 包校验 → `npm stage publish`（OIDC 可信发布；已存在则跳过）
 ```
 
 - **模块平级**：`moonbaby/` 与 `moonkit/` 平级（仓库根不是模块）。原因（实测 2026-12-29）：`.moonignore` 按目录树继承，嵌套会让 moonkit 归档为空或主库混入 moonkit 文件。
@@ -159,6 +170,7 @@ specs/                     PLAN.md + S0 / S1（含收口与 gpu-contract）/ S2 
 | 新增 demo | `demo/<nn-name>/`（嵌套模块 + `moon.work` 成员；静态页如 `demo/08-embed` 只需 `index.html`） | `docs/demos.md` 行（`tools/build_demo_site.sh` 自动收录，`index.html` 为准） |
 | facade / npm 包 / Web Component | `moonbaby/facade/`、`tools/build_npm_package.sh`、`tools/check_npm_types.sh`、`tools/check_npm_package.sh` | README 英中、`docs/release.md`、`demo/08-embed`、`docs/demos.md`、`PORTING.md`、`skills/moonbaby/SKILL.md` |
 | 工具/门 | `tools/` · `.github/workflows/ci.yml` | `tools/ci.sh` 串起来；README 英中开发命令同步 |
+| 发版工具 / 流程 / npm workflow | `package.json`、`scripts/release*.mjs`、`scripts/lib/release-core.mjs`、`.github/workflows/publish.yml`、`CHANGELOG*.md` | `docs/release.md`、`AGENTS.md` 硬规则 9、`scripts/lib/release-core.test.mjs`；版本/pin 规则变更同步 `tools/check_version_pins.sh` |
 | 后端边界规则 | 硬规则 10、`tools/check_pure_layers.sh` | 新纯层包加入 `pure_packages` |
 | README 目的句/广告/状态 | `moonbaby/README.mbt.md` + `README.zh-CN.md` | 两份一致；根 `README.md` 是软链 |
 | skill | `skills/moonbaby/SKILL.md` | 与 `docs/parity.md` 一致；配套 babylite skill 不变 |

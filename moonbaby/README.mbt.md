@@ -100,11 +100,12 @@ Environment & KTX usage notes:
 - Call `load_hdr_environment` / `load_environment` **before** `register_scene` (with meshes already added) so deferred skybox builders see mesh bounds and your pre-registration image-processing changes. Call `set_environment_rotation` / `set_environment_skybox_rotation` / `set_environment_blur` once before skybox build to install their skybox shader patch path; later lighting-rotation and blur updates flow through the scene UBO.
 - KTX2 decoding uses the real upstream decoder lazily on first use. By default it loads from the pinned upstream CDN URL; to self-host, call `set_ktx2_decoder_url(script_url, wasm_urls=...)` before the first KTX2 load and point `MSCTranscoder.JSModuleURL` / `WasmModuleURL`, every `LiteTranscoder_UASTC_*` `WasmModuleURL` and `ZSTDDecoder.WasmModuleURL` at local files (see `demo/04-environment/main/main.mbt` `local_ktx2_urls()` and `demo/assets/ktx2-decoder/`).
 
-Publishing notes (prepared in S9, nothing published yet — see `docs/release.md`):
+Publishing notes (tooling ready, nothing published yet — see `docs/release.md`):
 
-- mooncakes: the main library is `andares/moonbaby`, the utilities `andares/moonkit`.
-- npm: the JS/TS entry ships as `moonbaby` (built by `tools/build_npm_package.sh`; `@andares/moonkit` is **not** published to npm because the facade bundle already contains `moonkit/js`).
-- skill: `skills/moonbaby` (validated by `tools/check_skill_package.sh`); `scripts/install-skills.sh` installs it together with the companion `babylite` skill.
+- one command: `pnpm release <patch|minor>` (dry-run / prepare-only / manual / resume variants in `docs/release.md`). It bumps the versions, rewrites the workspace pins, archives `CHANGELOG.dev.md`, runs the full gates, commits + tags locally, asks for confirmation, then publishes.
+- mooncakes: the main library is `andares/moonbaby`, the utilities `andares/moonkit`. moonkit is bumped (same patch/minor step) and published **only when `moonkit/` changed** since the last `moonkit-v<x.y.z>` tag; it is always published before moonbaby (the registry validates the exact pin).
+- npm: the JS/TS entry ships as `moonbaby` (built by `tools/build_npm_package.sh`; `@andares/moonkit` is **not** published to npm because the facade bundle already contains `moonkit/js`). A `v<x.y.z>` tag triggers `.github/workflows/publish.yml`, which runs `npm stage publish` through OIDC trusted publishing; a maintainer approves the staged version with 2FA before it becomes public. The first release is published locally with `--manual` (`npm publish` with interactive 2FA) to create the package.
+- skill: `skills/moonbaby` (validated by `tools/check_skill_package.sh`); published separately with `pnpm release-skill`; `scripts/install-skills.sh` installs it together with the companion `babylite` skill.
 - `demo/08-embed` usage: after `tools/build_demo_site.sh`, open `/08-embed/` — `mount()` and `<moonbaby-scene>` share the page.
 
 ## License

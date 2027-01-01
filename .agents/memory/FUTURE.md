@@ -3,8 +3,9 @@
 > Every entry needs: what, why it waits, and the trigger that would bring it back.
 > Adopted entries move to `specs/PLAN.md` and leave a one-line pointer behind.
 
-- **npm 自动发版（CI/CD）与真实发布** — S9 已备：`tools/build_npm_package.sh`（产 `_build/npm/moonbaby`）、`.github/workflows/release.yml`（tag v* 触发，凭据走 secrets）、`docs/release.md` 发版手册；npm 只发 unscoped `moonbaby`，moonkit 不发 npm（硬规则 9）。为什么等：崔总 2027-01-01 指示本轮禁止真实发布（含 `--dry-run`），实际发版构建与优化由崔总亲自指导。触发：S9 人工验收通过后的发版轮。
-- **skill 发布到 mooncakes.io** — S9 已备：`scripts/install-skills.sh`（两条 download 组合 moonbaby + babylite）、`tools/check_skill_package.sh` 校验门（串入 ci）、`docs/release.md` 发布命令；发布本身按崔总指示留到发版轮。`SKILL.md` 状态段已更新为 S9（崔总 2027-01-01 批注：skill 漏了要补上）。触发：S9 人工验收通过后的发版轮。
+- **首次真实发布（发版轮）** — 工具已就位（2027-01-01）：`pnpm release <patch|minor>`（`docs/release.md`，spec `specs/是这样啊-现在明面上10个阶段都完成了-但是最后一个阶段其实还要再调整一下-你检.md`），mooncakes 本机 `moon publish`、npm 走 `.github/workflows/publish.yml` OIDC staged（首版 `--manual` 本机 2FA 直发建库）。为什么等：本轮（2027-01-01）不做任何真实发布（含 `moon publish` / `npm publish` / `npm stage publish` / `npm trust` / 推 tag / `gh release create` / npmjs.com 配置）。触发：S9 人工验收通过后的发版轮。
+- **skill 发布到 mooncakes.io** — 工具已就位：`pnpm release-skill`（独立命令，版本跟随 `moonbaby/moon.mod`、不 bump、不动 git、同版本已存在则跳过）、`scripts/install-skills.sh`（两条 download 组合 moonbaby + babylite）、`tools/check_skill_package.sh` 校验门（串入 ci）。发布本身留到发版轮。触发：S9 人工验收通过后的发版轮。
+- **文档站发布：`pnpm release-home`** — 崔总 2027-01-01 定：后续文档站（`moonbaby.cthun.com`，GitHub Pages）的发布走独立命令 `pnpm release-home`（与 `pnpm release` 分开，不绑主版本）。为什么等：文档站本身尚未建设（见下方「建设文档站并发布到 moonbaby.cthun.com」条目）。触发：文档站落地后一并实现 `scripts/release-home.mjs` 与对应 workflow。
 - **babylite skill 独立发布（`andares/babylite`）** — 仅在外部使用者需要一键装配套 skill 时做；本机已有本地安装。触发：有外部用户 / S9。
 - **S8–S9 阶段** — 已立项并推进：S8 已验收（`FINISHED.md`），S9 已实现、自动验证待人工验收（spec `specs/准备开工第9阶段-先做spec.md`）。后续见 `specs/PLAN.md`。触发：S9 验收后的发版轮。
 - **（已完成）`moon package --list` 归档检查** — S9 已串入 `tools/ci.sh`（moonbaby / moonkit 两个模块，归档含 facade 与 `facade/npm/` 文件）。触发：无（已完成）。

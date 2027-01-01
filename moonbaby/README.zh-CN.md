@@ -84,10 +84,12 @@ tools/check_demo.sh 08-embed        # 只跑 demo 08（npm mount + <moonbaby-sce
 - `load_hdr_environment` / `load_environment` 必须在 `register_scene` **之前**调用（先加好 mesh），让 deferred 天空盒构建器读到 mesh bounds 与注册前的 image-processing 调整。`set_environment_rotation` / `set_environment_skybox_rotation` / `set_environment_blur` 在天空盒构建前各先调一次以安装天空盒 shader patch 路径；之后 lighting rotation 与 blur 更新经 scene UBO 动态生效。
 - KTX2 解码默认在首次调用时从上游固定 CDN URL 惰性加载真实 decoder。自托管时在首次 KTX2 前调用 `set_ktx2_decoder_url(script_url, wasm_urls=...)`，把 `MSCTranscoder.JSModuleURL`/`WasmModuleURL`、全部 `LiteTranscoder_UASTC_*` 的 `WasmModuleURL` 和 `ZSTDDecoder.WasmModuleURL` 都指向本地文件（示例见 `demo/04-environment/main/main.mbt` 的 `local_ktx2_urls()` 与 `demo/assets/ktx2-decoder/`）。
 
-发布说明（暂未发布）：
+发布说明（工具已就位，尚未发布；完整流程见 `docs/release.md`）：
 
-- mooncakes：主库 `andares/moonbaby`，工具库 `andares/moonkit`。
-- npm（S9 已备配置、未发布）：JS/TS 入口以 `moonbaby` 发布（`tools/build_npm_package.sh` 产出；`@andares/moonkit` 不再单独发 npm——facade 产物已含 `moonkit/js`）。完整发版步骤与待验清单见 `docs/release.md`。
+- 一条命令：`pnpm release <patch|minor>`（`--dry-run` / `--prepare-only` / `--manual` / `--resume` 等见 `docs/release.md`）—— 改版本号、重写工作区 pin、归档 `CHANGELOG.dev.md`、跑全量门禁、本地 commit + tag、确认后再外发。
+- mooncakes：主库 `andares/moonbaby`，工具库 `andares/moonkit`。moonkit 仅在上次 `moonkit-v<x.y.z>` tag 之后有变更时才按同档位提升并发布，且总是先发 moonkit 再发 moonbaby（registry 会校验精确 pin）。
+- npm：JS/TS 入口以 `moonbaby` 发布（`tools/build_npm_package.sh` 产出；`@andares/moonkit` 不发 npm——facade 产物已含 `moonkit/js`）。推 `v<x.y.z>` tag 触发 `.github/workflows/publish.yml`，经 OIDC 可信发布只做 `npm stage publish`，需维护者 2FA 批准后才公开；首版用 `--manual` 本机 2FA 直发（同时建库）。
+- skill：`skills/moonbaby`（`tools/check_skill_package.sh` 校验）用独立的 `pnpm release-skill` 发布；`scripts/install-skills.sh` 连同配套 `babylite` skill 一起安装。
 
 ## 许可
 

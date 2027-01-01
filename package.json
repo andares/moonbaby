@@ -2,7 +2,6 @@
   "name": "moonbaby-workspace",
   "private": true,
   "version": "0.0.0",
-  "type": "module",
   "description": "Repository-level tooling for moonbaby (release scripts). Not published: the npm package is built from moonbaby/facade by tools/build_npm_package.sh.",
   "license": "Apache-2.0",
   "repository": {
