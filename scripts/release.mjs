@@ -274,13 +274,15 @@ async function runGates(plan, { record, skipNpmCheck, loggedIn }) {
   script('tools/ci.sh', 'bash', ['tools/ci.sh']);
   script('moon-package-moonbaby', 'moon', ['package', '--list'], { cwd: join(ROOT, 'moonbaby'), capture: true });
   script('moon-package-moonkit', 'moon', ['package', '--list'], { cwd: join(ROOT, 'moonkit'), capture: true });
-  if (loggedIn.ok) {
+  if (loggedIn.ok && plan.moonkit) {
     script('moon-publish-dry-run-moonkit', 'moon', ['publish', '--dry-run'], { cwd: join(ROOT, 'moonkit') });
     record(
       'moon-publish-dry-run-moonbaby',
       'informational',
       '推到 moonkit 发布之后、moonbaby 发布之前再跑（避免依赖校验误伤）',
     );
+  } else if (loggedIn.ok) {
+    record('moon-publish-dry-run-moonkit', 'informational', 'moonkit 本轮不发布（无变更或已在 registry 上）— 跳过 dry-run');
   } else {
     record('moon-publish-dry-run', 'informational', 'moon 未登录 — 跳过 dry-run（发布前会要求登录）');
   }
