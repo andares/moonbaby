@@ -28,9 +28,8 @@ fi
 failed=0
 checked=0
 for manifest in $(git ls-files '*moon.mod'); do
-  case "$manifest" in
-    moonbaby/moon.mod | moonkit/moon.mod) continue ;;
-  esac
+  # Include moonbaby/moon.mod itself: its andares/moonkit import is the pin
+  # the registry validates when moonbaby is published.
   while IFS= read -r pin; do
     module="${pin%@*}"
     version="${pin#*@}"

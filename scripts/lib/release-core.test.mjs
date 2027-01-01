@@ -8,8 +8,10 @@ import {
   manualPublishSteps,
   moonkitChanged,
   moonkitReadyForMoonbaby,
+  moonkitTagForRelease,
   nextVersion,
   normalizeMoonModVersion,
+  npmPrecheckProblem,
   parseArgs,
   readMoonModVersion,
   readPin,
@@ -132,6 +134,13 @@ test('moonkitChanged: no baseline, no changes, version-only change, real change'
   );
 });
 
+test('moonkitTagForRelease keeps the tag when resume skips the publish', () => {
+  assert.equal(moonkitTagForRelease({ target: '0.1.1', resume: false, current: '0.1.0', hasTag: () => false }), 'moonkit-v0.1.1');
+  assert.equal(moonkitTagForRelease({ target: null, resume: true, current: '0.1.1', hasTag: () => true }), 'moonkit-v0.1.1');
+  assert.equal(moonkitTagForRelease({ target: null, resume: true, current: '0.1.1', hasTag: () => false }), null);
+  assert.equal(moonkitTagForRelease({ target: null, resume: false, current: '0.1.1', hasTag: () => true }), null);
+});
+
 test('archiveChangelog inserts the newest section after the heading anchor', () => {
   const dev = '# Deferred entries\n\n> 开发期条目\n\n- 新增 pnpm release\n- 修复 pin\n';
   const bare = '# Changelog\n\n<!-- note -->\n';
@@ -201,4 +210,24 @@ test('buildGatesReport / rollbackCommands / manualPublishSteps shapes', () => {
   assert.match(steps[0], /npm publish --access public/);
   assert.match(steps[1], /git push origin master refs\/tags\/v0\.1\.1 refs\/tags\/moonkit-v0\.1\.1/);
   assert.match(steps[2], /gh release create v0\.1\.1 --generate-notes/);
+
+  const resumed = manualPublishSteps({ version: '0.1.1', branch: 'master', npmAlreadyPublished: true });
+  assert.equal(resumed.length, 2);
+  assert.ok(!resumed.some((line) => line.includes('npm publish')));
+});
+
+test('npmPrecheckProblem rejects foreign ownership and duplicate versions', () => {
+  const base = { packageExists: false, maintainers: [], version: '0.1.1', versionExists: false, resume: false };
+  assert.equal(npmPrecheckProblem(base), null);
+  assert.equal(npmPrecheckProblem({ ...base, packageExists: true, maintainers: ['andares'] }), null);
+  assert.match(
+    npmPrecheckProblem({ ...base, packageExists: true, maintainers: ['somebody-else'] }),
+    /maintainers 不含 andares/,
+  );
+  assert.match(
+    npmPrecheckProblem({ ...base, packageExists: true, maintainers: [] }),
+    /maintainers 不含 andares/,
+  );
+  assert.match(npmPrecheckProblem({ ...base, versionExists: true }), /已存在 moonbaby@0\.1\.1/);
+  assert.equal(npmPrecheckProblem({ ...base, versionExists: true, resume: true }), null);
 });

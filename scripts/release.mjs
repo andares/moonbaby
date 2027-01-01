@@ -45,7 +45,9 @@ import {
   manualPublishSteps,
   moonkitChanged,
   moonkitReadyForMoonbaby,
+  moonkitTagForRelease,
   nextVersion,
+  npmPrecheckProblem,
   parseArgs,
   readMoonModVersion,
   readPin,
@@ -141,6 +143,30 @@ async function mooncakesLatest(module) {
   return { published: true, latest: typeof data.version === 'string' ? data.version : null };
 }
 
+async function waitForMooncakesVersion(module, target, { attempts = 15, delayMs = 2000 } = {}) {
+  let state = await mooncakesLatest(module);
+  for (let i = 0; i < attempts && state.latest !== target; i++) {
+    await sleep(delayMs);
+    state = await mooncakesLatest(module);
+  }
+  return state.latest;
+}
+
+async function npmPackageInfo() {
+  const res = await fetch(`https://registry.npmjs.org/${NPM_NAME}`, {
+    headers: { accept: 'application/json' },
+  }).catch((error) => {
+    throw new ReleaseError(`npm registry 查询失败：${error.message}`);
+  });
+  if (res.status === 404) return { exists: false, maintainers: [] };
+  if (!res.ok) throw new ReleaseError(`npm registry 查询失败：${NPM_NAME} HTTP ${res.status}`);
+  const data = await res.json();
+  const maintainers = Array.isArray(data.maintainers)
+    ? data.maintainers.map((entry) => (entry && typeof entry.name === 'string' ? entry.name : '')).filter(Boolean)
+    : [];
+  return { exists: true, maintainers };
+}
+
 async function npmExists(path) {
   const res = await fetch(`https://registry.npmjs.org/${NPM_NAME}${path}`, {
     headers: { accept: 'application/json' },
@@ -202,9 +228,11 @@ function writeFileIfChanged(path, next) {
 }
 
 function manifestPaths() {
+  // moonbaby/moon.mod must be included: its andares/moonkit pin has to move
+  // together with the moonkit version in the same release commit.
   return gitOut(['ls-files', '*moon.mod'])
     .split('\n')
-    .filter((path) => path !== '' && path !== 'moonbaby/moon.mod' && path !== 'moonkit/moon.mod');
+    .filter((path) => path !== '');
 }
 
 /** Resolves the moonkit baseline (registry latest -> tag) and whether moonkit changes. */
@@ -275,7 +303,7 @@ function describePlan(plan, checks) {
     console.log(`  moonkit    不变（${plan.kitReason}）`);
   }
   console.log(`  分支       ${plan.branch}（本地领先远端 ${plan.ahead} 个 commit，将在外发时一并 push）`);
-  console.log(`  tag        v${plan.version}${plan.moonkit ? ` + moonkit-v${plan.moonkit.target}` : ''}`);
+  console.log(`  tag        v${plan.version}${plan.moonkitTag ? ` + ${plan.moonkitTag}` : ''}`);
   if (plan.manual) console.log('  npm        --manual：不推 tag、不触发 workflow，由崔总本机 2FA 直发');
   else console.log('  npm        推 tag 触发 publish.yml → `npm stage publish`（staged，需 2FA 批准）');
   console.log('  GitHub     gh release create v' + plan.version + ' --generate-notes（公开后）');
@@ -376,6 +404,9 @@ async function main() {
   assertPublishableVersion(version);
   const moonkitTarget = kit.changed ? (resume ? curKit : nextVersion(curKit, parsed.bump)) : null;
   if (moonkitTarget) assertPublishableVersion(moonkitTarget);
+  // The tag belongs to the release, not to the publish decision: on --resume
+  // moonkit may already be on the registry while its tag still needs pushing.
+  const moonkitTag = moonkitTagForRelease({ target: moonkitTarget, resume, current: curKit, hasTag: tagExists });
 
   if (!resume) {
     for (const tag of [`v${version}`, ...(moonkitTarget ? [`moonkit-v${moonkitTarget}`] : [])]) {
@@ -387,27 +418,43 @@ async function main() {
     record('tags-free', 'pass', `v${version}${moonkitTarget ? ` / moonkit-v${moonkitTarget}` : ''} 均未占用`);
   } else {
     const head = gitOut(['rev-parse', 'HEAD']);
-    const tag = `v${version}`;
-    if (tagExists(tag) && gitOut(['rev-list', '-n', '1', tag]) !== head) {
-      record('tags-resume', 'fail', `tag ${tag} 不指向 HEAD`);
-      throw new ReleaseError(`tag ${tag} 存在但不指向 HEAD — 中止（--resume 只续发当前 HEAD 这一版）`);
+    const resumeTags = [`v${version}`, ...(moonkitTag ? [moonkitTag] : [])];
+    for (const tag of resumeTags) {
+      if (tagExists(tag) && gitOut(['rev-list', '-n', '1', tag]) !== head) {
+        record('tags-resume', 'fail', `tag ${tag} 不指向 HEAD`);
+        throw new ReleaseError(`tag ${tag} 存在但不指向 HEAD — 中止（--resume 只续发当前 HEAD 这一版）`);
+      }
     }
+    const tag = `v${version}`;
     if (!tagExists(tag)) {
       record('tags-resume', 'fail', `${tag} 不存在`);
       throw new ReleaseError(
         `--resume 需要本地已有 release tag ${tag}（它只续发已提交的版本）— 正常发版请用 pnpm release <patch|minor>`,
       );
     }
-    record('tags-resume', 'pass', `${tag} 指向当前 HEAD`);
+    record('tags-resume', 'pass', `${resumeTags.join('、')} 均指向当前 HEAD`);
   }
 
-  const npmHasPackage = await npmExists('');
+  const npmPackage = await npmPackageInfo();
+  const npmHasPackage = npmPackage.exists;
   const npmHasVersion = await npmExists(`/${version}`);
   record(
     'npm-state',
     'informational',
     `moonbaby ${npmHasPackage ? '已存在' : '未被占'} · ${version} ${npmHasVersion ? '已存在' : '未存在'}`,
   );
+  const npmProblem = npmPrecheckProblem({
+    packageExists: npmHasPackage,
+    maintainers: npmPackage.maintainers,
+    version,
+    versionExists: npmHasVersion,
+    resume,
+  });
+  if (npmProblem) {
+    record('npm-access', 'fail', npmProblem);
+    throw new ReleaseError(npmProblem);
+  }
+  record('npm-access', 'pass', '包名归属与目标版本检查通过');
 
   if (!manual && !preparing) {
     warning('npm 侧依赖 npmjs.com 上已配置的 trusted publisher（本地无法无交互校验）；未配置或首次发版请改用 --manual。');
@@ -424,6 +471,7 @@ async function main() {
     manual,
     noWait,
     resume,
+    moonkitTag,
   };
   record('moonkit-changed', kit.changed ? 'pass' : 'informational', kit.reason);
 
@@ -458,7 +506,7 @@ async function main() {
     for (const path of manifestPaths()) {
       const full = join(ROOT, path);
       const before = readFileSync(full, 'utf8');
-      if (writeFileIfChanged(full, rewritePins(before, pins))) touched.push(path);
+      if (writeFileIfChanged(full, rewritePins(before, pins)) && !touched.includes(path)) touched.push(path);
     }
     const devPath = CHANGELOG_DEV;
     const dev = existsSync(devPath) ? readFileSync(devPath, 'utf8') : undefined;
@@ -496,7 +544,7 @@ async function main() {
 
   // Stage 4 · commit + tags
   if (!resume) {
-    step(`阶段 4 · 本地提交 + tag（v${version}${moonkitTarget ? ` / moonkit-v${moonkitTarget}` : ''}）`);
+    step(`阶段 4 · 本地提交 + tag（v${version}${moonkitTag ? ` / ${moonkitTag}` : ''}）`);
     run('git', ['add', '--', ...touched]);
     const staged = gitOut(['diff', '--cached', '--name-only']).split('\n').filter(Boolean);
     if (staged.length === 0) throw new ReleaseError('git add 之后没有待提交内容 — 中止');
@@ -505,7 +553,14 @@ async function main() {
     if (moonkitTarget) run('git', ['tag', '-a', `moonkit-v${moonkitTarget}`, '-m', `moonkit ${moonkitTarget}`]);
     ok(`release commit 与 tag 已就绪（只含：${staged.join('、')}）`);
   } else {
-    step('阶段 4 · --resume：release commit 与 tag 已在本地');
+    step('阶段 4 · --resume：确认 release commit 与 tag');
+    // A previous run may have published moonkit but failed before pushing its
+    // tag. Recreate a missing tag on the already validated release commit.
+    if (moonkitTag && !tagExists(moonkitTag)) {
+      run('git', ['tag', '-a', moonkitTag, '-m', `moonkit ${curKit}`]);
+      ok(`已补打 ${moonkitTag}`);
+    }
+    ok(`release tag 已就绪：v${version}${moonkitTag ? `、${moonkitTag}` : ''}`);
   }
 
   const gitHash = gitOut(['rev-parse', '--short=12', 'HEAD']);
@@ -515,7 +570,9 @@ async function main() {
       moonkitVersion: moonkitTarget,
       gitHash,
       ranAt: new Date().toISOString(),
-      mode: preparing ? 'preview' : 'execute',
+      // Until the operator confirms, nothing has been published. The report is
+      // switched to execute only after the confirmation succeeds.
+      mode: 'preview',
       skipped: skipNpmCheck ? { name: '--skip-npm-check', reason: skipNpmCheck } : null,
       checks,
     }),
@@ -525,7 +582,7 @@ async function main() {
     console.log(`\n${C.yellow}--prepare-only：停在本地，尚未外发（mooncakes / npm / git push 都没有发生）${C.reset}`);
     note(`gates 报告：${gatesPath}`);
     console.log('回退本次发版（本地 commit + tag）：');
-    for (const line of rollbackCommands({ version, moonkitTag: moonkitTarget ? `moonkit-v${moonkitTarget}` : null })) {
+    for (const line of rollbackCommands({ version, moonkitTag })) {
       console.log(`  ${line}`);
     }
     console.log(`继续外发（不重新写入）：pnpm release --resume`);
@@ -545,9 +602,21 @@ async function main() {
     throw new ReleaseError(
       `未确认目标版本号 — 已停在确认点，尚未外发。\n` +
         `本地 commit/tag 保留；回退：\n  ` +
-        rollbackCommands({ version, moonkitTag: moonkitTarget ? `moonkit-v${moonkitTarget}` : null }).join('\n  '),
+        rollbackCommands({ version, moonkitTag }).join('\n  '),
     );
   }
+
+  writeGatesReport(
+    buildGatesReport({
+      version,
+      moonkitVersion: moonkitTarget,
+      gitHash,
+      ranAt: new Date().toISOString(),
+      mode: 'execute',
+      skipped: skipNpmCheck ? { name: '--skip-npm-check', reason: skipNpmCheck } : null,
+      checks,
+    }),
+  );
 
   // Stage 6 · publish
   step('阶段 6 · 外发（不可逆）');
@@ -561,12 +630,7 @@ async function main() {
     } else {
       ok(`andares/moonkit@${moonkitTarget} 已在 registry 上，跳过发布`);
     }
-    let latest = nowKit.latest;
-    for (let i = 0; i < 15 && latest !== moonkitTarget; i++) {
-      await sleep(2000);
-      const state = await mooncakesLatest(MOONKIT_MODULE);
-      latest = state.latest;
-    }
+    const latest = await waitForMooncakesVersion(MOONKIT_MODULE, moonkitTarget);
     const pin = readPin(readFileSync(MOONBABY_MOD, 'utf8'), 'moonkit');
     const guardian = moonkitReadyForMoonbaby({ moonkitTarget, registryLatest: latest, moonbabyPin: pin });
     if (guardian) {
@@ -585,7 +649,14 @@ async function main() {
     }
     console.log(`  ${C.dim}$ (cd moonbaby && moon publish) → andares/moonbaby@${version}${C.reset}`);
     run('moon', ['publish'], { cwd: join(ROOT, 'moonbaby') });
-    record('moonbaby-published', 'pass', `andares/moonbaby@${version} 已发布`);
+    const latest = await waitForMooncakesVersion(MOONBABY_MODULE, version);
+    if (latest !== version) {
+      throw new ReleaseError(
+        `andares/moonbaby@${version} 发布后未在 registry 确认（最新：${latest ?? '未发布'}）— 中止；修好后运行 pnpm release --resume`,
+      );
+    }
+    record('moonbaby-published', 'pass', `andares/moonbaby@${version} 已发布并在 registry 确认`);
+    ok(`andares/moonbaby@${version} 已发布并确认`);
   } else {
     ok(`andares/moonbaby@${version} 已在 registry 上，跳过发布`);
   }
@@ -597,8 +668,10 @@ async function main() {
     const steps = manualPublishSteps({
       version,
       branch,
-      moonkitTag: moonkitTarget ? `moonkit-v${moonkitTarget}` : null,
+      moonkitTag,
+      npmAlreadyPublished: npmHasVersion,
     });
+    if (npmHasVersion) note(`moonbaby@${version} 已在 npm 上，跳过 npm publish，只列剩余步骤。`);
     console.log(`\n${C.bold}接下来由您手动执行（脚本没有推分支/tag，也没有触发 publish.yml）：${C.reset}`);
     steps.forEach((line, index) => {
       console.log(`  ${index + 1}. ${line}`);
@@ -608,10 +681,10 @@ async function main() {
     return;
   }
 
-  console.log(`  ${C.dim}$ git push origin ${branch} + refs/tags/v${version}${moonkitTarget ? ` + refs/tags/moonkit-v${moonkitTarget}` : ''}${C.reset}`);
+  console.log(`  ${C.dim}$ git push origin ${branch} + refs/tags/v${version}${moonkitTag ? ` + refs/tags/${moonkitTag}` : ''}${C.reset}`);
   run('git', ['push', 'origin', branch]);
   run('git', ['push', 'origin', `refs/tags/v${version}`]);
-  if (moonkitTarget) run('git', ['push', 'origin', `refs/tags/moonkit-v${moonkitTarget}`]);
+  if (moonkitTag) run('git', ['push', 'origin', `refs/tags/${moonkitTag}`]);
   ok('分支与 tag 已推送（tag 触发 publish.yml）');
 
   // Stage 7 · wait

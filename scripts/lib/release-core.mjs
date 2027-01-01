@@ -148,6 +148,16 @@ export function moonkitChanged({ baseTag, changedFiles, baseModText, headModText
 }
 
 /**
+ * Selects the moonkit tag for this release. --resume must retain a tag even
+ * when moonkit is already published and therefore needs no new publish.
+ */
+export function moonkitTagForRelease({ target, resume, current, hasTag }) {
+  if (target) return `moonkit-v${target}`;
+  if (resume && hasTag(`moonkit-v${current}`)) return `moonkit-v${current}`;
+  return null;
+}
+
+/**
  * Archives CHANGELOG.dev.md entries into the top of CHANGELOG.md as a new
  * `## <version> (<date>)` section. Returns:
  *   { changelog, devFileDeleted: boolean, archived: boolean, entries: number }
@@ -237,14 +247,25 @@ export function rollbackCommands({ version, moonkitTag = null }) {
 }
 
 /** Commands printed by `--manual` (the npm publish step is done by the operator). */
-export function manualPublishSteps({ version, branch, moonkitTag = null }) {
+export function manualPublishSteps({ version, branch, moonkitTag = null, npmAlreadyPublished = false }) {
   const tags = [`refs/tags/v${version}`];
   if (moonkitTag) tags.push(`refs/tags/${moonkitTag}`);
-  return [
-    'cd _build/npm/moonbaby && npm login && npm publish --access public',
-    `git push origin ${branch} ${tags.join(' ')}`,
-    `gh release create v${version} --generate-notes`,
-  ];
+  const steps = [];
+  if (!npmAlreadyPublished) steps.push('cd _build/npm/moonbaby && npm login && npm publish --access public');
+  steps.push(`git push origin ${branch} ${tags.join(' ')}`);
+  steps.push(`gh release create v${version} --generate-notes`);
+  return steps;
+}
+
+/** Stage-0 npm guard: reject a name owned by somebody else and a duplicate target version. */
+export function npmPrecheckProblem({ packageExists, maintainers, version, versionExists, resume }, owner = 'andares') {
+  if (packageExists && !maintainers.includes(owner)) {
+    return `npm 包 moonbaby 已存在，但 maintainers 不含 ${owner} — 名字可能已被别人占用，中止`;
+  }
+  if (!resume && versionExists) {
+    return `npm 上已存在 moonbaby@${version} — 中止（若是续发请用 pnpm release --resume）`;
+  }
+  return null;
 }
 
 /** Reads the version of a moon.mod dependency pin (`"andares/<pkg>@x.y.z"`). */
